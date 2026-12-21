@@ -1,0 +1,403 @@
+/* content.js — the guide. Every page is a function that returns HTML.
+   Written for anyone from a first-timer to someone chasing 1600. No personal data, no College Board questions. */
+(function(){
+'use strict';
+const S = window.SAT;
+const esc = S.esc;
+const ext = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
+const LINKS = {
+  bluebook: 'https://bluebook.collegeboard.org/',
+  practiceTests: 'https://satsuite.collegeboard.org/practice/practice-tests',
+  qb: 'https://satsuitequestionbank.collegeboard.org/',
+  khan: 'https://www.khanacademy.org/test-prep/digital-sat',
+  khanAlg: 'https://www.khanacademy.org/math/algebra',
+  dates: 'https://satsuite.collegeboard.org/sat/dates-deadlines',
+  bring: 'https://satsuite.collegeboard.org/sat/test-day/what-to-bring',
+  register: 'https://satsuite.collegeboard.org/sat/registration',
+  scores: 'https://satsuite.collegeboard.org/scores',
+  desmos: 'https://www.desmos.com/calculator',
+  princeton: 'https://www.princetonreview.com/college/free-sat-practice-test',
+  aniko: 'https://aniko.ai',
+  ti: 'https://testinnovators.com/sat/',
+  uworld: 'https://collegeprep.uworld.com/sat/',
+  nm: 'https://www.nationalmerit.org/'
+};
+
+/* ---------- the hub ---------- */
+const PAGES = [
+  ['start', 'Start here', 'Pick your level and build a plan that fits your test date.', 'compass'],
+  ['test', 'The Digital SAT in 5 minutes', 'Sections, timing, adaptive modules, scoring and the tools you get.', 'clock'],
+  ['method', 'How to study', 'The loop that actually raises scores: test, review, rules, targeted practice.', 'loop'],
+  ['rw', 'Reading and Writing', 'Eight rules and a playbook for every question type, in test order.', 'book'],
+  ['grammar', 'Grammar Lab', '18 rules with examples you can tap and quick drills.', 'pen'],
+  ['math', 'Math', 'The checking routine, module strategy, topics to know cold, Desmos.', 'sigma'],
+  ['timing', 'Timing and pacing', 'The bail rule and where you should be at each point in a module.', 'timer'],
+  ['vocab', 'Vocabulary', 'How to beat hard words without memorizing a dictionary.', 'abc'],
+  ['testday', 'Test day', 'A checklist for the week before, the night before, the morning and during.', 'check'],
+  ['psat', 'PSAT and National Merit', 'Why the junior-year PSAT matters and how the Selection Index works.', 'medal'],
+  ['retake', 'Retakes and when to stop', 'A tool that helps you decide, plus superscoring explained.', 'repeat'],
+  ['ai', 'Studying with AI', 'How to use AI as a tutor without letting it think for you. Copy-paste prompts.', 'spark'],
+  ['resources', 'Resources, ranked', 'What to use first, what to pay for (if anything) and what to skip.', 'list'],
+  ['dates', 'Test dates', 'Upcoming SAT dates and registration deadlines.', 'cal'],
+  ['faq', 'FAQ', 'Short answers to the questions everyone asks.', 'q']
+];
+function hub(){
+  return `<section class="page"><h1>Learn</h1><p class="lede">Everything you need to know about the Digital SAT, in the order you'll need it. New here? Start with the first two.</p>
+  <div class="cards">${PAGES.map(([id, t, d, ic]) => `<a class="card link" href="#/learn/${id}"><span class="ic ic-${ic}" aria-hidden="true"></span><h3>${t}</h3><p>${d}</p></a>`).join('')}</div></section>`;
+}
+const nextLink = id => { const i = PAGES.findIndex(p => p[0] === id); const n = PAGES[i + 1]; return n ? `<a class="next" href="#/learn/${n[0]}">Next: ${n[1]} →</a>` : ''; };
+const wrap = (id, title, html) => `<article class="page prose"><a class="crumb" href="#/learn">← Learn</a><h1>${title}</h1>${html}${nextLink(id)}</article>`;
+
+/* ---------- pages ---------- */
+function test(){
+  return wrap('test', 'The Digital SAT in 5 minutes', `
+<p class="lede">The SAT is taken on a laptop or tablet in College Board's Bluebook app. It's about 2 hours 14 minutes of testing, with one 10-minute break.</p>
+<div class="table-wrap"><table class="t"><thead><tr><th>Section</th><th>Modules</th><th>Questions</th><th>Time</th></tr></thead><tbody>
+<tr><td>Reading and Writing</td><td>2</td><td>27 per module</td><td>32 min per module</td></tr>
+<tr><td colspan="4" class="muted">10-minute break</td></tr>
+<tr><td>Math</td><td>2</td><td>22 per module</td><td>35 min per module</td></tr></tbody></table></div>
+<h2>It's adaptive, by module</h2>
+<p>Everyone gets a mixed-difficulty <b>module 1</b>. How you do on it decides whether <b>module 2</b> is the harder or the easier version. Only the harder module 2 can lead to the top scores, so a hard module 2 is good news: it usually means module 1 went well. You can move back and forth freely <i>inside</i> a module, but once a module ends you can't go back to it.</p>
+<h2>Scoring</h2>
+<ul><li>Each section is scored 200–800, so the total is 400–1600.</li>
+<li>Harder questions are worth more than easier ones, and there's <b>no penalty for guessing</b>. Never leave a question blank.</li>
+<li>Scores usually come out a couple of weeks after test day. Your report also shows a score range, because a single sitting isn't perfectly precise.</li></ul>
+<h2>What's on Reading and Writing</h2>
+<p>Every question is a short passage (sometimes two, or a table or graph) with one question. Questions come in the same order in every module:</p>
+<ol><li><b>Craft and Structure:</b> words in context, text structure and purpose, cross-text connections.</li>
+<li><b>Information and Ideas:</b> central ideas, command of evidence (text and data), inferences.</li>
+<li><b>Standard English Conventions:</b> punctuation (boundaries) and grammar (form, structure and sense).</li>
+<li><b>Expression of Ideas:</b> transitions and notes questions (rhetorical synthesis).</li></ol>
+<p>Within each type, questions go from easier to harder.</p>
+<h2>What's on Math</h2>
+<p>About 35% algebra, 35% advanced math (quadratics, exponentials, functions), 15% problem-solving and data analysis, and 15% geometry and trigonometry. About a quarter of questions have no choices: you type the answer. You get a built-in <b>Desmos graphing calculator</b> and a <b>reference sheet</b> of formulas for the whole section.</p>
+<h2>Tools in Bluebook</h2>
+<p>A countdown clock you can hide, Mark for Review, an answer eliminator (strike out choices), a highlighter and notes for passages, and a question navigator. This site's practice screen copies that layout so test day feels familiar.</p>
+<div class="callout"><b>Practice for real:</b> download ${ext(LINKS.bluebook, 'Bluebook')} and take its full practice tests. They're free, adaptive and scored exactly like the real test. They're the best predictor of your score you'll find anywhere.</div>`);
+}
+function method(){
+  return wrap('method', 'How to study', `
+<p class="lede">Most students study by taking test after test. Their score measures them, but it doesn't move. The score moves when you review your mistakes and fix the reasons behind them.</p>
+<h2>The loop</h2>
+<ol class="steps">
+<li><b>Take a full practice test first,</b> timed, in one sitting, before you study anything. It shows where your points are going. Don't worry about the number.</li>
+<li><b>Learn every question type once.</b> Read the Reading and Writing and Math pages here, and use Khan Academy's free official course for anything that's new to you.</li>
+<li><b>Review every miss before you read the explanation.</b> For each question you missed or guessed, write <i>why you picked your answer</i>. Then read the explanation, then write the rule that would have saved you.</li>
+<li><b>Tag the cause.</b> Every mistake gets one tag: didn't know the word, didn't get the text, picked something the text doesn't say, got the logic or direction backwards, grammar rule, math careless or misread, math method. Add a flag if you were pressed for time.</li>
+<li><b>Practice your top cause, not everything.</b> Short timed sets on that one skill: the College Board Question Bank and this site's Practice tab.</li>
+<li><b>Repeated mistakes become rules.</b> If the same trap gets you twice, write it as a rule and check it every time. (Example: "a semicolon needs a full sentence on both sides.")</li>
+<li><b>Redo misses as new questions, not the same ones.</b> Redoing the same question mostly tests your memory. This site brings misses back as <i>twins</i>: a new question with the same skill and trap.</li>
+<li><b>Ration your full tests.</b> Bluebook has a limited number of full SAT practice tests (eight as of late 2026). Take one every two weeks while learning and one a week in the last month. Save one unseen test for a dress rehearsal 3–4 days before the real thing.</li></ol>
+<h2>How much, and for how long</h2>
+<p>About an hour a day is enough for most people if it's consistent. Three months of reviewed practice is a comfortable runway. Short focused sessions beat long ones you can't keep up.</p>
+<h2>When to take it</h2>
+<p>If you can, take your first SAT in the fall or spring of junior year. That leaves backup dates without touching senior year. Avoid your busiest weeks (exams, AP season). Decide your "stop score" before you test, not after (see Retakes and when to stop).</p>
+<div class="callout">This site does the bookkeeping for you: misses from Practice go into <a href="#/mistakes">your mistake log</a> automatically, with a box for your reason and a cause tag, and they come back as twins in Practice → Comebacks.</div>`);
+}
+function playbookCard(c){
+  return `<details class="pb" id="pb-${c.id}"><summary><span class="pb-t">${esc(c.title)}</span>${c.where ? `<span class="pb-w">${esc(c.where)}</span>` : ''}</summary>
+  <div class="pb-b">${c.tell ? `<p class="pb-tell"><b>How to spot it:</b> ${S.rich(c.tell)}</p>` : ''}${c.time ? `<p class="muted">Time: ${esc(c.time)}</p>` : ''}
+  <h4>How to attack it</h4><ol>${c.steps.map(s => `<li>${S.rich(s)}</li>`).join('')}</ol>
+  ${c.traps.length ? `<h4>Traps</h4><ul>${c.traps.map(s => `<li>${S.rich(s)}</li>`).join('')}</ul>` : ''}
+  ${c.qb ? `<p class="muted"><b>Question Bank path:</b> ${S.rich(c.qb)}</p>` : ''}
+  ${c.section === 'RW' && c.skills && c.skills[0] ? `<button class="btn sm" data-launch="gym:RW:${esc(c.skills[0])}:10:check">Practice 10 of these</button>` : ''}</div></details>`;
+}
+function rw(){
+  const pb = window.Store.DATA.content.playbook.filter(c => c.section === 'RW');
+  const main = pb.filter(c => !['whose', 'claim'].includes(c.id)), extra = pb.filter(c => ['whose', 'claim'].includes(c.id));
+  return wrap('rw', 'Reading and Writing', `
+<p class="lede">Two modules of 27 questions, 32 minutes each. Each question is a short passage and one question. Almost every wrong answer is wrong for a specific, learnable reason.</p>
+<h2>Eight rules that save the most points</h2>
+<ol class="rules">
+<li><b>Predict before you peek.</b> Cover the choices. From the passage's logic and signal words (<i>but, yet, however, despite, so</i>), say your own answer in five words or fewer. Then find the match.</li>
+<li><b>One bad word kills it.</b> Every part of the right answer is backed by the text. A choice that's 90% right is wrong.</li>
+<li><b>Every clue counts.</b> On "most logically completes" questions, the answer has to fit every constraint, including small ones like <i>despite</i> or <i>leaves unexplained</i>.</li>
+<li><b>Goal first.</b> On notes questions, underline the goal (compare, emphasize a difference, introduce to a new audience) and cut every choice that doesn't do exactly that.</li>
+<li><b>Direction first.</b> On evidence questions, turn the claim into a prediction with a direction: "if this is true, X should go up." Then find the choice that matches. Picking the choice that would <i>weaken</i> the claim is a classic miss.</li>
+<li><b>Grammar by rule, not by ear.</b> "Sounds right" isn't a reason. Find the main verbs, then apply the rule. (See the Grammar Lab.)</li>
+<li><b>Never pick a word you know doesn't fit.</b> An unfamiliar word that might fit is a better bet than a familiar one that doesn't.</li>
+<li><b>Bail at 1:30.</b> Best guess, Mark for Review, move on. One stuck question can wreck a whole module.</li></ol>
+<h2>The playbook, in test order</h2>
+<p>Tap a question type to open it.</p>
+${main.map(playbookCard).join('')}
+<h2>Two habits that fix a lot of misses</h2>
+${extra.map(playbookCard).join('')}`);
+}
+function grammar(){
+  const rules = window.Store.DATA.content.rules;
+  const prog = window.Store.state.grammar;
+  return wrap('grammar', 'Grammar Lab', `
+<p class="lede">Grammar is the most learnable part of the test: the same few rules come up again and again. Learn each rule, tap the examples to see why they're right or wrong, then run the three-question drill.</p>
+<p class="muted">The example sentences are written for practice; they aren't from real tests.</p>
+${rules.map((r, i) => { const p = prog[r.id]; return `<details class="gl" id="gl-${r.id}"><summary><span class="gl-n">${i + 1}</span><span class="gl-t">${S.rich(r.title)}</span><span class="gl-a">${esc(r.area || '')}</span>${p ? `<span class="pill ${p.best === r.drill.length ? 'good' : ''}">${p.best}/${r.drill.length}</span>` : ''}</summary>
+<div class="gl-b"><div class="gl-rule">${S.rich(r.rule)}</div>
+<h4>Examples <span class="muted">(tap one)</span></h4>
+<div class="exs">${r.examples.map(x => `<button class="ex ${x.ok ? 'ok' : 'no'}" data-ex><span class="ex-s">${S.rich(x.s)}</span><span class="ex-why"><b>${x.ok ? 'Correct.' : 'Wrong.'}</b> ${S.rich(x.why)}</span></button>`).join('')}</div>
+${r.trap ? `<p class="gl-trap"><b>The trap:</b> ${S.rich(r.trap)}</p>` : ''}
+<h4>Drill</h4><div class="drill" data-rule="${esc(r.id)}">${r.drill.map((d, k) => `<div class="dq" data-k="${k}"><p>${S.rich(d.s)}</p><div class="dch">${d.c.map((c, j) => `<button data-dans="${'ABCD'[j]}">${S.rich(c)}</button>`).join('')}</div><p class="dwhy" hidden>${S.rich(d.why)}</p></div>`).join('')}</div></div></details>`; }).join('')}
+<div class="callout">Then practice it for real: <button class="btn sm" data-launch="gym:RW:Boundaries:12:check">12 punctuation questions</button> <button class="btn sm" data-launch="gym:RW:Form, Structure, and Sense:12:check">12 grammar questions</button></div>`);
+}
+function math(){
+  const pb = window.Store.DATA.content.playbook.filter(c => c.section === 'Math');
+  return wrap('math', 'Math', `
+<p class="lede">Two modules of 22 questions, 35 minutes each, with Desmos and a reference sheet built in. For most students past the basics, the lost points aren't about not knowing the math. They come from answering a different question than the one asked, or trusting an answer without checking it.</p>
+<h2>The checking routine</h2>
+<ol class="rules">
+<li><b>Reread the last sentence.</b> Say what the answer <i>is</i>: "the value of k", "the percent remaining", "the mass of the silicon in the second piece".</li>
+<li><b>Circle condition words:</b> <i>no solution, infinitely many, exactly one, least possible, integer, positive</i>.</li>
+<li><b>Check with a number other than 0 or 1.</b> Zero and one hide sign and exponent mistakes.</li>
+<li><b>Test the boundary.</b> If the answer is "greater than 49", check 49 and 50.</li>
+<li><b>Count unit conversions.</b> Squared units convert twice (seconds² → minutes² is ×3,600, not ×60).</li>
+<li><b>A messy Desmos decimal on a typed answer</b> usually means the exact answer is clean. Do the algebra.</li>
+<li><b>Clear Desmos between questions.</b> Old graphs cause wrong answers.</li></ol>
+<h2>Module strategy</h2>
+<ul><li><b>Module 1:</b> finish the first pass early, then re-solve every question from scratch. Extra time in module 1 doesn't carry over, so use all of it.</li>
+<li><b>Module 2:</b> check each hard question right after you solve it. There's rarely time for a review pass at the end.</li>
+<li><b>Bail at about 2:30</b> on a question you're stuck on, mark it, and come back.</li></ul>
+<h2>Topics to know cold for the hard module</h2>
+<ul>
+<li><b>Discriminant:</b> b² − 4ac decides no, one or two real solutions. A line tangent to a parabola means it equals 0.</li>
+<li><b>Systems:</b> no solution or infinitely many? Compare the ratios of the coefficients and constants.</li>
+<li><b>Sum and product of roots:</b> for ax² + bx + c, the sum is −b/a and the product is c/a. Faster and safer than Desmos guessing.</li>
+<li><b>Exponential models:</b> know what the exponent's period means (t/2 means "every 2 years"), and that percent changes don't simply add (up 20% then down 20% isn't zero).</li>
+<li><b>Statistics:</b> an extreme value moves the mean more than the median. Adding a constant doesn't change the standard deviation; multiplying does.</li>
+<li><b>Probability:</b> "of those who…" sets the denominator.</li>
+<li><b>Circles:</b> complete the square to find the center and radius. A tangent line is perpendicular to the radius.</li>
+<li><b>Trig:</b> sin x° = cos(90 − x)°. Arc length is rθ and sector area is ½r²θ, with θ in radians.</li>
+<li><b>Similar figures:</b> lengths scale by k, areas by k², volumes by k³.</li></ul>
+<h2>Desmos, used well</h2>
+<p>Desmos is great for regressions, intersections, checking answers and seeing a graph's shape. It's dangerous when it gives a decimal close to the right answer and you type that in. Use it to confirm your work, not to replace it. Practice with ${ext(LINKS.desmos, 'the free Desmos calculator')} so you're fast with it.</p>
+<h2>The math playbook</h2>
+${pb.map(playbookCard).join('')}
+<h2>Starting from the basics?</h2>
+<p>If algebra still feels shaky, spend a few weeks on ${ext(LINKS.khanAlg, 'Khan Academy Algebra 1')} and the Easy and Medium questions in the ${ext(LINKS.qb, 'Question Bank')} before the hard practice here. This site's math questions are written at hard-module level.</p>
+<div class="callout"><button class="btn sm" data-launch="gym:Math:all:10:check">10 mixed math questions</button> <button class="btn sm" data-launch="module:Math">A timed math module (22 · 35 min)</button></div>`);
+}
+function timing(){
+  return wrap('timing', 'Timing and pacing', `
+<p class="lede">One stuck question can cost you a whole module: you fall behind, panic and rush the easy questions you should have gotten. Every question is worth points; a hard one isn't worth more of your time.</p>
+<div class="callout big"><b>The bail rule.</b> Reading and Writing: 1 minute 30 seconds. Math: 2 minutes 30 seconds. When a question hits the limit, pick your best answer, Mark for Review, move on. Come back at the end with fresh eyes.</div>
+<h2>Where to be in a Reading and Writing module (32:00)</h2>
+<p>Not every question deserves the same time. The vocabulary questions at the start and the grammar questions after the middle are quick; the dense reading in the middle is where time goes.</p>
+<div class="table-wrap"><table class="t"><thead><tr><th>Questions</th><th>What they are</th><th>About</th><th>Clock after</th></tr></thead><tbody>
+<tr><td>1–7</td><td>Words in context, structure, cross-text</td><td>55–60 s each</td><td>≈ 25:00 left</td></tr>
+<tr><td>8–14</td><td>Main idea, evidence, graphs, inferences</td><td>95–100 s each</td><td>≈ 13:30 left</td></tr>
+<tr><td>15–21</td><td>Punctuation and grammar</td><td>35–40 s each</td><td>≈ 9:00 left</td></tr>
+<tr><td>22–27</td><td>Transitions and notes</td><td>about 45 s each</td><td>≈ 4:30 left for marked</td></tr></tbody></table></div>
+<p class="muted">The exact split shifts a little between modules. Use it as a guide, not a law.</p>
+<h2>Where to be in a Math module (35:00)</h2>
+<div class="table-wrap"><table class="t"><thead><tr><th>Questions</th><th>About</th><th>Clock after</th></tr></thead><tbody>
+<tr><td>1–11</td><td>70–75 s each</td><td>≈ 21:00 left</td></tr><tr><td>12–22</td><td>90–100 s each</td><td>≈ 4:00 left to check</td></tr></tbody></table></div>
+<h2>Habits that help</h2>
+<ul><li><b>For dense passages,</b> read the question line first, then summarize the text in eight words or fewer before you look at the choices.</li>
+<li><b>Slow down on the first few questions of Reading and Writing module 2.</b> The hardest vocabulary is there.</li>
+<li><b>Going in order is fine.</b> Jumping around costs some people focus; the bail rule handles the stuck questions.</li>
+<li><b>Practice with the real clock,</b> and practice once or twice somewhere noisy. Test rooms aren't always quiet.</li></ul>
+<p>This site's practice screen shows a small timer for each question. It turns amber at the target time and red at the bail point.</p>`);
+}
+function vocab(){
+  return wrap('vocab', 'Vocabulary', `
+<p class="lede">Words in context questions open every Reading and Writing module, and the hard module uses hard words. You don't need to memorize a dictionary. You need a method for words you half-know and words you've never seen.</p>
+<h2>The method</h2>
+<ol class="steps">
+<li><b>Find the clue.</b> The passage almost always tells you the meaning somewhere: a contrast (<i>but, although</i>), a restatement after a colon, or a cause. On hard questions the text often hands you the meaning in a clue word ("reluctant to speak" → reserved).</li>
+<li><b>Predict the meaning,</b> not a fancy word. "Something like: not proven yet."</li>
+<li><b>Sort the four choices into a 2×2:</b><div class="matrix"><div><b>I know it and it fits</b><span>Pick it.</span></div><div><b>It feels right</b><span>Next best.</span></div><div><b>No idea what it means</b><span>After that.</span></div><div><b>I know it and it doesn't fit</b><span>Never.</span></div></div></li>
+<li><b>Split unknown words into parts.</b> <i>Notion-al</i> → about an idea → "existing only as an idea". A semi-guess beats a full guess.</li></ol>
+<h2>The traps</h2>
+<ul><li><b>Too strong.</b> <i>Spurious</i> means fake. If the text only says something isn't confirmed yet, "fake" goes too far.</li>
+<li><b>Second meanings.</b> <i>Reserve</i> can mean restraint, <i>betray</i> can mean reveal ("his face betrayed his nerves"), <i>close</i> can mean secretive.</li>
+<li><b>Right vibe, wrong detail.</b> Check the clue on every detail: active or passive, sudden or gradual, who's doing it.</li>
+<li><b>A strange word followed by ", or …" is being defined,</b> not named. Treat it as known.</li></ul>
+<h2>Building vocabulary</h2>
+<p>Memorizing long lists is the least efficient way. Reading the clue and splitting words into parts helps more. If you do want to build vocabulary, retrieval beats rereading: see a definition, pick the word. The <a href="#/words">Words</a> tab does exactly that with a 156-word core deck of hard-module words and a 1,117-word list, plus word parts.</p>`);
+}
+const KIT = [
+  ['week', 'The week before', ['Take a dress rehearsal 3–4 days out: an unseen full practice test at the same time of day as the real one. Then review it.', 'No full test the day before.', 'Finish exam setup in Bluebook on the device you\'ll test with. That\'s how you get your admission ticket.', 'Check College Board\'s What to Bring page and your admission ticket for your test center\'s rules.', 'Charge your device and let it update well before test day.']],
+  ['night', 'The night before', ['Read your own rules and your mistake log one last time. No new practice.', 'Pack: device and charger, admission ticket, photo ID, pencils or pens, water, a snack for the break.', 'Know your test center address and arrival time.', 'Go to bed at a normal time. A rested brain is worth more than an extra hour of review.']],
+  ['morning', 'The morning', ['Eat a real breakfast.', 'Leave early. Arrive before check-in time.', 'Skim your rules. No practice questions.']],
+  ['during', 'During the test', ['Predict before you peek. One bad word kills an answer.', 'Slow down on the first few questions of Reading and Writing module 2.', 'Bail rule: 1:30 in reading, 2:30 in math. Guess, mark, move on.', 'Math: reread the last line of every question. What quantity, what units, what condition?', 'If module 2 feels hard, that\'s good news.', 'At the break: eat, drink, walk. Don\'t replay answers.', 'Expect a distraction. Keep working.']],
+  ['after', 'After', ['Write a short debrief the same day: what felt hard, pacing, anything that went wrong.', 'Scores usually arrive in about two weeks. Decide your stop score before they do.']]
+];
+function testday(){
+  const ck = window.Store.state.checklist;
+  return wrap('testday', 'Test day', `
+<p class="lede">Test day is a skill. Practice it like one. Tick things off as you go; it saves on this device.</p>
+${KIT.map(([id, t, items]) => `<section class="kit"><h2>${t}</h2><ul class="checks">${items.map((it, k) => { const key = id + '-' + k; return `<li><label><input type="checkbox" data-ck="${key}" ${ck[key] ? 'checked' : ''}><span>${it}</span></label></li>`; }).join('')}</ul></section>`).join('')}
+<p>Official details: ${ext(LINKS.bring, 'What to bring')} on College Board.</p>
+<button class="btn ghost sm" data-act="clearkit">Clear the checklist</button>`);
+}
+function psat(){
+  return wrap('psat', 'PSAT and National Merit', `
+<p class="lede">The PSAT/NMSQT has the same format and timing as the SAT, with slightly easier content. Each section is scored out of 760 instead of 800.</p>
+<h2>Why the junior-year PSAT matters</h2>
+<p>The PSAT/NMSQT you take in 11th grade is the qualifying test for the ${ext(LINKS.nm, 'National Merit Scholarship Program')}. Earlier PSATs are good practice but don't count.</p>
+<div class="callout big"><b>Selection Index = (2 × Reading and Writing + Math) ÷ 10.</b> The maximum is 228. Reading and Writing counts double: 10 points there are worth as much as 20 in math.</div>
+<h2>Cutoffs</h2>
+<ul><li><b>Commended</b> is one national cutoff. It has been around 207–210 in recent years.</li>
+<li><b>Semifinalist</b> cutoffs are set by state and change every year, from around 207 in some states to the mid-220s in the most competitive. US citizens studying abroad are held to the highest state cutoff.</li>
+<li>Cutoffs are announced months after the test, so treat any number you see as an estimate and check a current source.</li></ul>
+<div class="calc"><h3>Selection Index calculator</h3><div class="row"><label>Reading and Writing <input type="number" min="160" max="760" step="10" id="siRW" value="700"></label><label>Math <input type="number" min="160" max="760" step="10" id="siM" value="700"></label><output id="siOut">Index: 210</output></div></div>
+<h2>How to prepare</h2>
+<ul><li>Prepare exactly as for the SAT. Bluebook has full PSAT practice tests.</li>
+<li>If National Merit is your goal, give Reading and Writing extra time in the last few weeks.</li>
+<li>Your best prediction is the <b>average</b> of your recent practice tests, not your best one.</li>
+<li>It's one shot, so it can feel tenser than the SAT. Practice under pressure if you can.</li></ul>`);
+}
+function retake(){
+  const a = window.Store.state.stop;
+  const v = k => a[k] != null ? esc(a[k]) : '';
+  return wrap('retake', 'Retakes and when to stop', `
+<p class="lede">On score day you'll be emotional. So decide, before you test, the score that would make you stop. Then use the questions below to check the decision.</p>
+<h2>Things worth knowing</h2>
+<ul><li><b>Your score has a range.</b> A 10–30 point difference between sittings is often noise.</li>
+<li><b>Superscoring:</b> many colleges combine your best section scores across dates. Some colleges require you to send every score. Check each college's own admissions page.</li>
+<li><b>Compare with the middle 50%</b> of admitted students at the colleges you care about (on their admissions site or Common Data Set).</li>
+<li><b>Is the score your real level?</b> Compare it with the average of your last few practice tests. If it matches, a retake will probably land near the same place unless you study differently.</li>
+<li><b>Count the real cost:</b> time, money and stress, plus what else that time could do for your application.</li></ul>
+<h2>The stop guide</h2>
+<p class="muted">Your answers stay on this device.</p>
+<form class="stop" id="stopForm" onsubmit="return false">
+<label>Your stop score (decide this before the test) <input type="number" name="stopScore" min="400" max="1600" step="10" value="${v('stopScore')}"></label>
+<div class="row"><label>Your best score so far (or superscore) <input type="number" name="best" min="400" max="1600" step="10" value="${v('best')}"></label>
+<label>Average of your last 3 practice tests <input type="number" name="avg" min="400" max="1600" step="10" value="${v('avg')}"></label></div>
+<div class="row"><label>Top college: 25th percentile (total) <input type="number" name="p25" min="400" max="1600" step="10" value="${v('p25')}"></label>
+<label>Top college: 75th percentile (total) <input type="number" name="p75" min="400" max="1600" step="10" value="${v('p75')}"></label></div>
+<div class="row"><label>Times you've taken the SAT <input type="number" name="sittings" min="0" max="10" value="${v('sittings')}"></label>
+<label>Do your colleges superscore? <select name="superscore"><option value="">Not sure</option><option value="yes" ${a.superscore === 'yes' ? 'selected' : ''}>Yes, most do</option><option value="no" ${a.superscore === 'no' ? 'selected' : ''}>No / they want every score</option></select></label></div>
+<div class="row"><label>Is one section much weaker? <select name="split"><option value="">No, they're close</option><option value="rw" ${a.split === 'rw' ? 'selected' : ''}>Reading and Writing is weaker</option><option value="math" ${a.split === 'math' ? 'selected' : ''}>Math is weaker</option></select></label>
+<label>Would studying for a retake cost you something important? <select name="cost"><option value="">Not much</option><option value="some" ${a.cost === 'some' ? 'selected' : ''}>Some</option><option value="lots" ${a.cost === 'lots' ? 'selected' : ''}>A lot (big projects, exams)</option></select></label></div>
+</form>
+<div id="stopOut" class="verdict"></div>`);
+}
+function stopVerdict(a){
+  const n = k => a[k] === '' || a[k] == null ? null : +a[k];
+  const best = n('best'), avg = n('avg'), p25 = n('p25'), p75 = n('p75'), stopS = n('stopScore'), sit = n('sittings') || 0;
+  if (!best) return '<p class="muted">Enter at least your best score to get a read.</p>';
+  const why = []; let score = 0; // positive = lean retake
+  if (stopS){ if (best >= stopS){ score -= 3; why.push(`You've reached your own stop score (${stopS}). That's the strongest reason to stop: you decided it with a calm head.`); } else { score += 1; why.push(`You're ${stopS - best} points under the stop score you set.`); } }
+  if (p75 && best >= p75){ score -= 3; why.push(`You're at or above the 75th percentile (${p75}) of your top college. More points won't change much there; the rest of your application matters more.`); }
+  else if (p25 && p75 && best >= p25){ score += 0.5; why.push(`You're inside your top college's middle 50% (${p25}–${p75}). That's a competitive score; a retake is a small upgrade, not a rescue.`); }
+  else if (p25 && best < p25){ score += 2.5; why.push(`You're below the 25th percentile (${p25}) of your top college. A retake is worth serious thought.`); }
+  if (avg){ if (avg >= best + 30){ score += 2; why.push(`Your practice average (${avg}) is well above this score, so this sitting was probably below your level.`); } else if (avg <= best){ score -= 1.5; why.push(`This score is at or above your practice average (${avg}): it's probably your real level right now. A retake would need different studying, not just another try.`); } }
+  if (a.split){ score += 0.5; why.push(`One section is weaker, so targeted work there could raise a superscore${a.superscore === 'yes' ? ' (your colleges superscore, which helps)' : ''}.`); }
+  if (a.superscore === 'no'){ score -= 0.5; why.push('Your colleges see every score, so a lower retake is visible. Only retake if you\'re clearly ready.'); }
+  if (sit >= 3){ score -= 2; why.push(`You've taken it ${sit} times. Gains usually shrink after the second or third sitting.`); }
+  if (a.cost === 'lots'){ score -= 1.5; why.push('It would cost you something important. That time may do more for your application elsewhere.'); } else if (a.cost === 'some') score -= 0.5;
+  const verdict = score >= 2 ? ['retake', 'Lean retake'] : score <= -2 ? ['stop', 'Lean stop'] : ['close', 'Close call'];
+  return `<div class="v-${verdict[0]}"><h3>${verdict[1]}</h3><ul>${why.map(w => `<li>${w}</li>`).join('')}</ul><p class="muted">This is a rough guide built from common advice, not a rule. It's your decision.</p></div>`;
+}
+const PROMPTS = [
+  ['After a practice test', 'Here are the questions I missed on a practice test and, for each one, why I picked my answer: [paste your list]. Don\'t give me the right answers yet. Group my mistakes by cause, tell me which cause is costing me the most points, and give me a one-hour plan for tomorrow.'],
+  ['Stuck on one question', 'Here\'s a question I got wrong, in my own words, and what I was thinking: [question + your reasoning]. Don\'t tell me the answer. Give me one hint, then wait for my next try.'],
+  ['Explain the traps', 'For this question [paste it], explain why each wrong choice is wrong, one sentence each. Then tell me the general rule I should remember for this type of question.'],
+  ['New practice like a miss', 'Write 5 new SAT-style [skill] questions with the same trap as this mistake: [describe it]. Make them as hard as the hardest Digital SAT module. Mix up the answer letters, don\'t make the right answer the longest choice, and explain why each wrong choice is wrong. Put the answers at the end.'],
+  ['Vocabulary quiz', 'Quiz me on these words one at a time: give me a definition and four words, I pick, then tell me if I\'m right and use the word in a sentence: [list].'],
+  ['Math method check', 'I solved this problem like this: [problem + your steps]. Is my method right? If there\'s a faster method that doesn\'t need a calculator, show it step by step, and tell me how to check my answer in under 20 seconds.'],
+  ['Weekly plan', 'My SAT is on [date]. My last practice test was [score] ([RW] Reading and Writing, [Math] Math). My weakest areas are [list]. I can study [minutes] a day. Build me a week-by-week plan that uses official Bluebook practice tests sparingly and saves one for a dress rehearsal.']
+];
+function ai(){
+  return wrap('ai', 'Studying with AI', `
+<p class="lede">Using AI to study isn't cheating. It's one of the best study tools there is: a tutor that never gets tired of your questions. Using it during the test is cheating. The line is simple: <b>you do the thinking first, then AI explains, quizzes and organizes.</b></p>
+<h2>Where AI fits</h2>
+<ol><li><b>Official practice comes first.</b> Bluebook tests and the College Board Question Bank are the real thing. They measure you, and they're what the test actually looks like.</li>
+<li><b>AI is the best tool for everything around them:</b> understanding why you missed something, finding your patterns, getting more practice on your weak spots, building a plan, and quizzing you.</li></ol>
+<h2>How to use it well</h2>
+<ul><li><b>Try the question yourself first.</b> Always. Then ask.</li>
+<li><b>Ask for hints, not answers,</b> when you're stuck. Struggling for a minute is what makes it stick.</li>
+<li><b>Make it explain every wrong choice.</b> That's where the traps are.</li>
+<li><b>Give it your real data:</b> your misses, your reasons, your scores. Generic questions get generic advice. The button below copies your progress from this site in a form any AI can use.</li></ul>
+<h2>Check its work</h2>
+<p>AI is good, but it isn't always right, so double-check anything that matters:</p>
+<ul><li><b>Math answer keys can be wrong.</b> Plug the answer back in or ask it to verify step by step.</li>
+<li><b>AI-written questions have giveaways.</b> Common ones: the right answer is often the longest choice, or answer letters fall into patterns. Real tests don't give you those hints, so ask for balanced letters and similar-length choices.</li>
+<li><b>Questions are often easier than the real thing</b> unless you push for harder ones with tempting traps.</li>
+<li><b>Predictions of your score aren't reliable.</b> The average of your recent official practice tests is a better predictor.</li>
+<li><b>Never paste whole official tests into it to share or post.</b> Those belong to College Board.</li></ul>
+<div class="callout"><b>Give AI your context.</b> <button class="btn sm pri" data-act="copyai">Copy my progress for AI</button><br><span class="muted">Copies your plan, recent scores, accuracy by skill and your recent mistakes (with your reasons) as text. Paste it at the start of a chat with any AI.</span></div>
+<h2>Prompts you can copy</h2>
+${PROMPTS.map(([t, p], i) => `<div class="prompt-card"><div class="pc-h"><b>${t}</b><button class="btn sm ghost" data-copy="${i}">Copy</button></div><p>${esc(p)}</p></div>`).join('')}
+<p class="muted">The same prompts work in ChatGPT, Claude, Gemini or any other assistant. You can also load your own notes into a tool like NotebookLM and quiz yourself from them.</p>`);
+}
+function resources(){
+  return wrap('resources', 'Resources, ranked', `
+<p class="lede">Start with the official free resources. Add others only when you've run out or need something specific.</p>
+<h2>1. Official and free (start here)</h2>
+<ul class="res">
+<li><b>${ext(LINKS.bluebook, 'Bluebook practice tests')}</b>: full-length, adaptive, scored like the real test. The best predictor of your score. Limited in number, so ration them (see How to study).</li>
+<li><b>${ext(LINKS.qb, 'SAT Suite Question Bank')}</b>: thousands of real questions you can filter by section, skill and difficulty. Always tick <i>Exclude active questions</i> so you don't use up questions from the Bluebook tests.</li>
+<li><b>My Practice in Bluebook</b>: after each practice test, review every question there.</li>
+<li><b>${ext(LINKS.khan, 'Khan Academy Official Digital SAT Prep')}</b>: free lessons and practice for every skill, made with College Board.</li></ul>
+<h2>2. This site</h2>
+<ul class="res"><li><a href="#/practice">Practice</a>: 500+ original hard Reading and Writing questions, hand-written and generated math with every key checked by code, timed modules and two full adaptive practice tests (harder than the real thing).</li>
+<li><a href="#/mistakes">Mistake log</a>, <a href="#/scores">scores</a>, <a href="#/today">a daily plan</a> and <a href="#/words">vocabulary</a>. Everything saves on your device.</li></ul>
+<h2>3. Free extras</h2>
+<ul class="res"><li><b>${ext(LINKS.princeton, 'Princeton Review free practice test')}</b>: one free full-length digital test. Good extra practice; less predictive than Bluebook.</li>
+<li><b>${ext(LINKS.aniko, 'Aniko')}</b>: drills for grammar, vocabulary and reading, with a free version.</li>
+<li><b>${ext(LINKS.khanAlg, 'Khan Academy Algebra 1')}</b>: if the math basics are shaky, start here.</li>
+<li><b>YouTube</b>: strategy and Desmos walkthroughs. Search for ${ext('https://www.youtube.com/results?search_query=digital+sat+desmos+tricks', 'Digital SAT Desmos tricks')} or ${ext('https://www.youtube.com/results?search_query=digital+sat+grammar+rules', 'Digital SAT grammar rules')}. Pick creators you actually like listening to; a video you finish beats a better one you don't.</li>
+<li><b>AI tutors</b>: see <a href="#/learn/ai">Studying with AI</a>.</li></ul>
+<h2>4. Paid (only once you've used up Bluebook)</h2>
+<ul class="res"><li><b>${ext(LINKS.ti, 'Test Innovators')}</b>: often-recommended full-length adaptive tests, sold one at a time or in packs.</li>
+<li><b>${ext(LINKS.uworld, 'UWorld')}</b>: a large bank of hard questions with detailed explanations. Good for drilling, not for predicting a score.</li>
+<li>Other test companies sell practice tests too. None predict your score as well as Bluebook. Check current prices on each site.</li></ul>
+<h2>5. Books (as references, not cover to cover)</h2>
+<ul class="res"><li>College Board's official Digital SAT study guide.</li><li>Erica Meltzer's grammar guide, if grammar mistakes keep coming back after you've learned the rules.</li><li>PrepPros' Digital SAT math guides, one chapter at a time, for a topic that keeps costing you.</li></ul>
+<h2>What to skip</h2>
+<ul><li>Paper (PDF) versions of the Bluebook tests: same questions, not adaptive. Use Bluebook.</li>
+<li>Random "real SAT" PDFs from the internet. Many are copied or leaked; skip them.</li>
+<li>Taking test after test without reviewing them.</li></ul>`);
+}
+const DATES = [
+  ['2027-03-06', '2027-02-19', '2027-02-23'], ['2027-05-01', '2027-04-16', '2027-04-20'], ['2027-06-05', '2027-05-21', '2027-05-25']
+];
+const DATES_NEXT = ['2027-08-28', '2027-09-18', '2027-10-09', '2027-11-06', '2027-12-04', '2028-03-04', '2028-05-06', '2028-06-03'];
+function upcomingDates(){
+  const today = window.Store.ymd();
+  return DATES.filter(d => d[0] >= today).map(d => d[0]).concat(DATES_NEXT.filter(d => d >= today));
+}
+function dates(){
+  const St = window.Store, today = St.ymd();
+  const rows = DATES.filter(d => d[0] >= today).map(([t, r, l]) => `<tr><td><b>${St.fmtDate(t, { weekday:'short', month:'long', day:'numeric', year:'numeric' })}</b></td><td>${St.fmtDate(r, { month:'short', day:'numeric' })}</td><td>${St.fmtDate(l, { month:'short', day:'numeric' })}</td><td>${St.daysBetween(new Date(), St.parseYmd(t))} days</td></tr>`).join('');
+  return wrap('dates', 'Test dates', `
+<p class="lede">These dates apply to students in the US and internationally. Deadlines are 11:59 pm US Eastern time, which may be the next morning where you live.</p>
+<div class="table-wrap"><table class="t"><thead><tr><th>SAT date</th><th>Register by</th><th>Late registration / changes by</th><th>From today</th></tr></thead><tbody>${rows || '<tr><td colspan="4">No dates left in this list. Check College Board.</td></tr>'}</tbody></table></div>
+<h2>Expected next year</h2>
+<p>College Board has listed these as <i>anticipated</i> dates (deadlines not yet announced): ${DATES_NEXT.filter(d => d >= today).map(d => St.fmtDate(d, { month:'short', day:'numeric', year:'numeric' })).join(' · ')}.</p>
+<p class="muted">Late registration costs extra. If you need to borrow a device from College Board, register at least 30 days ahead. Always confirm on ${ext(LINKS.dates, 'College Board\'s dates page')} before you plan around a date. Last checked December 2026.</p>
+<h2>Picking a date</h2>
+<ul><li>Leave yourself a backup date before your applications are due.</li><li>Avoid weeks with big exams or deadlines.</li><li>Many schools give the PSAT/NMSQT in October; an SAT a few days before or after lets the same preparation count twice.</li></ul>`);
+}
+const FAQ = [
+  ['How many practice tests should I take?', 'As many as you can review properly. A test you don\'t review mostly measures you; it doesn\'t raise your score. Bluebook\'s official tests are limited, so space them out and save one for a dress rehearsal.'],
+  ['Do I need to pay for SAT prep?', 'No. Bluebook, the Question Bank and Khan Academy are free and official, and so is this site.'],
+  ['How much should I study each day?', 'About an hour, consistently. Short, focused sessions beat long ones you can\'t keep up.'],
+  ['I\'m stuck at the same score. What now?', 'Stop taking full tests for a week. Go through your last two or three tests, tag every mistake by cause, and practice only the top cause. Most plateaus break when you change how you study, not how much.'],
+  ['Should I jump around in a module?', 'You can move freely inside a module. Some people do better going in order and using the bail rule (1:30 in reading, 2:30 in math) so one question can\'t eat their time.'],
+  ['Is the PSAT worth preparing for?', 'In junior year, yes, if you might qualify for National Merit. It\'s also good SAT practice: the format is the same.'],
+  ['How do I get better at vocabulary?', 'Less memorizing, more reading the clue in the text, splitting unknown words into parts, and never picking a word you know doesn\'t fit. See the Vocabulary page.'],
+  ['Is using AI to study cheating?', 'No, as long as you do the thinking first. Using it during the test is cheating. See Studying with AI.'],
+  ['Are this site\'s questions like the real test?', 'They follow the real format and question types but are written to be at least as hard as the hardest module. Scoring 70% here is a good sign. For a real prediction, use Bluebook.'],
+  ['Where is my data stored?', 'Only in this browser on this device. Nothing is sent to a server, and nobody else can see it. Each browser keeps its own copy, so Chrome and Safari (or your phone and laptop) don\'t share progress unless you move it with a backup.'],
+  ['How do I use the site on two devices?', 'On the first device, go to My data and copy a backup code (or download a backup file). On the second, open My data, paste the code and choose Combine. Combining keeps everything from both. Do it again whenever you switch.'],
+  ['Will an update delete my progress?', 'No. Updates change the site\'s questions and pages, never your saved progress. What does delete it: clearing your browser data, a private or incognito window, or Safari erasing site data after 7 days without a visit (adding the site to your Home Screen prevents that). Keep a backup.'],
+  ['Can I edit or delete my data?', 'Yes. Edit scores on the Scores page, reasons and causes in the mistake log, and your plan under My plan. On My data you can delete one kind of data (like your scores or word progress) or everything.'],
+  ['Is this site affiliated with College Board?', 'No. SAT, PSAT/NMSQT and Bluebook are trademarks of College Board, which isn\'t involved with this site.']
+];
+function faq(){
+  return wrap('faq', 'FAQ', FAQ.map(([qq, a]) => `<details class="faq"><summary>${qq}</summary><p>${a}</p></details>`).join(''));
+}
+function referenceSheet(){
+  return `<div class="ref"><p class="muted">The same facts as the official reference sheet, written out.</p>
+<ul><li>Circle: area <b>A = πr²</b>, circumference <b>C = 2πr</b></li><li>Rectangle: <b>A = ℓw</b></li><li>Triangle: <b>A = ½bh</b></li><li>Pythagorean theorem: <b>c² = a² + b²</b></li>
+<li>Special right triangles: 30°-60°-90° sides <b>x, x√3, 2x</b>; 45°-45°-90° sides <b>s, s, s√2</b></li>
+<li>Rectangular box: <b>V = ℓwh</b></li><li>Cylinder: <b>V = πr²h</b></li><li>Sphere: <b>V = (4/3)πr³</b></li><li>Cone: <b>V = (1/3)πr²h</b></li><li>Pyramid: <b>V = (1/3)ℓwh</b></li></ul>
+<p>The number of degrees of arc in a circle is 360. The number of radians of arc in a circle is 2π. The sum of the angles in a triangle is 180°.</p></div>`;
+}
+function directions(section, mode){
+  if (section === 'Math') return `<p>Each question has one correct answer. For questions with choices, pick one. For typed-answer questions:</p><ul><li>Enter one answer even if there are several correct ones.</li><li>Fractions (like 3/4) and decimals are both fine. If a decimal doesn't fit, fill every available spot (.6667 or 0.667 for 2/3).</li><li>Don't type symbols like %, $ or commas. Start negative answers with a minus sign.</li></ul><p>Desmos opens in its own window. ${mode === 'check' ? 'Tap Check to see if you\'re right; the clock stops while you read the explanation.' : 'Your answers are checked when you submit.'}</p>`;
+  return `<p>Each question has one passage (or two, or a table or graph) and one best answer. Read the passage, then pick the choice that the passage supports best.</p><p>Tools: Mark for Review, the answer eliminator (the struck-out ABC button), and Highlight (select text, then tap Highlight). ${mode === 'check' ? 'Tap Check to see if you\'re right; the clock stops while you read.' : 'Your answers are checked when you submit.'}</p>`;
+}
+
+window.Content = { PAGES, hub, pages: { test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, stopVerdict, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
+})();

@@ -1,0 +1,267 @@
+/* store.js — everything the site remembers lives here, in this browser's localStorage.
+   Nothing is sent to a server. A backup code lets a student move their data to another device. */
+(function(){
+'use strict';
+const KEY = 'satsimplified.v1';
+const S = window.SAT;
+
+/* ---------- state ---------- */
+const blank = () => ({
+  v: 1,
+  created: new Date().toISOString(),
+  profile: {},            // {level, target, testDate, minutes, days:[0..6], testDay}
+  plan: null,             // built by plan.js
+  done: {},               // taskKey -> ISO time
+  attempts: [],           // practice sessions (newest first)
+  seen: {},               // qid -> {r, w, last}
+  miss: {},               // qid -> mistake-log entry for a site question
+  manual: [],             // mistake-log entries typed in by hand (Bluebook, Question Bank)
+  tests: [],              // full-test scores typed in by the student
+  words: {},              // word -> {st, r, wr, last}
+  saved: {},              // bookmarked qids
+  grammar: {},            // ruleId -> {best, last, runs}
+  checklist: {},          // test-day checklist ticks
+  stop: {},               // retake tool answers
+  mocks: {},              // adaptive mock progress
+  tutor: { assignment: null, students: [] },
+  settings: { clock: 'coach' },
+  meta: { lastBackup: null, backupNag: null }
+});
+const SCHEMA = 2;
+/* Bring any saved data (older versions, other devices, backups) up to the current shape.
+   It only ever ADDS missing pieces, so a site update never deletes anyone's progress. */
+function migrate(obj){
+  const b = blank(), o = (obj && typeof obj === 'object') ? obj : {};
+  const out = Object.assign(b, o);
+  for (const k of ['profile', 'done', 'seen', 'miss', 'words', 'saved', 'grammar', 'checklist', 'stop', 'mocks']) if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
+  for (const k of ['attempts', 'manual', 'tests']) if (!Array.isArray(out[k])) out[k] = [];
+  out.tutor = Object.assign({ assignment: null, students: [] }, o.tutor || {}); if (!Array.isArray(out.tutor.students)) out.tutor.students = [];
+  out.settings = Object.assign({ clock: 'coach' }, o.settings || {});
+  out.meta = Object.assign({ lastBackup: null, backupNag: null }, o.meta || {});
+  out.tests.forEach((t, i) => { if (!t.id) t.id = 't' + i + Date.now().toString(36); });
+  out.manual.forEach((m, i) => { if (!m.id) m.id = 'm' + i + Date.now().toString(36); });
+  out.v = SCHEMA;
+  return out;
+}
+let state;
+try { state = migrate(JSON.parse(localStorage.getItem(KEY) || 'null')); }
+catch(e){ state = blank(); }
+let saveTimer = null, storageOk = true;
+try { localStorage.setItem(KEY + '.test', '1'); localStorage.removeItem(KEY + '.test'); } catch(e){ storageOk = false; }
+/* If the site is open in two tabs, keep them in step instead of one overwriting the other. */
+window.addEventListener('storage', e => {
+  if (e.key !== KEY || !e.newValue) return;
+  try { state = migrate(JSON.parse(e.newValue)); window.dispatchEvent(new Event('store-sync')); } catch(err){}
+});
+function save(){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); storageOk = true; }
+    catch(e){ storageOk = false; console.warn('Could not save', e); }
+  }, 60);
+}
+function saveNow(){ clearTimeout(saveTimer); try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){ storageOk = false; } }
+function reset(){ state = blank(); saveNow(); }
+function replace(obj){ state = migrate(JSON.parse(JSON.stringify(obj))); saveNow(); }
+/* Merge a backup into what's here: nothing already here is lost. */
+function merge(obj){
+  const o = migrate(JSON.parse(JSON.stringify(obj))), s = state;
+  const newer = (a, b) => (String(b && (b.last || b.at || '')) > String(a && (a.last || a.at || '')) ? b : a);
+  const ids = new Set(s.attempts.map(a => a.id));
+  s.attempts = s.attempts.concat(o.attempts.filter(a => !ids.has(a.id))).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 400);
+  const byKey = (arr, add) => { const have = new Set(arr.map(x => x.id)); return arr.concat(add.filter(x => !have.has(x.id))); };
+  s.tests = byKey(s.tests, o.tests);
+  s.manual = byKey(s.manual, o.manual);
+  for (const [k, v] of Object.entries(o.seen)){ const a = s.seen[k]; s.seen[k] = a ? { r: Math.max(a.r || 0, v.r || 0), w: Math.max(a.w || 0, v.w || 0), last: [a.last, v.last].sort().pop() } : v; }
+  for (const [k, v] of Object.entries(o.miss)) s.miss[k] = s.miss[k] ? newer(s.miss[k], v) : v;
+  for (const [k, v] of Object.entries(o.words)) s.words[k] = s.words[k] ? newer(s.words[k], v) : v;
+  for (const [k, v] of Object.entries(o.grammar)){ const a = s.grammar[k]; s.grammar[k] = a ? Object.assign({}, a, v, { best: Math.max(a.best || 0, v.best || 0), runs: Math.max(a.runs || 0, v.runs || 0) }) : v; }
+  for (const k of ['done', 'saved', 'checklist']) Object.assign(s[k], o[k]);
+  for (const [k, v] of Object.entries(o.mocks)) if (!s.mocks[k] || (v.stage === 'done' && s.mocks[k].stage !== 'done')) s.mocks[k] = v;
+  if (!s.plan && o.plan){ s.plan = o.plan; s.profile = Object.assign({}, o.profile, s.profile); }
+  if (!s.tutor.assignment && o.tutor.assignment) s.tutor.assignment = o.tutor.assignment;
+  const codes = new Set(s.tutor.students.map(x => x.code)); s.tutor.students = s.tutor.students.concat(o.tutor.students.filter(x => !codes.has(x.code)));
+  if (!Object.keys(s.stop).length) s.stop = o.stop;
+  saveNow();
+}
+/* Delete one kind of data. */
+const PARTS = {
+  practice: ['Practice history', 'every practice session, accuracy and time stats, which questions you\'ve seen, and site practice tests', s => { s.attempts = []; s.seen = {}; s.mocks = {}; s.done = {}; }],
+  mistakes: ['Mistake log', 'every logged miss, your reasons, cause tags and rules, and misses you added by hand', s => { s.miss = {}; s.manual = []; }],
+  scores: ['Scores', 'every score you logged', s => { s.tests = []; }],
+  words: ['Word progress', 'which words you know and your Word Match history', s => { s.words = {}; }],
+  plan: ['Study plan', 'your plan, test date and ticked tasks', s => { s.plan = null; s.profile = {}; s.done = {}; }],
+  saved: ['Saved questions', 'your bookmarked questions', s => { s.saved = {}; }],
+  tutor: ['Tutor data', 'an assignment from your tutor, and (for tutors) saved student codes', s => { s.tutor = { assignment: null, students: [] }; }],
+  extras: ['Tools', 'Grammar Lab scores, test-day checklist ticks and your retake-guide answers', s => { s.grammar = {}; s.checklist = {}; s.stop = {}; }]
+};
+function clearParts(keys){ for (const k of keys) if (PARTS[k]) PARTS[k][2](state); saveNow(); }
+function counts(o = state){
+  return { practice: o.attempts.length, mistakes: Object.keys(o.miss).length + o.manual.length, scores: o.tests.length, words: Object.keys(o.words).length,
+    plan: o.plan ? 1 : 0, saved: Object.keys(o.saved).length, tutor: (o.tutor.assignment ? 1 : 0) + o.tutor.students.length, extras: Object.keys(o.grammar).length + Object.keys(o.checklist).length + Object.keys(o.stop).length };
+}
+function markBackup(){ state.meta.lastBackup = new Date().toISOString(); saveNow(); }
+
+/* ---------- dates ---------- */
+const pad = n => String(n).padStart(2, '0');
+const ymd = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseYmd = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
+const daysBetween = (a, b) => Math.round((parseYmd(ymd(b)) - parseYmd(ymd(a))) / 86400000);
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const fmtDate = (s, opts) => parseYmd(s).toLocaleDateString(undefined, opts || { weekday:'short', month:'short', day:'numeric' });
+
+/* ---------- static data ---------- */
+const DATA = { bank: null, words: null, content: null };
+const byId = {};
+async function getJSON(path){
+  const r = await fetch(path + '?v=' + encodeURIComponent((self.SITE && self.SITE.VERSION) || '1'));
+  if (!r.ok) throw new Error(path + ' ' + r.status);
+  return r.json();
+}
+async function loadAll(){
+  const [bank, content] = await Promise.all([getJSON('data/bank.json'), getJSON('data/content.json')]);
+  DATA.bank = bank; DATA.content = content;
+  for (const q of bank.rw) { q.s = 'RW'; byId[q.id] = q; }
+  for (const q of bank.math) { q.s = 'Math'; byId[q.id] = q; }
+  for (const [mid, mods] of Object.entries(bank.mocks)) for (const [mod, qs] of Object.entries(mods)) for (const q of qs){ q.s = /^rw/.test(mod) ? 'RW' : 'Math'; q.mock = mid; byId[q.id] = q; }
+  return DATA;
+}
+async function loadWords(){ if (!DATA.words) DATA.words = await getJSON('data/words.json'); return DATA.words; }
+
+/* A question by id. Generated math ids look like "tid:seed" and are rebuilt on demand. */
+function q(id){
+  if (byId[id]) return byId[id];
+  if (/^[a-z0-9]+:\d+$/i.test(id)){ const g = S.GEN.fromId(id); if (g){ const n = fromGen(g); byId[id] = n; return n; } }
+  return null;
+}
+function fromGen(g){
+  return { id: g.id, s: 'Math', d: g.domain, k: g.skill, p: g.passage || '', q: g.prompt, c: g.choices || null,
+    a: g.answer, e: g.explanation, tr: g.trap, t: g.tier, tSec: g.tSec, maxSec: g.maxSec, gen: true };
+}
+
+/* ---------- skills ---------- */
+const RW_ORDER = ['Words in Context','Text Structure and Purpose','Cross-Text Connections','Central Ideas and Details','Command of Evidence','Command of Evidence (Quantitative)','Inferences','Boundaries','Form, Structure, and Sense','Transitions','Rhetorical Synthesis'];
+const RW_DOMAIN = { 'Words in Context':'Craft and Structure', 'Text Structure and Purpose':'Craft and Structure', 'Cross-Text Connections':'Craft and Structure',
+  'Central Ideas and Details':'Information and Ideas', 'Command of Evidence':'Information and Ideas', 'Command of Evidence (Quantitative)':'Information and Ideas', 'Inferences':'Information and Ideas',
+  'Boundaries':'Standard English Conventions', 'Form, Structure, and Sense':'Standard English Conventions', 'Transitions':'Expression of Ideas', 'Rhetorical Synthesis':'Expression of Ideas' };
+const MATH_DOMAINS = ['Algebra','Advanced Math','Problem-Solving and Data Analysis','Geometry and Trigonometry'];
+const SHORT = { 'Words in Context':'Words in context', 'Text Structure and Purpose':'Structure and purpose', 'Cross-Text Connections':'Cross-text', 'Central Ideas and Details':'Main idea and details',
+  'Command of Evidence':'Evidence (text)', 'Command of Evidence (Quantitative)':'Evidence (graphs and tables)', 'Inferences':'Inferences', 'Boundaries':'Punctuation (boundaries)',
+  'Form, Structure, and Sense':'Grammar (form and sense)', 'Transitions':'Transitions', 'Rhetorical Synthesis':'Notes questions', 'Algebra':'Algebra', 'Advanced Math':'Advanced math',
+  'Problem-Solving and Data Analysis':'Data and statistics', 'Geometry and Trigonometry':'Geometry and trig' };
+/* the "skill" used for stats: RW by skill, math by domain */
+const statKey = qq => qq.s === 'RW' ? (RW_DOMAIN[qq.k] ? qq.k : 'Words in Context') : (MATH_DOMAINS.includes(qq.d) ? qq.d : 'Algebra');
+/* per-question time targets [target, bail] in seconds, by skill (RW) or tier (math) */
+const QT = { 'Words in Context':[50,90], 'Text Structure and Purpose':[65,110], 'Cross-Text Connections':[85,140], 'Central Ideas and Details':[70,120], 'Command of Evidence':[80,135],
+  'Command of Evidence (Quantitative)':[85,140], 'Inferences':[85,140], 'Boundaries':[35,70], 'Form, Structure, and Sense':[35,70], 'Transitions':[35,65], 'Rhetorical Synthesis':[45,80] };
+const QT_M = { 1:[35,75], 2:[55,110], 3:[90,165], 4:[115,210] };
+function timing(qq){
+  if (qq.tSec) return [qq.tSec, qq.maxSec || Math.round(qq.tSec * 1.8)];
+  if (qq.s === 'RW') return QT[qq.k] || [60, 100];
+  return QT_M[qq.t] || [90, 165];
+}
+
+/* ---------- recording answers ---------- */
+function record(session){
+  // session: {kind, title, section, mode, startedAt, items:[{qid, choice, ok, sec}], totalSec}
+  const items = session.items.filter(x => x.choice != null || x.ok != null);
+  const correct = items.filter(x => x.ok).length;
+  const att = { id: 'a' + Date.now().toString(36), at: new Date().toISOString(), kind: session.kind, title: session.title, section: session.section,
+    mode: session.mode, n: session.items.length, answered: items.length, correct, sec: Math.round(session.totalSec || 0),
+    items: session.items.map(x => ({ q: x.qid, c: x.choice, ok: !!x.ok, s: Math.round(x.sec || 0), k: x.statKey, tw: x.twinOf || undefined })) };
+  if (session.extra) att.extra = session.extra;
+  state.attempts.unshift(att);
+  if (state.attempts.length > 400) state.attempts.length = 400;
+  const now = att.at;
+  for (const it of session.items){
+    if (it.choice == null) continue;
+    const s = state.seen[it.qid] || (state.seen[it.qid] = { r: 0, w: 0 });
+    if (it.ok) s.r++; else s.w++;
+    s.last = now;
+    const qq = q(it.qid);
+    if (!it.ok){
+      const m = state.miss[it.qid] || (state.miss[it.qid] = { first: now, count: 0, status: 'open', twins: 0, reason: '', cause: '' });
+      m.count++; m.last = now; m.choice = it.choice; m.status = 'open'; m.k = qq ? statKey(qq) : it.statKey; m.s = qq ? qq.s : session.section;
+    }
+    // a right answer on a twin counts toward retiring the original miss
+    if (it.twinOf && state.miss[it.twinOf]){
+      const m = state.miss[it.twinOf];
+      if (it.ok){ m.twins = (m.twins || 0) + 1; m.lastTwin = now; if (m.twins >= 2){ m.status = 'retired'; m.retiredAt = now; } }
+      else { m.twins = 0; m.lastTwin = now; }
+    }
+  }
+  save();
+  return att;
+}
+
+/* ---------- stats ---------- */
+function skillStats(){
+  const out = {};
+  const add = (k, ok, sec) => { const o = out[k] || (out[k] = { n: 0, r: 0, sec: 0 }); o.n++; if (ok) o.r++; o.sec += sec || 0; };
+  for (const a of state.attempts) for (const it of a.items) if (it.c != null && it.k) add(it.k, it.ok, it.s);
+  return out;
+}
+function totals(){
+  let n = 0, r = 0, sec = 0, sessions = state.attempts.length;
+  for (const a of state.attempts){ for (const it of a.items){ if (it.c != null){ n++; if (it.ok) r++; } } sec += a.sec || 0; }
+  return { n, r, sec, sessions };
+}
+function weakest(section, howMany = 3){
+  const st = skillStats();
+  const keys = section === 'RW' ? RW_ORDER : MATH_DOMAINS;
+  const scored = keys.map(k => { const o = st[k] || { n: 0, r: 0 }; const acc = o.n ? o.r / o.n : null; return { k, n: o.n, acc }; });
+  // unseen skills count as weak-ish (0.55) so they get practice; need at least 4 answers to trust accuracy
+  scored.sort((a, b) => (a.n >= 4 ? a.acc : 0.55) - (b.n >= 4 ? b.acc : 0.55));
+  return scored.slice(0, howMany);
+}
+function streak(){
+  const days = new Set(state.attempts.map(a => ymd(new Date(a.at))));
+  for (const t of Object.values(state.done)) days.add(ymd(new Date(t)));
+  let n = 0, d = new Date();
+  if (!days.has(ymd(d))) d = addDays(d, -1);
+  while (days.has(ymd(d))){ n++; d = addDays(d, -1); }
+  return n;
+}
+function minutesOn(dayStr){
+  let s = 0; for (const a of state.attempts) if (ymd(new Date(a.at)) === dayStr) s += a.sec || 0;
+  return Math.round(s / 60);
+}
+
+/* ---------- compact codes (backup, progress, plan links) ---------- */
+const b64u = {
+  enc(bytes){ let s = ''; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
+  dec(str){ str = str.replace(/-/g, '+').replace(/_/g, '/'); while (str.length % 4) str += '='; const s = atob(str); const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; }
+};
+async function pack(obj){
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  if (typeof CompressionStream === 'function'){
+    try {
+      const cs = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+      const buf = new Uint8Array(await new Response(cs).arrayBuffer());
+      return 'z' + b64u.enc(buf);
+    } catch(e){}
+  }
+  return 'j' + b64u.enc(bytes);
+}
+async function unpack(code){
+  code = String(code || '').trim().replace(/\s+/g, '');
+  const m = /^(?:[A-Z]{2}\d?-)?([zj])([A-Za-z0-9_-]+)$/.exec(code.replace(/^.*[?&]d=/, ''));
+  if (!m) throw new Error('That code doesn\'t look right.');
+  let bytes = b64u.dec(m[2]);
+  if (m[1] === 'z'){
+    if (typeof DecompressionStream !== 'function') throw new Error('This browser can\'t read compressed codes. Try Chrome, Safari or Firefox.');
+    const ds = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    bytes = new Uint8Array(await new Response(ds).arrayBuffer());
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+window.Store = {
+  get state(){ return state; }, save, saveNow, reset, replace, merge, migrate, clearParts, counts, PARTS, markBackup, KEY, get storageOk(){ return storageOk; },
+  DATA, loadAll, loadWords, q, fromGen, byId,
+  RW_ORDER, RW_DOMAIN, MATH_DOMAINS, SHORT, statKey, timing,
+  record, skillStats, totals, weakest, streak, minutesOn,
+  ymd, parseYmd, daysBetween, addDays, fmtDate,
+  pack, unpack
+};
+})();

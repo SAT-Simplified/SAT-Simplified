@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The SAT: Simplified · Free Digital SAT prep</title>
+<meta name="claude:search" content="A free Digital SAT study site with a full strategy guide, original practice questions on a Bluebook-style timed screen, generated math practice, two adaptive practice tests, a study plan, a mistake log, score tracking, vocabulary drills and tutor tools. Navy and blue, clean cards, progress saved in the browser.">
+<meta name="description" content="Free Digital SAT prep: a full guide, hundreds of original hard practice questions, Bluebook-style timed modules, a study plan and progress tracking. Everything saves on your device.">
+<meta name="theme-color" content="#18225a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<script src="config.js"></script>
+<script>/* load files tagged with the site version so an update always arrives as one consistent set */
+document.write('<link rel="stylesheet" href="css/style.css?v=' + encodeURIComponent(SITE.VERSION) + '">');</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top" id="top">
+  <div class="top-in">
+    <a class="brand" href="#/" aria-label="Home"><span class="logo" aria-hidden="true"></span><span class="brand-name" id="brandName">The SAT: Simplified</span></a>
+    <nav class="nav" id="nav" aria-label="Main">
+      <a href="#/today" data-nav="today">Today</a>
+      <a href="#/learn" data-nav="learn">Learn</a>
+      <a href="#/practice" data-nav="practice">Practice</a>
+      <a href="#/words" data-nav="words">Words</a>
+      <a href="#/progress" data-nav="progress">Progress</a>
+      <a href="#/tutor" data-nav="tutor">Tutor</a>
+    </nav>
+    <a class="me-link" href="#/me" data-nav="me" aria-label="My data">My data</a>
+  </div>
+</header>
+<main id="main" tabindex="-1"><div class="loading">Loading…</div></main>
+<footer class="foot" id="foot"></footer>
+<nav class="tabbar" id="tabbar" aria-label="Main">
+  <a href="#/today" data-nav="today"><span class="ti ti-today" aria-hidden="true"></span>Today</a>
+  <a href="#/learn" data-nav="learn"><span class="ti ti-learn" aria-hidden="true"></span>Learn</a>
+  <a href="#/practice" data-nav="practice"><span class="ti ti-practice" aria-hidden="true"></span>Practice</a>
+  <a href="#/words" data-nav="words"><span class="ti ti-words" aria-hidden="true"></span>Words</a>
+  <a href="#/more" data-nav="more"><span class="ti ti-more" aria-hidden="true"></span>More</a>
+</nav>
+<div id="session" hidden></div>
+<div id="modal" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript><p style="padding:20px">This site needs JavaScript to run.</p></noscript>
+<script>['js/core.js', 'js/store.js', 'js/content.js', 'js/plan.js', 'js/explain.js', 'js/session.js', 'js/coach.js', 'js/app.js', 'js/app2.js']
+  .forEach(function(f){ document.write('<script src="' + f + '?v=' + encodeURIComponent(SITE.VERSION) + '"><\/script>'); });</script>
+</body>
+</html>
