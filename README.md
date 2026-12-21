@@ -58,6 +58,7 @@ GoatCounter uses no cookies and collects no personal data. The About page tells 
 | `js/store.js` | Saving and loading progress, migrations, combine/replace/delete, stats, backup and share codes |
 | `js/explain.js` | The full explanation shown after each question (answer, why, trap, method, key terms) |
 | `js/coach.js` | "Your next best step": suggestions worked out from the student's own history |
+| `js/search.js` | Site search: pages, Learn sections, strategy cards, grammar rules, FAQ, official links, words |
 | `js/content.js` | The guide pages (Learn) |
 | `js/plan.js` | The study plan builder |
 | `js/session.js` | The practice screen and how questions are picked |

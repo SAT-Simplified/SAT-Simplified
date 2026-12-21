@@ -13,10 +13,20 @@ const LEVELS = [
 const LEVEL_SCORE = { new: 900, base: 1100, mid: 1300, high: 1450, top: 1520 };
 const DAYNAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+/* How often to take full practice tests. Official Bluebook tests are limited (8), so people can space them out. */
+const PACES = [
+  ['build', 'Build up as the test gets closer', 'About every 3 weeks at first, every 2 weeks in the middle, then every week in the last month.'],
+  ['w1', 'Every week', 'Most practice, fastest feedback. Uses up official tests quickly.'],
+  ['w2', 'Every 2 weeks', 'A good balance for most people.'],
+  ['w3', 'Every 3 weeks', 'More time to fix mistakes between tests.'],
+  ['w4', 'Every 4 weeks', 'Saves official tests for when they matter most.'],
+  ['spread', 'Spread my unused official tests evenly', 'Uses exactly the Bluebook tests you have left, spaced out until test day. No extra tests.']
+];
 function make(opts){
-  // opts: {testDate, level, target, minutes, days:[0..6], testDay}
+  // opts: {testDate, level, target, minutes, days:[0..6], testDay, pace, bbDone:[n], extras, dressSave}
   const p = { created: St.ymd(), start: St.ymd(), testDate: opts.testDate, level: opts.level, target: +opts.target || null,
-    minutes: +opts.minutes || 60, days: (opts.days && opts.days.length ? opts.days : [0,1,2,3,4,6]).map(Number), testDay: +(opts.testDay ?? 6) };
+    minutes: +opts.minutes || 60, days: (opts.days && opts.days.length ? opts.days : [0,1,2,3,4,6]).map(Number), testDay: +(opts.testDay ?? 6),
+    pace: opts.pace || 'build', bbDone: (opts.bbDone || []).map(Number), extras: opts.extras !== false, dressSave: opts.dressSave !== false };
   if (!p.days.includes(p.testDay)) p.days.push(p.testDay);
   return p;
 }
@@ -24,23 +34,49 @@ function info(p){
   const start = St.parseYmd(p.start), test = St.parseYmd(p.testDate);
   const totalDays = Math.max(1, St.daysBetween(start, test));
   const weeks = Math.max(1, Math.ceil(totalDays / 7));
-  // full-test days: every test weekday from day 0, biweekly early, weekly in the last 4 weeks
-  const fullDays = [];
+  const pace = p.pace || 'build', extras = p.extras !== false, dressSave = p.dressSave !== false;
+  const ALL = (window.Content && window.Content.BLUEBOOK_TESTS) || [4, 5, 6, 7, 8, 9, 10, 11];
+  const done = (p.bbDone || []).map(Number);
+  const avail = ALL.filter(n => !done.includes(n));                     // unused official tests, in order
+  // dress rehearsal 3–4 days before the test, with the last unused official test if there's one to save
+  const dressYmd = totalDays >= 3 ? St.ymd(St.addDays(test, totalDays >= 4 ? -4 : -Math.max(1, totalDays - 1))) : null;
+  const dressTest = dressYmd && dressSave && avail.length ? avail[avail.length - 1] : null;
+  const pool = dressTest ? avail.slice(0, -1) : avail.slice();
+  // every test weekday at least 5 days before the test (closer than that, the dress rehearsal covers it)
+  const cands = [];
   for (let d = 0; d <= totalDays - 1; d++){
     const date = St.addDays(start, d); if (date.getDay() !== p.testDay) continue;
-    const daysLeft = totalDays - d;
-    if (daysLeft < 5) continue;                      // too close to test day: the dress rehearsal handles it
-    fullDays.push({ d, daysLeft, ymd: St.ymd(date) });
+    const daysLeft = totalDays - d; if (daysLeft < 5) continue;
+    if (dressYmd && Math.abs(St.daysBetween(date, St.parseYmd(dressYmd))) < 3) continue;
+    cands.push({ d, daysLeft, ymd: St.ymd(date) });
   }
-  let chosen = [];
-  fullDays.forEach((f, i) => { if (i === 0 || f.daysLeft <= 30 || i % 2 === 0) chosen.push(f); });
-  // dress rehearsal 3–4 days before the test
-  const dr = St.addDays(test, totalDays >= 4 ? -4 : -Math.max(1, totalDays - 1));
-  const dress = totalDays >= 3 ? St.ymd(dr) : null;
-  // Bluebook has 8 full SAT practice tests (late 2026): one is saved for the dress rehearsal
-  const BLUEBOOK = 7;
-  const fullTests = chosen.map((f, i) => ({ ymd: f.ymd, n: i + 1, src: i < BLUEBOOK ? 'bluebook' : (i === BLUEBOOK ? 'mockA' : i === BLUEBOOK + 1 ? 'mockB' : i === BLUEBOOK + 2 ? 'princeton' : 'qbdiy') }));
-  return { totalDays, weeks, fullTests, dress };
+  let slots = [];
+  if (pace === 'spread'){
+    const k = Math.min(pool.length, cands.length);
+    if (k === 1) slots = [cands[0]];
+    else for (let i = 0; i < k; i++) slots.push(cands[Math.round(i * (cands.length - 1) / (k - 1))]);
+  } else if (/^w[1-4]$/.test(pace)){
+    const step = +pace[1] * 7; let last = -1e9;
+    for (const c of cands) if (c.d - last >= step - 1){ slots.push(c); last = c.d; }
+  } else { // build up
+    let last = -1e9;
+    for (const c of cands){ const gap = c.daysLeft > 56 ? 21 : c.daysLeft > 28 ? 14 : 7; if (c.d - last >= gap - 1){ slots.push(c); last = c.d; } }
+  }
+  const wanted = slots.length;
+  // not enough official tests and no extras: keep the first test as a baseline, then the ones closest to test day
+  if (!extras && pace !== 'spread' && slots.length > pool.length){
+    slots = pool.length ? [slots[0]].concat(pool.length > 1 ? slots.slice(-(pool.length - 1)) : []) : [];
+  }
+  const EXTRA = ['mockA', 'mockB', 'princeton'];
+  const fullTests = slots.map((f, i) => {
+    if (i < pool.length) return { ymd: f.ymd, n: i + 1, src: 'bluebook', bb: pool[i] };
+    const e = i - pool.length;
+    return { ymd: f.ymd, n: i + 1, src: e < EXTRA.length ? EXTRA[e] : 'qbdiy' };
+  });
+  const usedExtras = fullTests.filter(f => f.src !== 'bluebook').map(f => f.src);
+  const dressSrc = dressTest ? 'bluebook' : !dressYmd ? null : extras && !usedExtras.includes('mockA') ? 'mockA' : extras && !usedExtras.includes('mockB') ? 'mockB' : 'modules';
+  const leftOver = pool.slice(fullTests.filter(f => f.src === 'bluebook').length);
+  return { totalDays, weeks, fullTests, dress: dressYmd, dressTest, dressSrc, avail, done, all: ALL, wanted, dropped: wanted - slots.length, leftOver, pace, extras };
 }
 function phaseOf(p, dateStr){
   const I = info(p);
@@ -57,12 +93,12 @@ const PHASE_NAMES = { foundation: 'Foundations', build: 'Build', sharpen: 'Sharp
 const PHASE_GOALS = {
   foundation: 'Learn every question type once and get the basic math solid. Easier official questions are fine here.',
   build: 'Targeted practice on your weakest skills, with every miss reviewed and tagged.',
-  sharpen: 'Timed modules, hard questions only, weekly full tests. Fix the traps that keep coming back.',
+  sharpen: 'Timed modules, hard questions only, and your full practice tests. Fix the traps that keep coming back.',
   testweek: 'Dress rehearsal, then light review. Sleep matters more than one more set.',
   test: 'Test day. You\'ve done the work.', after: 'Log your score and decide: stop or retake.'
 };
-function srcText(src, n){
-  if (src === 'bluebook') return { text: `Full Bluebook practice test (#${n}), timed, in one sitting`, ext: window.Content.LINKS.bluebook, mins: 140 };
+function srcText(src, n, bb){
+  if (src === 'bluebook') return { text: `Bluebook Practice Test ${bb}: the full test, timed, in one sitting (about 2 hours 15 minutes). Open the Bluebook app → Practice and Prepare → Full-Length Practice.`, ext: window.Content.LINKS.bluebookDownload, mins: 140 };
   if (src === 'mockA') return { text: 'Full practice test A on this site (adaptive, harder than the real test)', launch: 'mock:A', mins: 140 };
   if (src === 'mockB') return { text: 'Full practice test B on this site (adaptive, harder than the real test)', launch: 'mock:B', mins: 140 };
   if (src === 'princeton') return { text: 'Princeton Review free full-length test', ext: window.Content.LINKS.princeton, mins: 140 };
@@ -111,8 +147,11 @@ function tasksFor(p, dateStr){
   if (ph === 'test'){ add('test', { text: 'Test day. Breakfast, leave early, read your rules once, no practice.', launch: 'learn:testday', mins: 0 }); return T; }
   const full = I.fullTests.find(f => f.ymd === dateStr);
   if (dateStr === I.dress){
-    add('dress', { text: 'Dress rehearsal: your saved unseen Bluebook test, at the same time of day as the real one', ext: window.Content.LINKS.bluebook, mins: 140 });
-    add('dressrev', { text: 'Review it the same day: write a reason and a cause tag for every miss', launch: 'mistakes', mins: 30 });
+    const ds = I.dressSrc;
+    add('dress', ds === 'bluebook' ? { text: `Dress rehearsal: Bluebook Practice Test ${I.dressTest}, the one you saved, at the same time of day as the real test`, ext: window.Content.LINKS.bluebookDownload, mins: 140 }
+      : ds === 'mockA' || ds === 'mockB' ? { text: `Dress rehearsal: full practice test ${ds.slice(-1)} on this site, at the same time of day as the real test`, launch: 'mock:' + ds.slice(-1), mins: 140 }
+      : { text: 'Dress rehearsal: a timed Reading and Writing module and a timed math module, back to back, at test-day time', launch: 'module:RW', mins: 90 });
+    add('dressrev', ds === 'bluebook' ? { text: 'Review it the same day in My Practice (Score Details), and write a reason for every miss', ext: window.Content.LINKS.mypractice, mins: 30 } : { text: 'Review it the same day: write a reason and a cause tag for every miss', launch: 'mistakes', mins: 30 });
     add('score', { text: 'Log the score', launch: 'scores', mins: 2 });
     return T;
   }
@@ -125,9 +164,10 @@ function tasksFor(p, dateStr){
     return T;
   }
   if (full){
-    const s = srcText(full.src, full.n);
+    const s = srcText(full.src, full.n, full.bb);
     add('full', s);
-    add('review', { text: 'Review the same day or tomorrow: every miss gets your reason and a cause tag', launch: 'mistakes', mins: 40 });
+    if (full.src === 'bluebook') add('review', { text: 'Review it in My Practice (same sign-in as Bluebook): open Score Details, go through every miss, then add each one to your mistake log here with your reason', ext: window.Content.LINKS.mypractice, mins: 40 });
+    else add('review', { text: 'Review the same day or tomorrow: every miss gets your reason and a cause tag', launch: 'mistakes', mins: 40 });
     add('score', { text: 'Log the score (section scores and how many you missed per module)', launch: 'scores', mins: 2 });
     return T;
   }
@@ -180,5 +220,5 @@ function outline(p){
   }
   return { I, phases };
 }
-window.Plan = { LEVELS, LEVEL_SCORE, DAYNAMES, make, info, phaseOf, tasksFor, weekView, outline, PHASE_NAMES, PHASE_GOALS };
+window.Plan = { PACES, srcText, LEVELS, LEVEL_SCORE, DAYNAMES, make, info, phaseOf, tasksFor, weekView, outline, PHASE_NAMES, PHASE_GOALS };
 })();

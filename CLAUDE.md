@@ -70,6 +70,7 @@ Updating the site never touches it, as long as you keep these rules:
 | `js/store.js` | Saving, migration, combine/replace/delete, stats, backup and share codes |
 | `js/explain.js` | The full explanation block and the plain-English glossary |
 | `js/coach.js` | "Your next best step" suggestions from the visitor's own history |
+| `js/search.js` | The site search (pages, Learn sections, cards, rules, FAQ, official links, word list) |
 | `js/content.js` | Learn pages, FAQ, test dates, resources |
 | `js/plan.js` | Study plan builder (and why each task is on the list) |
 | `js/session.js` | Bluebook-style practice screen and question picking |
@@ -79,4 +80,6 @@ Updating the site never touches it, as long as you keep these rules:
 | `data/words.json` | 1,117-word list with definitions written for this site, word parts |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline use and install-as-app |
 
-Test dates in `js/content.js` (`DATES`) need checking against College Board each year.
+Test dates in `js/content.js` (`DATES`) need checking against College Board each year, and so does
+`BLUEBOOK_TESTS` (the official practice test numbers, 4–11 as of Dec 2026) and the `OFFICIAL` link list.
+If you add a page, add it to the header or Menu page and to `PAGES` in `js/search.js`.

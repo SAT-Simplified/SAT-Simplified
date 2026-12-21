@@ -24,10 +24,22 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + encodeURICompon
       <a href="#/learn" data-nav="learn">Learn</a>
       <a href="#/practice" data-nav="practice">Practice</a>
       <a href="#/words" data-nav="words">Words</a>
+      <a href="#/mistakes" data-nav="mistakes">Mistakes</a>
+      <a href="#/scores" data-nav="scores">Scores</a>
       <a href="#/progress" data-nav="progress">Progress</a>
-      <a href="#/tutor" data-nav="tutor">Tutor</a>
+      <div class="navmore"><button type="button" id="moreBtn" data-nav="more" aria-expanded="false" aria-controls="moreMenu">More <span aria-hidden="true">▾</span></button>
+        <div class="moremenu" id="moreMenu" hidden>
+          <a href="#/start"><b>My plan</b><span>Build or change your study plan</span></a>
+          <a href="#/links"><b>Official SAT links</b><span>Bluebook, My Practice, real scores, registration</span></a>
+          <a href="#/me"><b>My data</b><span>Back up, move to another device, delete</span></a>
+          <a href="#/tutor"><b>Tutor tools</b><span>Plan links and progress codes</span></a>
+          <a href="#/learn/dates"><b>Test dates</b><span>Upcoming SATs and deadlines</span></a>
+          <a href="#/learn/faq"><b>FAQ</b><span>Common questions</span></a>
+          <a href="#/about"><b>About</b><span>Who made this, privacy</span></a>
+          <a href="#/more"><b>See everything</b><span>Every page in one list</span></a>
+        </div></div>
     </nav>
-    <a class="me-link" href="#/me" data-nav="me" aria-label="My data">My data</a>
+    <button type="button" class="searchbtn" data-search="" aria-label="Search the site (press /)"><span class="si" aria-hidden="true"></span><span class="sl">Search</span><kbd aria-hidden="true">/</kbd></button>
   </div>
 </header>
 <main id="main" tabindex="-1"><div class="loading">Loading…</div></main>
@@ -36,14 +48,14 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + encodeURICompon
   <a href="#/today" data-nav="today"><span class="ti ti-today" aria-hidden="true"></span>Today</a>
   <a href="#/learn" data-nav="learn"><span class="ti ti-learn" aria-hidden="true"></span>Learn</a>
   <a href="#/practice" data-nav="practice"><span class="ti ti-practice" aria-hidden="true"></span>Practice</a>
-  <a href="#/words" data-nav="words"><span class="ti ti-words" aria-hidden="true"></span>Words</a>
-  <a href="#/more" data-nav="more"><span class="ti ti-more" aria-hidden="true"></span>More</a>
+  <a href="#/scores" data-nav="scores"><span class="ti ti-scores" aria-hidden="true"></span>Scores</a>
+  <a href="#/more" data-nav="more"><span class="ti ti-more" aria-hidden="true"></span>Menu</a>
 </nav>
 <div id="session" hidden></div>
 <div id="modal" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript><p style="padding:20px">This site needs JavaScript to run.</p></noscript>
-<script>['js/core.js', 'js/store.js', 'js/content.js', 'js/plan.js', 'js/explain.js', 'js/session.js', 'js/coach.js', 'js/app.js', 'js/app2.js']
+<script>['js/core.js', 'js/store.js', 'js/content.js', 'js/plan.js', 'js/explain.js', 'js/session.js', 'js/coach.js', 'js/search.js', 'js/app.js', 'js/app2.js']
   .forEach(function(f){ document.write('<script src="' + f + '?v=' + encodeURIComponent(SITE.VERSION) + '"><\/script>'); });</script>
 </body>
 </html>

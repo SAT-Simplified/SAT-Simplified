@@ -32,7 +32,7 @@ R.words = (parts, params) => {
     body = `<p>Many hard words are built from Latin and Greek parts. Knowing a few dozen lets you make a smart guess at words you've never seen.</p>
     <div class="parts">${W.parts.map(p => `<div class="part"><b>${esc(p.p)}</b><span>${esc(p.m)}</span><small>${esc((p.ex || []).slice(0, 4).join(', '))}</small></div>`).join('')}</div>`;
   }
-  return `<section class="page"><h1>Words</h1><p class="muted">${counts.known} known · ${counts.shaky} shaky · ${counts.missed} missed. Saved on this device.</p>${nav}${body}</section>`;
+  return `<section class="page"><h1>Words</h1><p class="lede">Vocabulary for Words in Context questions. Pick a mode below: Word Match quizzes you, flashcards teach you, and word parts help you guess words you've never seen.</p><p class="muted">Your progress: ${counts.known} known · ${counts.shaky} shaky · ${counts.missed} missed. Saved on this device.</p>${nav}${body}</section>`;
 };
 function wordPool(src){
   const W = St.DATA.words, deck = St.DATA.content.deck;
@@ -134,11 +134,19 @@ R.scores = () => {
   const prac = tests.filter(t => /Bluebook practice/.test(t.kind)).slice(-3);
   const avg = prac.length ? Math.round(prac.reduce((s, t) => s + (+t.rw) + (+t.math), 0) / prac.length / 10) * 10 : null;
   const target = St.state.plan && St.state.plan.target;
-  return `<section class="page"><h1>Scores</h1><p class="lede">Log every full test. Your trend, and the average of your last three Bluebook practice tests, are the best predictors you have. <b>Saved only on this device; nothing is sent anywhere.</b></p>
+  const taken = St.state.tests.map(t => t.bb).filter(Boolean);
+  const C = window.Content;
+  return `<section class="page"><h1>Scores</h1><p class="lede">Write down the score of every full practice test and real SAT here, so you can see your trend. The average of your last three Bluebook practice tests is the best predictor of your real score. <b>Saved only on this device; nothing is sent anywhere.</b></p>
+  <div class="where-scores"><a class="olink" href="${C.LINKS.mypractice}" target="_blank" rel="noopener"><b>Practice test scores ↗</b><span>Took a Bluebook practice test? Your score and every question are in <b>My Practice</b> (same sign-in as Bluebook).</span></a>
+  <a class="olink" href="${C.LINKS.studentScores}" target="_blank" rel="noopener"><b>Real SAT and PSAT scores ↗</b><span>Your official scores are in College Board's <b>Student Score Reports</b>.</span></a>
+  <a class="olink" href="${C.LINKS.scoreDates}" target="_blank" rel="noopener"><b>When do real scores come out? ↗</b><span>College Board's score release dates for every test date.</span></a></div>
+  <p class="muted small">Bluebook practice tests taken so far: ${C.BLUEBOOK_TESTS.map(n => taken.includes(n) ? `<span class="pill good">Test ${n} ✓</span>` : `<span class="pill">Test ${n}</span>`).join(' ')} · More official pages: <a href="#/links">Official SAT links</a></p>
   ${avg ? `<div class="stats"><div><b>${avg}</b><span>average of last ${prac.length} Bluebook practice</span></div>${target ? `<div><b>${target}</b><span>your target</span></div><div><b>${avg >= target ? '✓' : (target - avg)}</b><span>${avg >= target ? 'at or above target' : 'points to go'}</span></div>` : ''}</div>` : ''}
   ${tests.length >= 2 ? scoreChart(tests, target) : ''}
   <details class="addtest" ${tests.length ? '' : 'open'}><summary class="btn pri">+ Add a score</summary><form id="testForm" class="form" onsubmit="return false">
-  <div class="row"><label>Date <input type="date" name="date" value="${St.ymd()}"></label><label>Type <select name="kind">${KINDS.slice(0, 5).map(k => `<option>${k}</option>`).join('')}</select></label><label>Name (optional) <input name="name" placeholder="e.g. Practice Test 4"></label></div>
+  <div class="row"><label>Date <input type="date" name="date" value="${St.ymd()}"></label><label>Type <select name="kind" id="tfKind">${KINDS.slice(0, 5).map(k => `<option>${k}</option>`).join('')}</select></label>
+  <label id="tfBbWrap">Which practice test? <select name="bb">${C.BLUEBOOK_TESTS.map(n => `<option value="${n}" ${n === C.BLUEBOOK_TESTS.find(x => !taken.includes(x)) ? 'selected' : ''}>Practice Test ${n}${taken.includes(n) ? ' (logged)' : ''}</option>`).join('')}</select></label>
+  <label>Name (optional) <input name="name" placeholder="e.g. School mock"></label></div>
   <div class="row"><label>Reading and Writing <input type="number" name="rw" min="160" max="800" step="10" required></label><label>Math <input type="number" name="math" min="160" max="800" step="10" required></label></div>
   <div class="row"><label>RW misses, module 1 <input type="number" name="rw1" min="0" max="27"></label><label>RW misses, module 2 <input type="number" name="rw2" min="0" max="27"></label><label>Math misses, module 1 <input type="number" name="m1" min="0" max="22"></label><label>Math misses, module 2 <input type="number" name="m2" min="0" max="22"></label></div>
   <label>Notes <input name="note" placeholder="How did it feel? Timing? Anything odd?"></label>
@@ -167,7 +175,7 @@ R.progress = () => {
   const row = k => { const o = st[k] || { n: 0, r: 0, sec: 0 }; return `<div class="bar"><span>${esc(St.SHORT[k])}</span><i style="--w:${o.n ? pct(o.r, o.n) : 0}%" class="${o.n ? (o.r / o.n >= 0.8 ? 'g' : o.r / o.n >= 0.6 ? 'm' : 'b') : ''}"></i><b>${o.n ? `${pct(o.r, o.n)}% · ${o.n}` : '—'}</b>${o.n ? `<small>${mmss(o.sec / o.n)}/q</small>` : ''}</div>`; };
   const days = []; for (let i = 13; i >= 0; i--){ const d = St.ymd(St.addDays(new Date(), -i)); days.push([d, St.minutesOn(d)]); }
   const maxM = Math.max(30, ...days.map(d => d[1]));
-  return `<section class="page"><h1>Progress</h1>
+  return `<section class="page"><h1>Progress</h1><p class="lede">How you're doing, worked out from every question you've answered on this site. Full test scores are on the <a href="#/scores">Scores</a> page; questions you missed are in the <a href="#/mistakes">Mistake log</a>.</p>
   <div class="stats"><div><b>${tot.n}</b><span>questions answered</span></div><div><b>${tot.n ? pct(tot.r, tot.n) + '%' : '—'}</b><span>right</span></div><div><b>${Math.round(tot.sec / 60)}</b><span>minutes practiced</span></div><div><b>${St.streak()}</b><span>day streak</span></div></div>
   <h2>Last 14 days</h2><div class="spark">${days.map(([d, m]) => `<div title="${d}: ${m} min"><i style="--h:${Math.round(100 * m / maxM)}%"></i><small>${St.parseYmd(d).getDate()}</small></div>`).join('')}</div>
   <div class="two"><div><h2>Reading and Writing</h2>${St.RW_ORDER.map(row).join('')}</div><div><h2>Math</h2>${St.MATH_DOMAINS.map(row).join('')}</div></div>
@@ -403,6 +411,11 @@ R.me = () => {
   <section class="card"><h2>Settings</h2><label class="chk"><input type="checkbox" id="setHideTimer" ${st.settings.hideQTimer ? 'checked' : ''}> Hide the per-question timer in practice</label>
   <label class="chk"><input type="checkbox" id="setNoNag" ${st.settings.noBackupNag ? 'checked' : ''}> Don't remind me to make backups</label></section></section>`;
 };
+H.scores = () => {
+  const k = $('#tfKind'), w = $('#tfBbWrap'); if (!k || !w) return;
+  const sync = () => { w.hidden = k.value !== 'Bluebook practice test'; };
+  k.onchange = sync; sync();
+};
 H.me = () => {
   const f = $('#bkFile'); if (f) f.onchange = async () => { const file = f.files[0]; if (!file) return; try { const obj = JSON.parse(await file.text()); confirmRestore(obj.data || obj); } catch(e){ A.toast('That file isn\'t a backup from this site.'); } f.value = ''; };
   const h = $('#setHideTimer'); if (h) h.onchange = () => { St.state.settings.hideQTimer = h.checked; St.save(); document.body.classList.toggle('no-qtimer', h.checked); };
@@ -433,14 +446,35 @@ function backupNag(){
 }
 
 /* ============ MORE, ABOUT ============ */
-R.more = () => { A.setTitle('More'); return `<section class="page narrow"><h1>More</h1><div class="cards">
-  <a class="card link" href="#/progress"><h3>Progress</h3><p>Accuracy by skill, minutes, recent sessions.</p></a>
-  <a class="card link" href="#/mistakes"><h3>Mistake log</h3><p>Your misses, reasons and cause tags.</p></a>
-  <a class="card link" href="#/scores"><h3>Scores</h3><p>Log full tests and see your trend.</p></a>
-  <a class="card link" href="#/start"><h3>My plan</h3><p>Build or edit your study plan.</p></a>
-  <a class="card link" href="#/tutor"><h3>Tutor tools</h3><p>Plan links and progress codes.</p></a>
-  <a class="card link" href="#/me"><h3>My data</h3><p>Back up, move to another device, edit or delete.</p></a>
-  <a class="card link" href="#/about"><h3>About</h3><p>Who made this, privacy.</p></a></div></section>`; };
+R.more = () => {
+  A.setTitle('Menu');
+  const tile = (href, t, d, ext) => `<a class="mtile" href="${href}"${ext ? ' target="_blank" rel="noopener"' : ''}><b>${t}${ext ? ' ↗' : ''}</b><span>${d}</span></a>`;
+  const C = window.Content;
+  return `<section class="page narrow"><h1>Menu</h1><p class="lede">Every page on the site. Can't find something? Search for it.</p>
+  <button class="fakesearch" data-search=""><span class="si" aria-hidden="true"></span>Search the site: scores, backup, comma rules, a word…</button>
+  <h2>Study</h2><div class="mtiles">
+    ${tile('#/today', 'Today', 'Your to-do list for today and your next best step.')}
+    ${tile('#/learn', 'Learn', 'The guide: every part of the test and how to beat each question type.')}
+    ${tile('#/practice', 'Practice', 'Practice questions, timed modules and full practice tests.')}
+    ${tile('#/words', 'Words', 'Vocabulary: Word Match, flashcards, word parts.')}</div>
+  <h2>Track your progress</h2><div class="mtiles">
+    ${tile('#/scores', 'Scores', 'Log practice test and real SAT scores. See your trend.')}
+    ${tile('#/mistakes', 'Mistake log', 'Every question you missed and how to fix it.')}
+    ${tile('#/progress', 'Progress', 'Accuracy by skill, your pace, and what your data says.')}
+    ${tile('#/start', 'My plan', 'Build or change your plan: test date, days, practice tests.')}</div>
+  <h2>Official College Board pages</h2><div class="mtiles">
+    ${tile(C.LINKS.bluebookDownload, 'Bluebook', 'Download the app for official practice tests.', true)}
+    ${tile(C.LINKS.mypractice, 'My Practice', 'Your Bluebook practice test scores and review.', true)}
+    ${tile(C.LINKS.studentScores, 'My real scores', 'Official SAT and PSAT score reports.', true)}
+    ${tile('#/links', 'All official links', 'Registration, dates, fee waivers, sending scores and more.')}</div>
+  <h2>Help and tools</h2><div class="mtiles">
+    ${tile('#/me', 'My data', 'Back up, move to another device, edit or delete your progress.')}
+    ${tile('#/tutor', 'Tutor tools', 'For tutors and students: plan links and progress codes.')}
+    ${tile('#/learn/dates', 'Test dates', 'Upcoming SAT dates and registration deadlines.')}
+    ${tile('#/learn/faq', 'FAQ', 'Answers to common questions.')}
+    ${tile('#/about', 'About', 'Who made this site, and privacy.')}
+    ${window.SITE.FEEDBACK_URL ? tile(esc(window.SITE.FEEDBACK_URL), 'Report a problem', 'Found a mistake or a bug? Tell us.', true) : ''}</div></section>`;
+};
 R.about = () => { A.setTitle('About'); return `<section class="page narrow prose"><h1>About</h1>
   <p>${esc(window.SITE.CREDIT)}</p>
   <h2>What this is</h2><p>A free, complete Digital SAT study site: a guide to every part of the test, hundreds of original practice questions on a Bluebook-style screen, endlessly generated math practice with every answer checked by code, timed modules, full adaptive practice tests, a study plan, a mistake log, score tracking and tools for tutors.</p>
@@ -476,7 +510,8 @@ function act(name, el){
     const f = $('#testForm'); const fd = new FormData(f); const rw = +fd.get('rw'), math = +fd.get('math');
     if (!(rw >= 160 && rw <= 800 && math >= 160 && math <= 800)){ A.toast('Enter both section scores (160–800).'); return; }
     const n = k => fd.get(k) === '' || fd.get(k) == null ? null : +fd.get(k);
-    st.tests.push({ id: 't' + Date.now().toString(36), date: fd.get('date') || St.ymd(), kind: fd.get('kind'), name: fd.get('name'), rw, math, rw1: n('rw1'), rw2: n('rw2'), m1: n('m1'), m2: n('m2'), note: fd.get('note') });
+    const kind = fd.get('kind'), bb = kind === 'Bluebook practice test' ? +fd.get('bb') : null;
+    st.tests.push({ id: 't' + Date.now().toString(36), date: fd.get('date') || St.ymd(), kind, bb, name: fd.get('name') || (bb ? 'Bluebook Practice Test ' + bb : ''), rw, math, rw1: n('rw1'), rw2: n('rw2'), m1: n('m1'), m2: n('m2'), note: fd.get('note') });
     St.save(); A.toast('Score saved.'); return A.route();
   }
   if (name === 'deltest') return A.modal('Delete this score?', '<div class="row"><button class="btn pri" data-m="yes">Delete</button><button class="btn ghost" data-m="no">Cancel</button></div>', v => { if (v === 'yes'){ st.tests = st.tests.filter(t => t.id !== el.dataset.id); St.save(); A.route(); } });

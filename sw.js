@@ -5,7 +5,7 @@ importScripts('config.js');
 const VER = (self.SITE && self.SITE.VERSION) || '1';
 const CACHE = 'sat-simplified-' + VER;
 const V = '?v=' + encodeURIComponent(VER);
-const ASSETS = ['css/style.css', 'js/core.js', 'js/store.js', 'js/content.js', 'js/plan.js', 'js/explain.js', 'js/session.js', 'js/coach.js', 'js/app.js', 'js/app2.js',
+const ASSETS = ['css/style.css', 'js/core.js', 'js/store.js', 'js/content.js', 'js/plan.js', 'js/explain.js', 'js/session.js', 'js/coach.js', 'js/search.js', 'js/app.js', 'js/app2.js',
   'data/bank.json', 'data/content.json', 'data/words.json'].map(f => f + V);
 const FILES = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'].concat(ASSETS);
 self.addEventListener('install', e => {

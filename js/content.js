@@ -12,7 +12,17 @@ const LINKS = {
   khan: 'https://www.khanacademy.org/test-prep/digital-sat',
   khanAlg: 'https://www.khanacademy.org/math/algebra',
   dates: 'https://satsuite.collegeboard.org/sat/dates-deadlines',
-  bring: 'https://satsuite.collegeboard.org/sat/test-day/what-to-bring',
+  bring: 'https://satsuite.collegeboard.org/sat/what-to-bring-do',
+  bluebookDownload: 'https://bluebook.collegeboard.org/students/download-bluebook',
+  mypractice: 'https://mypractice.collegeboard.org/',
+  mypractice101: 'https://satsuite.collegeboard.org/practice/my-practice-101',
+  studentScores: 'https://studentscores.collegeboard.org/',
+  paperTests: 'https://satsuite.collegeboard.org/practice/practice-tests/paper',
+  scoreDates: 'https://satsuite.collegeboard.org/scores/score-release-dates',
+  sendScores: 'https://satsuite.collegeboard.org/scores/sending-sat-scores',
+  understandScores: 'https://satsuite.collegeboard.org/scores/what-scores-mean',
+  feeWaivers: 'https://satsuite.collegeboard.org/sat/registration/fee-waivers',
+  accommodations: 'https://satsuite.collegeboard.org/sat/accommodations',
   register: 'https://satsuite.collegeboard.org/sat/registration',
   scores: 'https://satsuite.collegeboard.org/scores',
   desmos: 'https://www.desmos.com/calculator',
@@ -22,6 +32,44 @@ const LINKS = {
   uworld: 'https://collegeprep.uworld.com/sat/',
   nm: 'https://www.nationalmerit.org/'
 };
+
+/* Bluebook's full-length SAT practice tests (checked on College Board's site, Dec 2026): Practice Tests 4–11.
+   The same 8 tests are also offered as paper PDFs. If College Board adds or retires tests, change this list. */
+const BLUEBOOK_TESTS = [4, 5, 6, 7, 8, 9, 10, 11];
+const BLUEBOOK_CHECKED = 'December 2026';
+
+/* Every official College Board page a student needs, in plain words. Shown on the Official links page and in search. */
+const OFFICIAL = [
+  ['Practice', [
+    ['bluebookDownload', 'Download Bluebook', 'The free app for the real test and the official full-length practice tests (Practice Tests 4–11).'],
+    ['mypractice', 'My Practice: your practice test scores', 'After a Bluebook practice test, sign in here (same account as Bluebook) to see your score, every question you missed with explanations, and Tailored Practice.'],
+    ['mypractice101', 'How My Practice works', 'College Board\'s short guide to My Practice: score details, reviewing questions, Tailored Practice.'],
+    ['qb', 'Student Question Bank', 'Thousands of official questions you can filter by skill and difficulty. Tick "Exclude active questions" to keep practice tests fresh.'],
+    ['khan', 'Khan Academy Digital SAT', 'Free official lessons and practice, made with College Board.'],
+    ['practiceTests', 'All official practice tests', 'College Board\'s page listing the Bluebook practice tests and test previews.'],
+    ['paperTests', 'Paper (PDF) practice tests', 'The same Practice Tests 4–11 as printable PDFs. Not adaptive, so Bluebook is better when you can use it.']
+  ]],
+  ['Register and test day', [
+    ['register', 'Register for the SAT', 'Sign up for a test date and test center with your College Board account.'],
+    ['dates', 'Test dates and deadlines', 'Every official date, with the registration and late-registration deadlines.'],
+    ['feeWaivers', 'Fee waivers', 'If you qualify, you can take the SAT for free (and get free score sends).'],
+    ['accommodations', 'Accommodations', 'Extra time and other accommodations for students with a documented disability. Apply early.'],
+    ['bring', 'What to bring on test day', 'Your admission ticket, photo ID, charged device with Bluebook set up, and the rules.']
+  ]],
+  ['Your real SAT scores', [
+    ['studentScores', 'Student Score Reports: your official scores', 'Where your real SAT and PSAT scores appear. Sign in with your College Board account.'],
+    ['scoreDates', 'Score release dates', 'When scores from each test date come out.'],
+    ['understandScores', 'Understanding your score report', 'What your section scores, percentiles and score ranges mean.'],
+    ['sendScores', 'Send scores to colleges', 'How to send your scores, and the free score sends you get when you register.']
+  ]]
+];
+function officialPage(){
+  return `<section class="page narrow"><h1>Official SAT links</h1>
+  <p class="lede">Every College Board page you need, in one place: practice tests, your practice scores, registration, and your real scores. All free. This site isn't College Board; these links go to College Board's own sites.</p>
+  <div class="callout"><b>Practice test score vs. real score.</b> Scores from Bluebook <i>practice</i> tests are in <b>My Practice</b>. Scores from the <i>real</i> SAT or PSAT are in <b>Student Score Reports</b>. Log both on this site's <a href="#/scores">Scores page</a> to see your trend.</div>
+  ${OFFICIAL.map(([group, items]) => `<h2>${esc(group)}</h2><div class="olinks">${items.map(([k, t, d]) => `<a class="olink" href="${LINKS[k]}" target="_blank" rel="noopener"><b>${esc(t)} <span aria-hidden="true">↗</span></b><span>${esc(d)}</span><small>${esc(LINKS[k].replace(/^https?:\/\//, '').replace(/\/$/, ''))}</small></a>`).join('')}</div>`).join('')}
+  <p class="muted small">Links checked ${BLUEBOOK_CHECKED}. If one moves, search College Board's site for its name.</p></section>`;
+}
 
 /* ---------- the hub ---------- */
 const PAGES = [
@@ -399,5 +447,5 @@ function directions(section, mode){
   return `<p>Each question has one passage (or two, or a table or graph) and one best answer. Read the passage, then pick the choice that the passage supports best.</p><p>Tools: Mark for Review, the answer eliminator (the struck-out ABC button), and Highlight (select text, then tap Highlight). ${mode === 'check' ? 'Tap Check to see if you\'re right; the clock stops while you read.' : 'Your answers are checked when you submit.'}</p>`;
 }
 
-window.Content = { PAGES, hub, pages: { test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, stopVerdict, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
+window.Content = { BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, stopVerdict, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
 })();
