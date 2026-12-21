@@ -36,8 +36,10 @@ R.words = (parts, params) => {
 };
 function wordPool(src){
   const W = St.DATA.words, deck = St.DATA.content.deck;
-  const core = deck.map(d => ({ w: d.w, pos: d.pos, d: d.m, ex: d.ex, syn: [] }));
   const big = W.words.map(x => ({ w: x.w, pos: x.pos, d: x.d, syn: x.syn || [] }));
+  // core-deck words borrow synonyms from the big list when it has the same word (so synonym mode works on the core deck)
+  const bigSyn = {}; for (const x of big) if (x.syn.length) bigSyn[x.w.toLowerCase()] = x.syn;
+  const core = deck.map(d => ({ w: d.w, pos: d.pos, d: d.m, ex: d.ex, syn: bigSyn[d.w.toLowerCase()] || [] }));
   if (src === 'core') return core;
   if (src === 'big') return big;
   const bad = new Set(Object.entries(St.state.words).filter(([, v]) => v.st !== 'known').map(([k]) => k));
@@ -47,15 +49,17 @@ function startWM(mode, src, n){
   const W = St.DATA.words;
   let pool = mode === 'dec' ? W.decipher.map(x => ({ w: x.w, pos: x.pos, d: x.d, parts: x.parts })) : wordPool(src);
   if (mode === 'syn') pool = pool.filter(x => x.syn && x.syn.length);
-  if (pool.length < 4){ A.toast('Not enough words in that list yet.'); return; }
+  if (pool.length < 4){ A.toast(src === 'miss' ? 'No shaky or missed words yet. Play a round with another list first, and words you miss will collect here.' : 'Not enough words in that list for this mode. Try the big list.'); return; }
   const all = mode === 'dec' ? pool : wordPool('core').concat(wordPool('big'));
   const items = Ss.shuffle(pool).slice(0, n).map(x => {
     const same = Ss.shuffle(all.filter(y => y.w !== x.w && (y.pos || '').charAt(0) === (x.pos || '').charAt(0)));
     let opts, ans;
-    if (mode === 'def'){ opts = [x.w].concat(same.slice(0, 3).map(y => y.w)); ans = x.w; }
-    else if (mode === 'syn'){ ans = x.syn[0]; const others = Ss.shuffle(all.filter(y => y.w !== x.w && y.syn && y.syn.length && !x.syn.includes(y.syn[0]))).slice(0, 3).map(y => y.syn[0]); opts = [ans].concat(others); }
-    else { opts = [x.d].concat(same.slice(0, 3).map(y => y.d)); ans = x.d; }
-    return { x, opts: Ss.shuffle(opts), ans, pick: null };
+    // meta: for every option, which word it belongs to and what that word means (shown after answering)
+    const meta = {};
+    if (mode === 'def'){ const ws = [x].concat(same.slice(0, 3)); opts = ws.map(y => y.w); ans = x.w; ws.forEach(y => { meta[y.w] = { w: y.w, d: y.d }; }); }
+    else if (mode === 'syn'){ ans = x.syn[0]; const others = Ss.shuffle(all.filter(y => y.w !== x.w && y.syn && y.syn.length && !x.syn.includes(y.syn[0]))).slice(0, 3); opts = [ans].concat(others.map(y => y.syn[0])); meta[ans] = { w: x.w, d: x.d }; others.forEach(y => { meta[y.syn[0]] = { w: y.w, d: y.d }; }); }
+    else { const ws = [x].concat(same.slice(0, 3)); opts = ws.map(y => y.d); ans = x.d; ws.forEach(y => { meta[y.d] = { w: y.w, d: y.d }; }); }
+    return { x, opts: Ss.shuffle(opts), ans, pick: null, meta };
   });
   wm = { mode, src, items, i: 0, done: false, right: 0 };
   A.route();
@@ -67,7 +71,15 @@ function wmQuestion(){
     : `<p class="wm-word">${esc(x.w)}</p>${x.pos ? `<p class="muted">(${esc(x.pos)})</p>` : ''}`;
   return `<div class="wm"><div class="wm-top"><span>${wm.i + 1} / ${wm.items.length}</span><span>${wm.right} right</span><button class="lnk" data-act="wmquit">End round</button></div>${clue}
   <div class="wm-opts">${it.opts.map((o, k) => { let cls = 'wm-o'; if (it.pick != null){ if (o === it.ans) cls += ' right'; else if (o === it.pick) cls += ' wrong'; } return `<button class="${cls}" data-wm="${k}" ${it.pick != null ? 'disabled' : ''}>${esc(o)}</button>`; }).join('')}</div>
-  ${it.pick != null ? `<div class="wm-fb"><b>${esc(x.w)}</b>: ${esc(x.d)}${x.ex ? `<br><i>${esc(x.ex)}</i>` : ''}</div><button class="btn pri" data-act="wmnext">${wm.i === wm.items.length - 1 ? 'Finish' : 'Next'}</button>` : ''}</div>`;
+  ${it.pick != null ? `<div class="wm-fb"><p>${it.pick === it.ans ? '<b class="okc">Right.</b>' : '<b class="noc">Not quite.</b>'} <b>${esc(x.w)}</b>${x.pos ? ` <i>(${esc(x.pos)})</i>` : ''} means: ${esc(x.d)}${x.ex ? `<br><i>${esc(x.ex)}</i>` : ''}</p>${wmOthers(it)}</div><button class="btn pri" data-act="wmnext">${wm.i === wm.items.length - 1 ? 'Finish' : 'Next'}</button>` : ''}</div>`;
+}
+/* after an answer: what the other options mean, so a wrong pick teaches something too */
+function wmOthers(it){
+  if (!it.meta || wm.mode === 'dec') return '';
+  const rows = it.opts.filter(o => o !== it.ans && it.meta[o]).map(o => { const m = it.meta[o];
+    const label = wm.mode === 'def' ? `<b>${esc(m.w)}</b> means: ${esc(m.d)}` : wm.mode === 'syn' ? `<b>${esc(o)}</b> goes with <b>${esc(m.w)}</b> (${esc(m.d)})` : `“${esc(o)}” is what <b>${esc(m.w)}</b> means`;
+    return `<li class="${o === it.pick ? 'picked' : ''}">${label}${o === it.pick ? ' <em>← your pick</em>' : ''}</li>`; });
+  return rows.length ? `<p class="muted small">The other choices:</p><ul class="wm-others">${rows.join('')}</ul>` : '';
 }
 function wmSummary(){
   const missed = wm.items.filter(it => it.pick !== it.ans);

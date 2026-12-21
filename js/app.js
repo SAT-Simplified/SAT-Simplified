@@ -160,9 +160,9 @@ ROUTES.start = () => {
   <div class="daysel"><span>Which have you already taken?</span>${C.BLUEBOOK_TESTS.map(n => `<label class="chip"><input type="checkbox" name="bbDone" value="${n}" ${bbDone.includes(n) ? 'checked' : ''}>Test ${n}</label>`).join('')}</div>
   <p class="muted small">Not sure? Sign in to <a href="${C.LINKS.mypractice}" target="_blank" rel="noopener">My Practice</a>: it lists every Bluebook practice test you've finished.</p>
   <label>How often do you want to take one?</label>
-  <div class="radios">${P.PACES.map(([id, t, d]) => `<label class="radio"><input type="radio" name="pace" value="${id}" ${pace === id ? 'checked' : ''}><span><b>${t}</b><small>${d}</small></span></label>`).join('')}</div>
+  <div class="radios">${P.PACES.map(([id, t, d]) => `<label class="radio"><input type="radio" name="pace" value="${id}" ${pace === id ? 'checked' : ''}><span><b>${t}</b><small>${d}</small><small class="forme" id="forme-${id}"></small></span></label>`).join('')}</div>
   <label class="chk"><input type="checkbox" name="dressSave" ${p.dressSave === false ? '' : 'checked'}> Save my last unused official test for a dress rehearsal 4 days before the real test</label>
-  <label class="chk"><input type="checkbox" name="extras" ${p.extras === false ? '' : 'checked'}> If I run out of official tests, add free extra ones (this site's 2 practice tests, then Princeton Review's free test)</label>
+  <label class="chk"><input type="checkbox" name="extras" ${p.extras === false ? '' : 'checked'}> If I run out of official tests, add free extra tests: this site's 2 practice tests, then Princeton Review's free test. (Untick to use only official tests. Doesn't apply to the last option.)</label>
   </fieldset>
   <div id="planPreview" class="preview"></div>
   <div class="row"><button class="btn pri big" data-act="saveplan">Save my plan</button>${St.state.plan ? '<button class="btn ghost" data-act="delplan">Remove plan</button>' : ''}</div>
@@ -180,6 +180,14 @@ function planPreview(){
   const o = readPlanForm(); const box = $('#planPreview'); if (!box) return;
   if (!o || o.err){ box.innerHTML = o ? `<p class="bad">${o.err}</p>` : ''; return; }
   const p = P.make(o); const { I, phases } = P.outline(p);
+  // under each option: what it would mean for these exact dates
+  for (const [id] of P.PACES){
+    const el = document.getElementById('forme-' + id); if (!el) continue;
+    const J = P.info(P.make(Object.assign({}, o, { pace: id })));
+    const off = J.fullTests.filter(f => f.src === 'bluebook').length, ex = J.fullTests.length - off;
+    el.textContent = !J.fullTests.length ? 'For your dates: no full tests before the dress rehearsal.'
+      : `For your dates: ${plural(J.fullTests.length, 'test')} (${off} official${ex ? ` + ${ex} extra` : ''})${J.dress ? ' + the dress rehearsal' : ''}${J.leftOver.length ? `; ${plural(J.leftOver.length, 'official test')} left unused` : ''}${J.dropped > 0 ? `; you'd need ${J.wanted}, so it keeps the first and the ones nearest test day` : ''}.`;
+  }
   const tname = f => f.src === 'bluebook' ? `Bluebook Practice Test ${f.bb}` : f.src === 'mockA' ? 'This site\'s practice test A' : f.src === 'mockB' ? 'This site\'s practice test B' : f.src === 'princeton' ? 'Princeton Review free test' : 'Build-your-own test from the Question Bank';
   const rows = I.fullTests.map(f => `<li><span>${St.fmtDate(f.ymd, { weekday:'short', month:'short', day:'numeric' })}</span><b>${tname(f)}</b></li>`);
   if (I.dress) rows.push(`<li class="dress"><span>${St.fmtDate(I.dress, { weekday:'short', month:'short', day:'numeric' })}</span><b>Dress rehearsal: ${I.dressSrc === 'bluebook' ? 'Bluebook Practice Test ' + I.dressTest : I.dressSrc === 'mockA' || I.dressSrc === 'mockB' ? 'this site\'s practice test ' + I.dressSrc.slice(-1) : 'timed modules on this site'}</b></li>`);

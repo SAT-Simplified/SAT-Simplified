@@ -15,12 +15,12 @@ const DAYNAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /* How often to take full practice tests. Official Bluebook tests are limited (8), so people can space them out. */
 const PACES = [
-  ['build', 'Build up as the test gets closer', 'About every 3 weeks at first, every 2 weeks in the middle, then every week in the last month.'],
-  ['w1', 'Every week', 'Most practice, fastest feedback. Uses up official tests quickly.'],
-  ['w2', 'Every 2 weeks', 'A good balance for most people.'],
-  ['w3', 'Every 3 weeks', 'More time to fix mistakes between tests.'],
-  ['w4', 'Every 4 weeks', 'Saves official tests for when they matter most.'],
-  ['spread', 'Spread my unused official tests evenly', 'Uses exactly the Bluebook tests you have left, spaced out until test day. No extra tests.']
+  ['build', 'Build up: fewer at first, more near test day', 'About one test every 3 weeks at the start, one every 2 weeks once you\'re two months out, then one every week in the last month. Official tests first, in order. Extra tests only if you tick the box below.'],
+  ['w1', 'Every week', 'One test every week. You get the most practice, but it uses up the official tests fastest. Extra tests only if you tick the box below.'],
+  ['w2', 'Every 2 weeks', 'One test every 2 weeks. A good balance for most people. Extra tests only if you tick the box below.'],
+  ['w3', 'Every 3 weeks', 'One test every 3 weeks, with more time to fix your mistakes in between. Extra tests only if you tick the box below.'],
+  ['w4', 'Every 4 weeks', 'One test every 4 weeks. Saves official tests for later. Extra tests only if you tick the box below.'],
+  ['spread', 'Use exactly my unused official tests, spaced out evenly', 'Takes the official Bluebook tests you haven\'t done yet and spaces them evenly from now until test day, so you use every one, and no more. Never adds extra tests (the box below doesn\'t apply).']
 ];
 function make(opts){
   // opts: {testDate, level, target, minutes, days:[0..6], testDay, pace, bbDone:[n], extras, dressSave}

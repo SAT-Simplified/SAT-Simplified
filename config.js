@@ -14,5 +14,5 @@ self.SITE = {
   FEEDBACK_URL: 'https://docs.google.com/forms/d/e/1FAIpQLSdZzhLaOmbTT9MDcjiPwXB6CH3_jjluyG8mxDnBK7YL-ahXXQ/viewform',
   FEEDBACK_QID_FIELD: 'entry.1895735019',
   CREDIT: 'Made by Aboud, a student who took the Digital SAT and turned what worked into a free site. Built with help from Claude, an AI model.',
-  VERSION: '1.2.0'
+  VERSION: '1.2.1'
 };

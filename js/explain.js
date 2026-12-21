@@ -82,6 +82,20 @@ function termsFor(qq){
 const CARD = { 'Words in Context':'wic', 'Text Structure and Purpose':'tsp', 'Cross-Text Connections':'ctc', 'Central Ideas and Details':'cid', 'Command of Evidence':'coe-t', 'Command of Evidence (Quantitative)':'coe-q', 'Inferences':'inf', 'Boundaries':'bnd', 'Form, Structure, and Sense':'fss', 'Transitions':'trn', 'Rhetorical Synthesis':'rs', 'Algebra':'m2', 'Advanced Math':'m-adv', 'Problem-Solving and Data Analysis':'m-psda', 'Geometry and Trigonometry':'m-geo' };
 function cardFor(qq){ const id = CARD[St.statKey(qq)]; return (St.DATA.content.playbook || []).find(c => c.id === id); }
 const answerText = qq => qq.c ? `<b>${qq.a}.</b> ${S.rich(qq.c['ABCD'.indexOf(qq.a)])}` : `<b>${esc((Array.isArray(qq.a) ? qq.a : [qq.a])[0])}</b>${Array.isArray(qq.a) && qq.a.length > 1 ? ` <span class="muted">(also accepted: ${esc(qq.a.slice(1, 4).join(', '))})</span>` : ''}`;
+/* Words in Context: what every answer choice means, so the explanation never just names the answer */
+function wordMeanings(qq, choice){
+  if (!qq.c || St.statKey(qq) !== 'Words in Context') return '';
+  const defs = (St.DATA.content && St.DATA.content.wdefs) || {};
+  const key = w => S.plain(w).toLowerCase().trim().replace(/\.$/, '').replace(/^(a|an|the|be)\s+/, '');
+  const rows = qq.c.map((c, i) => {
+    const L = 'ABCD'[i], d = defs[key(c)];
+    if (!d) return '';
+    const right = L === qq.a, picked = L === choice && !right;
+    return `<li class="${right ? 'ok' : picked ? 'no' : ''}"><b>${S.rich(c)}</b> <span>${esc(d)}</span>${right ? ' <em>✓ the answer</em>' : picked ? ' <em>✗ your pick</em>' : ''}</li>`;
+  }).filter(Boolean);
+  if (!rows.length) return '';
+  return `<div class="xp-words"><h4>What each choice means</h4><ul>${rows.join('')}</ul><p class="muted small">The right answer is the word whose meaning matches the clue in the passage. A word can be true or impressive and still not fit.</p></div>`;
+}
 /* opts: {choice, ok, inSession} */
 function block(qq, opts = {}){
   const { choice, ok, inSession } = opts;
@@ -93,6 +107,7 @@ function block(qq, opts = {}){
   <div class="xp-row xp-key"><span class="xp-lab">Correct answer</span><div>${answerText(qq)}</div></div>
   ${wrong ? `<div class="xp-row xp-you"><span class="xp-lab">Your answer</span><div>${yours}</div></div>` : ''}
   <div class="xp-why"><h4>Why</h4>${S.rich(qq.e)}</div>
+  ${wordMeanings(qq, choice)}
   ${qq.tr && !qq.gen ? `<div class="xp-trap"><b>${S.plain(qq.tr).split(/\s+/).length <= 6 ? 'Trap type' : 'The trap to watch for'}:</b> ${S.rich(qq.tr)}</div>` : ''}
   ${card ? `<details class="xp-how"${wrong ? ' open' : ''}><summary>How to approach this type of question</summary><p class="muted">${esc(card.title)}${card.time ? ' · ' + esc(card.time) : ''}</p><ol>${card.steps.slice(0, 6).map(s => `<li>${S.rich(s)}</li>`).join('')}</ol>${inSession ? '' : `<a href="#/learn/${learnPage}?open=pb-${card.id}">Open the full strategy card →</a>`}</details>` : ''}
   ${terms.length ? `<details class="xp-terms"><summary>Key terms, in plain English (${terms.length})</summary><dl>${terms.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join('')}</dl></details>` : ''}
