@@ -5,8 +5,8 @@ Bluebook-style screen, endlessly generated math with every key checked by code, 
 modules, two adaptive practice tests, a study plan, a mistake log, scores, progress,
 words and tutor tools. Plain HTML, CSS and JavaScript. No framework, no build step, no server.
 
-**Live site:** __LIVE_URL__
-**Repo:** __REPO_URL__ (public, branch `main`, GitHub Pages deploys from `main` / root)
+**Live site:** https://sat-simplified.github.io/SAT-Simplified/
+**Repo:** https://github.com/SAT-Simplified/SAT-Simplified (public, branch `main`, GitHub Pages deploys from `main` / root)
 
 The person asking for changes is the site's maker, not a professional developer. They
 describe what they want in plain words and expect you to do everything: find the

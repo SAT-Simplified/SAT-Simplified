@@ -2,6 +2,8 @@
 
 A free study site for the Digital SAT: a full guide, original practice questions on a Bluebook-style screen, endlessly generated math with every answer checked by code, timed modules, two full adaptive practice tests, a day-by-day plan, a mistake log, score tracking and tutor tools.
 
+**Live site:** https://sat-simplified.github.io/SAT-Simplified/ · **Repo:** https://github.com/SAT-Simplified/SAT-Simplified (GitHub Pages, deploys from `main`).
+
 No accounts and no server. Everything a student does is saved in their own browser (localStorage). It works on phones and laptops, offline after the first visit, and can be installed like an app.
 
 ## Put it online with GitHub Pages (about 10 minutes, all in the browser)
