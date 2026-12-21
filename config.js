@@ -2,14 +2,17 @@
    SITE_NAME: shown in the header, tab title and app icon label.
    GOATCOUNTER: your GoatCounter code (the part before .goatcounter.com). Leave '' to turn counting off.
    FEEDBACK_URL: a Google Form (or any link) where people report a wrong answer. Leave '' to hide the link.
+   FEEDBACK_QID_FIELD: the form's pre-fill field for the question id (entry.NNN from Get pre-filled link), so
+            each question's report link opens the form with its id filled in. Leave '' if you don't use one.
    CREDIT: the line in the footer and on the About page.
    VERSION: raise it (1.1.0 → 1.1.1) every time you upload changed files, so phones and installed apps
             fetch the new version. People's saved progress is never touched by an update. */
 self.SITE = {
   SITE_NAME: 'The SAT: Simplified',
   TAGLINE: 'Free Digital SAT prep: learn it, practice it, track it.',
-  GOATCOUNTER: '',
-  FEEDBACK_URL: '',
+  GOATCOUNTER: 'sat-simplified',
+  FEEDBACK_URL: 'https://docs.google.com/forms/d/e/1FAIpQLSdZzhLaOmbTT9MDcjiPwXB6CH3_jjluyG8mxDnBK7YL-ahXXQ/viewform',
+  FEEDBACK_QID_FIELD: 'entry.1895735019',
   CREDIT: 'Made by Aboud, a student who took the Digital SAT and turned what worked into a free site. Built with help from Claude, an AI model.',
-  VERSION: '1.1.0'
+  VERSION: '1.1.1'
 };

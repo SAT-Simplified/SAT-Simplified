@@ -33,6 +33,12 @@ function genMath(n, domain, fig){
   const dom = St.MATH_DOMAINS.includes(domain) ? domain : undefined;
   return S.GEN.batch(n, { domain: dom, fig: !!fig, avoid }).map(g => { const qq = St.fromGen(g); St.byId[qq.id] = qq; return qq.id; });
 }
+/* the feedback form, opened with this question's id already filled in (when the form has a pre-fill field) */
+function reportLink(qid){
+  const u = window.SITE.FEEDBACK_URL, f = window.SITE.FEEDBACK_QID_FIELD;
+  if (!f) return u;
+  return u + (u.includes('?') ? '&' : '?') + 'usp=pp_url&' + encodeURIComponent(f) + '=' + encodeURIComponent(qid);
+}
 function pick(section, key, n, opts = {}){
   // several topics at once ("Algebra+Geometry and Trigonometry"): split the count evenly, keep test order
   if (key && key.includes('+')){
@@ -198,7 +204,7 @@ function draw(){
     <div class="prompt">${S.promptHTML(qq.q)}</div>
     ${choicesHTML}
     ${fb}
-    ${it.checked ? `<div class="after"><button class="lnk" data-act="save">${St.state.saved[it.qid] ? '★ Saved' : '☆ Save this question'}</button>${window.SITE.FEEDBACK_URL ? `<a class="lnk" target="_blank" rel="noopener" href="${esc(window.SITE.FEEDBACK_URL)}">Report a problem (id ${esc(it.qid)})</a>` : ''}</div>` : ''}
+    ${it.checked ? `<div class="after"><button class="lnk" data-act="save">${St.state.saved[it.qid] ? '★ Saved' : '☆ Save this question'}</button>${window.SITE.FEEDBACK_URL ? `<a class="lnk" target="_blank" rel="noopener" href="${esc(reportLink(it.qid))}">Report a problem with this question</a>` : ''}</div>` : ''}
   </section>`;
   $('#ssNav').textContent = `Question ${cur.i + 1} of ${cur.items.length} ▴`;
   $('#ssBack').disabled = cur.i === 0;

@@ -33,7 +33,8 @@ Visitors' progress is saved in their own browsers, separately from the site's fi
 
 - `SITE_NAME`, `TAGLINE`: the name and the line under it.
 - `CREDIT`: the footer line.
-- `FEEDBACK_URL`: a Google Form link where people report a wrong question. Each question shows its id next to the link.
+- `FEEDBACK_URL`: the Google Form where people report a problem (linked in the footer and under every checked question).
+- `FEEDBACK_QID_FIELD`: the form's pre-fill field (`entry.NNN`, from the form's ⋮ → Get pre-filled link). With it, each question's report link opens the form with that question's id already filled in.
 - `GOATCOUNTER`: visit counting (see below). Leave it empty for none.
 - `VERSION`: raise it on every update.
 
