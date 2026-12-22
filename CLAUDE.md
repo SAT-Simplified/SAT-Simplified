@@ -28,6 +28,10 @@ Updating the site never touches it, as long as you keep these rules:
    If it ever must move, tell visitors to copy a backup code first.
 4. **New saved fields go through `migrate()`** in `js/store.js`, which only adds missing
    pieces to old data and never removes anything.
+6. **Daily lists are frozen once shown.** `state.days[ymd]` keeps each day's list as first shown (today and past), so
+   ticks always line up; future days are a live preview from `Plan.tasksFor`. Study days are built by `buildDay()`
+   in `js/plan.js` from blocks sized to the student's minutes (`budgetFor`: plan minutes, other-day minutes, or the
+   day's override in `state.dayMins`). Keep block keys stable (`weakrw`, `qb`, `cb`, …): ticks are keyed by them.
 5. **Editing a plan must never reset progress.** Ticked tasks are keyed `YYYY-MM-DD:taskkey`
    and the schedule is built from `plan.start`, so "Edit plan" goes through `Plan.edit()`,
    which keeps `id`, `start` and `created`, keeps full tests already taken (`pastFull`) and
@@ -73,15 +77,17 @@ Updating the site never touches it, as long as you keep these rules:
 | `index.html` | Page shell; loads every file with `?v=VERSION` |
 | `config.js` | Name, tagline, credit, GoatCounter code, feedback link, **VERSION** |
 | `css/style.css` | All styles |
-| `js/core.js` | Text/math rendering, charts, figures, the math generator (65 templates) |
+| `js/core.js` | Text/math rendering, charts, figures, the math generator (85 templates: tiers 1–2 easier, 3–4 hard) |
 | `js/store.js` | Saving, migration, combine/replace/delete, stats, backup and share codes |
 | `js/explain.js` | The full explanation block and the plain-English glossary |
 | `js/coach.js` | "Your next best step" suggestions from the visitor's own history |
+| `js/adapt.js` | The plan's math: skill weakness model, difficulty bands (question tiers), on-track forecast, where the points are |
 | `js/search.js` | The site search (pages, Learn sections, cards, rules, FAQ, official links, word list) |
 | `js/content.js` | Learn pages, FAQ, test dates, resources |
 | `js/plan.js` | Study plan builder (and why each task is on the list) |
 | `js/session.js` | Bluebook-style practice screen and question picking |
 | `js/app.js`, `js/app2.js` | All other pages |
+| `js/app3.js` | Log a test (tap missed question numbers), Am I on track?, share with a tutor, tutor dashboard, local-time deadlines, .ics export, `#/move` import, result form card |
 | `data/bank.json` | Reading and Writing questions, hand-written math, two practice tests |
 | `data/content.json` | Strategy cards, grammar rules, core word deck |
 | `data/words.json` | 1,117-word list with definitions written for this site, word parts |
@@ -90,3 +96,7 @@ Updating the site never touches it, as long as you keep these rules:
 Test dates in `js/content.js` (`DATES`) need checking against College Board each year, and so does
 `BLUEBOOK_TESTS` (the official practice test numbers, 4–11 as of Dec 2026) and the `OFFICIAL` link list.
 If you add a page, add it to the header or Menu page and to `PAGES` in `js/search.js`.
+
+Optional settings in `config.js`: `MOVE_TO` (a new address: shows a "Move my progress" banner that carries the data in
+the link to `#/move`), `RESULT_URL` + `RESULT_FIELDS` (the optional "Share your result" Google Form and its pre-fill
+entry ids: `start`, `latest`, `latestKind`, `weeks`, `tests`).

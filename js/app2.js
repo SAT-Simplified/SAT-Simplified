@@ -20,11 +20,12 @@ R.words = (parts, params) => {
   Object.values(ws).forEach(v => { if (counts[v.st] != null) counts[v.st]++; });
   const nav = `<div class="seg"><a class="${tab === 'match' ? 'on' : ''}" href="#/words/match">Word Match</a><a class="${tab === 'cards' ? 'on' : ''}" href="#/words/cards">Flashcards</a><a class="${tab === 'parts' ? 'on' : ''}" href="#/words/parts">Word parts</a></div>`;
   let body = '';
+  if (tab === 'match' && autoWM && (!wm || wm.done)){ const n = autoWM; autoWM = null; const shaky = counts.shaky + counts.missed; setTimeout(() => startWM('def', shaky >= n ? 'miss' : 'core', n), 0); }
   if (tab === 'match'){
     body = wm && !wm.done ? wmQuestion() : wm && wm.done ? wmSummary() : `<div class="form narrow"><p>See a clue, pick the word. Retrieval like this sticks far better than rereading a list.</p>
       <label>Mode <select id="wmMode">${Object.entries(WM_MODES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
       <label>Words from <select id="wmSrc">${Object.entries(WM_SRC).map(([k, v]) => `<option value="${k}" ${k === 'miss' && !(counts.shaky + counts.missed) ? 'disabled' : ''}>${v}${k === 'miss' ? ` (${counts.shaky + counts.missed})` : ''}</option>`).join('')}</select></label>
-      <label>Round length <select id="wmN"><option>10</option><option selected>15</option><option>25</option></select></label>
+      <label>Round length <select id="wmN">${[10, 15, 20, 25, 30].map(n => `<option ${n === (+params.n || 15) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <button class="btn pri big" data-act="wmstart">Start</button></div>`;
   } else if (tab === 'cards'){
     body = cardView();
@@ -83,6 +84,7 @@ function wmOthers(it){
 }
 function wmSummary(){
   const missed = wm.items.filter(it => it.pick !== it.ans);
+  const pend = A.takePending(); if (pend) A.tickTask(pend);
   return `<div class="wm"><h2>${wm.right}/${wm.items.length}</h2>${missed.length ? `<p>Words to review:</p><ul>${missed.map(it => `<li><b>${esc(it.x.w)}</b>: ${esc(it.x.d)}</li>`).join('')}</ul>` : '<p>Perfect round.</p>'}<div class="row"><button class="btn pri" data-act="wmagain">Another round</button><button class="btn ghost" data-act="wmquit">Change settings</button></div></div>`;
 }
 function wmPick(k){
@@ -116,18 +118,19 @@ R.mistakes = () => {
   list = list.filter(m => (mFilter.status === 'all' || (mFilter.status === 'open' ? m.status !== 'retired' : m.status === 'retired')) && (!mFilter.s || m.s === mFilter.s) && (!mFilter.cause || m.cause === mFilter.cause));
   const top = Object.entries(causeCount).sort((a, b) => b[1] - a[1]);
   return `<section class="page"><h1>Mistake log</h1>
-  <p class="lede">Every question you miss in Practice lands here. Write why you picked your answer and tag a cause. A miss retires after you get two of its twins right in Comebacks. Add misses from Bluebook or the Question Bank by hand.</p>
+  <p class="lede">Every question you miss in Practice lands here, and so does every official miss you log. Write why you picked your answer and tag a cause. A miss is fixed after you get two of its twins right in Comebacks.</p>
   ${top.length ? `<div class="causes"><h3>What's costing you points</h3>${top.map(([c, n]) => `<div class="bar"><span>${esc(c)}</span><i style="--w:${Math.round(100 * n / top[0][1])}%"></i><b>${n}</b></div>`).join('')}${untagged ? `<p class="muted">${untagged} not tagged yet.</p>` : ''}<p class="muted">Practice your top cause, not everything.</p></div>` : ''}
   <div class="filters"><select data-mf="status"><option value="open" ${mFilter.status === 'open' ? 'selected' : ''}>Open</option><option value="retired" ${mFilter.status === 'retired' ? 'selected' : ''}>Retired</option><option value="all" ${mFilter.status === 'all' ? 'selected' : ''}>All</option></select>
   <select data-mf="s"><option value="">Both sections</option><option value="RW" ${mFilter.s === 'RW' ? 'selected' : ''}>Reading and Writing</option><option value="Math" ${mFilter.s === 'Math' ? 'selected' : ''}>Math</option></select>
   <select data-mf="cause"><option value="">Any cause</option>${A.CAUSES.map(c => `<option ${mFilter.cause === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-  <button class="btn sm" data-launch="comebacks:all:10">Comebacks (${Ss.comebacksDue()})</button><button class="btn sm ghost" data-act="addmiss">+ Add a miss by hand</button></div>
+  <button class="btn sm" data-launch="comebacks:all:10">Comebacks (${Ss.comebacksDue()})</button><a class="btn sm pri" href="#/log">Log a test: tap the questions you missed</a><button class="btn sm ghost" data-act="addmiss">+ Add one by hand</button></div>
   ${list.length ? `<ul class="mlog">${list.map(mRow).join('')}</ul>` : `<div class="empty"><p>${mFilter.status === 'open' ? 'No open misses.' : 'Nothing here.'} ${st.attempts.length ? '' : 'Do some practice and your misses will show up here.'}</p></div>`}</section>`;
 };
 function mRow(m){
-  if (m.manual) return `<li class="mi manual"><div class="mi-h"><b>${esc(m.source || 'Outside practice')}</b> · ${esc(m.skill || '')} <span class="muted">${esc(m.date || '')}</span>${m.status === 'retired' ? ' <span class="pill good">retired</span>' : ''}</div>
-    ${m.note ? `<p>${esc(m.note)}</p>` : ''}<div class="missform manualform" data-man="${esc(m.id)}"><label>Why did you pick your answer? <textarea data-mf2="reason" rows="2">${esc(m.reason || '')}</textarea></label><div class="row"><label>Cause <select data-mf2="cause"><option value="">Pick one…</option>${A.CAUSES.map(c => `<option ${m.cause === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label><label>My rule <input data-mf2="rule" value="${esc(m.rule || '')}"></label></div>
-    <div class="row"><button class="btn sm ghost" data-act="manretire" data-id="${esc(m.id)}">${m.status === 'retired' ? 'Reopen' : 'Mark fixed'}</button><button class="btn sm ghost" data-act="mandel" data-id="${esc(m.id)}">Delete</button></div></div></li>`;
+  if (m.manual){ const kOpts = (m.s === 'Math' ? ['Math'].concat(St.MATH_DOMAINS) : St.RW_ORDER); const kNow = m.k || (m.s === 'Math' ? 'Math' : '');
+    return `<li class="mi manual"><div class="mi-h"><b>${esc(m.source || 'Outside practice')}</b>${m.mod ? ` · ${m.sec === 'Math' ? 'Math' : 'Reading and Writing'} module ${m.mod}, question ${m.n}` : ''} · ${esc(m.skill || '')} <span class="muted">${esc(m.date || '')}</span>${m.status === 'retired' ? ' <span class="pill good">fixed</span>' : m.k ? ` <span class="pill">${m.twins || 0}/2 twins</span>` : ''}</div>
+    ${m.note && !m.mod ? `<p>${esc(m.note)}</p>` : ''}${m.status !== 'retired' && m.k ? `<p><button class="btn sm" data-launch="twins:man:${esc(m.id)}">Practice 3 twins</button> <span class="muted small">New questions that test the same skill. Two right and this miss is fixed.</span></p>` : ''}<div class="missform manualform" data-man="${esc(m.id)}"><label>Skill <select data-mf2="k">${kOpts.map(k => `<option value="${esc(k)}" ${k === kNow ? 'selected' : ''}>${esc(k === 'Math' ? 'Not sure' : St.SHORT[k] || k)}</option>`).join('')}</select></label><label>Why did you pick your answer? <textarea data-mf2="reason" rows="2">${esc(m.reason || '')}</textarea></label><div class="row"><label>Cause <select data-mf2="cause"><option value="">Pick one…</option>${A.CAUSES.map(c => `<option ${m.cause === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label><label>My rule <input data-mf2="rule" value="${esc(m.rule || '')}"></label></div>
+    <div class="row"><button class="btn sm ghost" data-act="manretire" data-id="${esc(m.id)}">${m.status === 'retired' ? 'Reopen' : 'Mark fixed'}</button><button class="btn sm ghost" data-act="mandel" data-id="${esc(m.id)}">Delete</button></div></div></li>`; }
   const qq = St.q(m.id); if (!qq) return '';
   const k = St.SHORT[St.statKey(qq)] || St.statKey(qq);
   return `<li class="mi"><details><summary><span class="mi-k">${esc(k)}</span><span class="mi-p">${esc(S.plain(qq.q).slice(0, 90))}${S.plain(qq.q).length > 90 ? '…' : ''}</span><span class="mi-s">${m.status === 'retired' ? '<span class="pill good">retired</span>' : `${m.twins || 0}/2 twins`}${m.cause ? '' : ' · <span class="pill warn">no tag</span>'}</span></summary>
@@ -154,7 +157,8 @@ R.scores = () => {
   <a class="olink" href="${C.LINKS.scoreDates}" target="_blank" rel="noopener"><b>When do real scores come out? ↗</b><span>College Board's score release dates for every test date.</span></a></div>
   <p class="muted small">Bluebook practice tests taken so far: ${C.BLUEBOOK_TESTS.map(n => taken.includes(n) ? `<span class="pill good">Test ${n} ✓</span>` : `<span class="pill">Test ${n}</span>`).join(' ')} · More official pages: <a href="#/links">Official SAT links</a></p>
   ${avg ? `<div class="stats"><div><b>${avg}</b><span>average of last ${prac.length} Bluebook practice</span></div>${target ? `<div><b>${target}</b><span>your target</span></div><div><b>${avg >= target ? '✓' : (target - avg)}</b><span>${avg >= target ? 'at or above target' : 'points to go'}</span></div>` : ''}</div>` : ''}
-  ${tests.length >= 2 ? scoreChart(tests, target) : ''}
+  <p><a class="btn pri" href="#/log">Log a test: scores + the questions you missed</a> <span class="muted small">The fastest way. Or type just the scores below.</span></p>
+  ${window.App3 ? window.App3.onTrack(false) : tests.length >= 2 ? scoreChart(tests, target) : ''}
   <details class="addtest" ${tests.length ? '' : 'open'}><summary class="btn pri">+ Add a score</summary><form id="testForm" class="form" onsubmit="return false">
   <div class="row"><label>Date <input type="date" name="date" value="${St.ymd()}"></label><label>Type <select name="kind" id="tfKind">${KINDS.slice(0, 5).map(k => `<option>${k}</option>`).join('')}</select></label>
   <label id="tfBbWrap">Which practice test? <select name="bb">${C.BLUEBOOK_TESTS.map(n => `<option value="${n}" ${n === C.BLUEBOOK_TESTS.find(x => !taken.includes(x)) ? 'selected' : ''}>Practice Test ${n}${taken.includes(n) ? ' (logged)' : ''}</option>`).join('')}</select></label>
@@ -164,7 +168,8 @@ R.scores = () => {
   <label>Notes <input name="note" placeholder="How did it feel? Timing? Anything odd?"></label>
   <button class="btn pri" data-act="addtest">Save score</button></form></details>
   ${tests.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Date</th><th>Test</th><th>Total</th><th>RW</th><th>Math</th><th>Misses (M1/M2)</th><th></th></tr></thead><tbody>${tests.slice().reverse().map(t => `<tr><td>${esc(t.date)}</td><td>${esc(t.name || t.kind)}${t.est ? ' <span class="pill">estimate</span>' : ''}</td><td><b>${(+t.rw) + (+t.math)}</b></td><td>${t.rw}</td><td>${t.math}</td><td class="muted">${t.rw1 != null || t.rw2 != null ? `RW ${t.rw1 ?? '?'}/${t.rw2 ?? '?'}` : ''} ${t.m1 != null || t.m2 != null ? `M ${t.m1 ?? '?'}/${t.m2 ?? '?'}` : ''}${t.note ? ` · ${esc(t.note)}` : ''}</td><td class="nowrap"><button class="lnk" data-act="edittest" data-id="${esc(t.id)}">Edit</button> · <button class="lnk" data-act="deltest" data-id="${esc(t.id)}">Delete</button></td></tr>`).join('')}</tbody></table></div>` : ''}
-  <p class="muted">PSAT sections top out at 760, so PSAT scores sit a little below SAT scores for the same skill. Count misses per module too: almost everyone's misses cluster in module 2, and the count is steadier than the scaled score.</p></section>`;
+  <p class="muted">PSAT sections top out at 760, so PSAT scores sit a little below SAT scores for the same skill. Count misses per module too: almost everyone's misses cluster in module 2, and the count is steadier than the scaled score.</p>
+  ${window.App3 ? window.App3.resultCard() : ''}</section>`;
 };
 function scoreChart(tests, target){
   const W = 640, H = 240, L = 44, Rr = 12, T = 14, B = 30;
@@ -189,6 +194,7 @@ R.progress = () => {
   const maxM = Math.max(30, ...days.map(d => d[1]));
   return `<section class="page"><h1>Progress</h1><p class="lede">How you're doing, worked out from every question you've answered on this site. Full test scores are on the <a href="#/scores">Scores</a> page; questions you missed are in the <a href="#/mistakes">Mistake log</a>.</p>
   <div class="stats"><div><b>${tot.n}</b><span>questions answered</span></div><div><b>${tot.n ? pct(tot.r, tot.n) + '%' : '—'}</b><span>right</span></div><div><b>${Math.round(tot.sec / 60)}</b><span>minutes practiced</span></div><div><b>${St.streak()}</b><span>day streak</span></div></div>
+  ${window.App3 ? window.App3.weekSummary() : ''}
   <h2>Last 14 days</h2><div class="spark">${days.map(([d, m]) => `<div title="${d}: ${m} min"><i style="--h:${Math.round(100 * m / maxM)}%"></i><small>${St.parseYmd(d).getDate()}</small></div>`).join('')}</div>
   <div class="two"><div><h2>Reading and Writing</h2>${St.RW_ORDER.map(row).join('')}</div><div><h2>Math</h2>${St.MATH_DOMAINS.map(row).join('')}</div></div>
   <p class="muted">Each bar shows the share you got right, how many you've answered, and your average time per question. Green is 80% or more, amber 60–79%, red under 60%. A skill needs a handful of answers before its number means much. Practice questions here are hard-module level, so lower numbers than on official practice are normal.</p>
@@ -266,7 +272,7 @@ async function makeProgressCode(nick){
 }
 
 /* ============ TUTOR ============ */
-let draft = null;
+let draft = null, autoWM = null;
 const TASK_TYPES = [
   ['gym:RW', 'Practice: Reading and Writing questions'], ['gym:Math', 'Practice: Math questions'], ['module:RW', 'Timed Reading and Writing module'], ['module:Math', 'Timed Math module'],
   ['mock:A', 'Full practice test A (this site)'], ['mock:B', 'Full practice test B (this site)'], ['comebacks', 'Comebacks (twins of their misses)'], ['words:match', 'Word Match'],
@@ -307,20 +313,17 @@ R.tutor = () => {
     <button class="x" data-act="tdel" data-i="${i}" aria-label="Remove task">✕</button></div>`; }).join('');
   const saved = st.tutor.students;
   return `<section class="page"><h1>Tutor tools</h1>
-  <p class="lede">For tutors and students working together. Nothing goes through a server: plans travel as links and progress travels as codes you paste. No names, emails or contact details are collected.</p>
+  <p class="lede">For tutors and students working together. Students share their progress with a link; tutors see every student on one dashboard and send back plan links. Nothing goes through a server, and no names, emails or contact details are collected.</p>
+  <div id="tdAddBox"></div>
+  ${window.App3 ? window.App3.dashboard() : ''}
   <div class="two">
-  <section class="card"><h2>I'm a student</h2>
+  <section class="card"><h2>I'm a student</h2><p><a class="btn pri" href="#/share">Share my progress with my tutor</a></p>
     ${as ? `<p><b>Your assignment:</b> ${esc(as.title || 'From your tutor')} · starts ${St.fmtDate(as.start)} · ${plural(as.tasks.length, 'task')}. Its tasks show up on <a href="#/today">Today</a> on their days.</p>
       <details><summary>See every task</summary><ol>${as.tasks.map((t, i) => `<li>Day ${(t.d || 0) + 1}: ${esc(t.text)}${St.state.done['as:' + as.id + ':' + i] ? ' ✓' : ''}</li>`).join('')}</ol></details>
       <button class="btn sm ghost" data-act="asremove">Remove this assignment</button>` : '<p>Got a plan link from your tutor? Just open it: the tasks get added to your Today page.</p>'}
-    <h3>Send my progress</h3><p>Makes a short code with your stats for your tutor to paste into their tutor page.</p><button class="btn pri" data-act="progresscode">Make my progress code</button>
   </section>
-  <section class="card"><h2>I'm a tutor: see a student's progress</h2>
-    <p>Paste the code a student sent you.</p><textarea id="pcIn" rows="3" placeholder="SS1-…"></textarea><button class="btn pri" data-act="pcread">Show progress</button>
-    <div id="pcOut"></div>
-    ${saved.length ? `<h3>Saved on this device</h3><ul class="saved">${saved.map((s, i) => `<li><button class="lnk" data-act="pcopen" data-i="${i}">${esc(s.label || 'Student ' + (i + 1))}</button> <small class="muted">${new Date(s.at).toLocaleDateString()}</small> <button class="lnk" data-act="pcdel" data-i="${i}">remove</button></li>`).join('')}</ul>` : ''}
-  </section></div>
-  <section class="card"><h2>I'm a tutor: make a plan link</h2>
+  <section class="card"><h2>How it works for tutors</h2><ol><li>Your student opens <b>Share with your tutor</b> and sends you the link.</li><li>Opening it adds them to <b>Your students</b> above. A newer link updates them.</li><li>Press <b>Make a plan for…</b> to draft a week from their weakest skills, edit it, and send the plan link back.</li></ol><p class="muted small">Everything you see is a snapshot from when the student made the link. Ask for a new one before each session.</p></section></div>
+  <section class="card" id="planLinkCard"><h2>Make a plan link${draft.forName ? ` for ${esc(draft.forName)}` : ''}</h2>
     <p>Build a short plan for one student. You'll get a link; send it to them through your tutoring platform's chat. When they open it, the tasks appear on their Today page, day by day, with one-tap buttons.</p>
     <div class="row"><label class="grow">Title <input id="dfTitle" value="${esc(draft.title)}" placeholder="e.g. Week 1: punctuation and timing"></label><label>Starts <input type="date" id="dfStart" value="${esc(draft.start)}"></label><label>From (optional) <input id="dfFrom" value="${esc(draft.from)}" maxlength="24" placeholder="your first name"></label></div>
     <label>Note to the student <textarea id="dfNote" rows="2" placeholder="What this week is about, what to focus on">${esc(draft.note)}</textarea></label>
@@ -332,6 +335,7 @@ R.tutor = () => {
     <div id="linkOut"></div>
   </section></section>`;
 };
+function prefillDraft(sug){ draft = Object.assign(newDraft(), { title: sug.title || '', note: sug.note || '', tasks: sug.tasks.map(t => Object.assign({ n: 10, mode: 'check', pool: 'all', text: '' }, t)), forName: sug.forName || '' }); }
 function readDraft(){
   if (!draft) return;
   const v = id => ($('#' + id) || {}).value;
@@ -496,7 +500,9 @@ R.more = () => {
     ${tile('#/mistakes', 'Mistake log', 'Every question you missed and how to fix it.')}
     ${tile('#/progress', 'Progress', 'Accuracy by skill, your pace, and what your data says.')}
     ${tile('#/start', 'My plan', 'Edit your plan (progress is kept) or make a new one.')}
-    ${tile('#/calendar', 'My calendar', 'Every day of your plan up to test day. Tap a day to see its tasks.')}</div>
+    ${tile('#/calendar', 'My calendar', 'Every day of your plan up to test day. Tap a day to see its tasks.')}
+    ${tile('#/log', 'Log a test', 'Scores and the questions you missed, in about 2 minutes. Misses become practice.')}
+    ${tile('#/share', 'Share with your tutor', 'Send your tutor a link to your progress.')}</div>
   <h2>Official College Board pages</h2><div class="mtiles">
     ${tile(C.LINKS.bluebookDownload, 'Bluebook', 'Download the app for official practice tests.', true)}
     ${tile(C.LINKS.mypractice, 'My Practice', 'Your Bluebook practice test scores and review.', true)}
@@ -592,8 +598,8 @@ document.addEventListener('change', e => {
   const pp = e.target.closest('#pPreset'); if (pp && pp.value !== ''){ readDraft(); draft.prompts.push(C.PROMPTS[+pp.value][1]); A.route(); return; }
 });
 document.addEventListener('input', e => {
-  const m2 = e.target.closest('[data-mf2]'); if (m2){ const id = m2.closest('[data-man]').dataset.man; const m = St.state.manual.find(x => x.id === id); if (m){ m[m2.dataset.mf2] = m2.value; St.save(); } }
+  const m2 = e.target.closest('[data-mf2]'); if (m2){ const id = m2.closest('[data-man]').dataset.man; const m = St.state.manual.find(x => x.id === id); if (m){ if (m2.dataset.mf2 === 'k'){ const k = m2.value; m.k = k === 'Math' ? '' : k; m.k2 = undefined; m.skill = k === 'Math' ? 'Not sure' : St.SHORT[k] || k; if (window.Adapt) window.Adapt.invalidate(); } else m[m2.dataset.mf2] = m2.value; St.save(); } }
 });
 
-window.App2 = { act, copyAI, progressCode, aiText, makeProgressCode, backupNag, confirmRestore };
+window.App2 = { prefillDraft, setAutoWM: n => { autoWM = n; }, act, copyAI, progressCode, aiText, makeProgressCode, backupNag, confirmRestore };
 })();

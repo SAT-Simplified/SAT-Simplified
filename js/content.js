@@ -400,15 +400,29 @@ const DATES = [
   ['2027-03-06', '2027-02-19', '2027-02-23'], ['2027-05-01', '2027-04-16', '2027-04-20'], ['2027-06-05', '2027-05-21', '2027-05-25']
 ];
 const DATES_NEXT = ['2027-08-28', '2027-09-18', '2027-10-09', '2027-11-06', '2027-12-04', '2028-03-04', '2028-05-06', '2028-06-03'];
+/* College Board deadlines are 11:59 pm US Eastern on the given date. This turns one into the exact moment,
+   so it can be shown in the visitor's own time zone (for international students it's often the next morning). */
+function etDeadline(ymd){
+  const [y, m, d] = ymd.split('-').map(Number), guess = Date.UTC(y, m - 1, d, 23, 59);
+  try {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(guess)).map(x => [x.type, x.value]));
+    const asNY = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour % 24, +parts.minute);
+    return new Date(guess - (asNY - guess));
+  } catch(e){ return new Date(guess + 5 * 3600e3); }
+}
+const localTZ = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch(e){ return ''; } };
+const inET = () => /^America\/(New_York|Detroit|Toronto|Montreal|Nassau|Indiana\/Indianapolis|Kentucky\/Louisville)$/.test(localTZ());
+const fmtLocal = d => d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 function upcomingDates(){
   const today = window.Store.ymd();
   return DATES.filter(d => d[0] >= today).map(d => d[0]).concat(DATES_NEXT.filter(d => d >= today));
 }
 function dates(){
   const St = window.Store, today = St.ymd();
-  const rows = DATES.filter(d => d[0] >= today).map(([t, r, l]) => `<tr><td><b>${St.fmtDate(t, { weekday:'short', month:'long', day:'numeric', year:'numeric' })}</b></td><td>${St.fmtDate(r, { month:'short', day:'numeric' })}</td><td>${St.fmtDate(l, { month:'short', day:'numeric' })}</td><td>${St.daysBetween(new Date(), St.parseYmd(t))} days</td></tr>`).join('');
+  const loc = ymd => inET() ? '' : `<br><small class="muted">${esc(fmtLocal(etDeadline(ymd)))} your time</small>`;
+  const rows = DATES.filter(d => d[0] >= today).map(([t, r, l]) => `<tr><td><b>${St.fmtDate(t, { weekday:'short', month:'long', day:'numeric', year:'numeric' })}</b></td><td>${St.fmtDate(r, { month:'short', day:'numeric' })}${loc(r)}</td><td>${St.fmtDate(l, { month:'short', day:'numeric' })}${loc(l)}</td><td>${St.daysBetween(new Date(), St.parseYmd(t))} days</td></tr>`).join('');
   return wrap('dates', 'Test dates', `
-<p class="lede">These dates apply to students in the US and internationally. Deadlines are 11:59 pm US Eastern time, which may be the next morning where you live.</p>
+<p class="lede">These dates apply to students in the US and internationally. Deadlines are 11:59 pm US Eastern time${inET() ? '.' : `, which may be the next morning where you live. Under each deadline is the same moment in your time zone (${esc(localTZ() || 'your device\'s time zone')}).`}</p><p class="muted small">Test day itself runs on local time at your test center: check-in time is on your admission ticket.</p>
 <div class="table-wrap"><table class="t"><thead><tr><th>SAT date</th><th>Register by</th><th>Late registration / changes by</th><th>From today</th></tr></thead><tbody>${rows || '<tr><td colspan="4">No dates left in this list. Check College Board.</td></tr>'}</tbody></table></div>
 <h2>Expected next year</h2>
 <p>College Board has listed these as <i>anticipated</i> dates (deadlines not yet announced): ${DATES_NEXT.filter(d => d >= today).map(d => St.fmtDate(d, { month:'short', day:'numeric', year:'numeric' })).join(' · ')}.</p>
@@ -447,5 +461,5 @@ function directions(section, mode){
   return `<p>Each question has one passage (or two, or a table or graph) and one best answer. Read the passage, then pick the choice that the passage supports best.</p><p>Tools: Mark for Review, the answer eliminator (the struck-out ABC button), and Highlight (select text, then tap Highlight). ${mode === 'check' ? 'Tap Check to see if you\'re right; the clock stops while you read.' : 'Your answers are checked when you submit.'}</p>`;
 }
 
-window.Content = { BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, stopVerdict, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
+window.Content = { DATES, etDeadline, fmtLocal, localTZ, inET, BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, stopVerdict, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
 })();

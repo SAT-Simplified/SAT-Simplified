@@ -14,5 +14,10 @@ self.SITE = {
   FEEDBACK_URL: 'https://docs.google.com/forms/d/e/1FAIpQLSdZzhLaOmbTT9MDcjiPwXB6CH3_jjluyG8mxDnBK7YL-ahXXQ/viewform',
   FEEDBACK_QID_FIELD: 'entry.1895735019',
   CREDIT: 'Made by Aboud, a student who took the Digital SAT and turned what worked into a free site. Built with help from Claude, an AI model.',
-  VERSION: '1.3.0'
+  // Optional "Share your result" form (leave '' to hide it). Fields are the form's pre-fill entry ids.
+  RESULT_URL: '',
+  RESULT_FIELDS: { start: '', latest: '', latestKind: '', weeks: '', tests: '' },
+  // If the site ever moves: the new address (e.g. 'https://example.com/'). Shows a "Move my progress" banner here.
+  MOVE_TO: '',
+  VERSION: '1.4.0'
 };

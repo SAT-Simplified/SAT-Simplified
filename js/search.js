@@ -10,6 +10,8 @@ const norm = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u03
 /* the site's pages, with the words people might type to find them */
 const PAGES = [
   ['#/today', 'Today', 'Your plan for today, your countdown and your next best step.', 'today plan to-do tasks schedule countdown home dashboard'],
+  ['#/log', 'Log a test', 'Type your scores and tap the numbers of the questions you missed. Each miss turns into twin practice questions.', 'log test misses bluebook practice test score details my practice missed questions question numbers record official mistakes import'],
+  ['#/share', 'Share with your tutor', 'Send your tutor a link to your progress, misses and plan.', 'tutor share progress link schoolhouse send coach teacher'],
   ['#/calendar', 'My calendar', 'Every day of your plan up to test day. Tap any date to see that day\'s tasks.', 'calendar future days schedule month what to do tomorrow next week plan days progress'],
   ['#/start', 'My plan (build or edit)', 'Pick your test date, level, study days and how often to take practice tests.', 'plan study plan schedule test date edit plan practice test frequency every week weeks bluebook tests'],
   ['#/learn', 'Learn: the guide', 'Every part of the Digital SAT explained, with strategies for each question type.', 'learn guide lessons strategy how to study tips'],

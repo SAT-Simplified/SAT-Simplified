@@ -27,12 +27,17 @@ function poolIds(section, key){
   return all.filter(q => St.statKey(q) === key).map(q => q.id);
 }
 /* Math sessions mix hand-written questions with generated ones (endless, keys checked by code). */
-function genMath(n, domain, fig){
+function genMath(n, domain, fig, band){
   if (n <= 0) return [];
   const avoid = Object.keys(St.state.seen);
   const dom = St.MATH_DOMAINS.includes(domain) ? domain : undefined;
-  return S.GEN.batch(n, { domain: dom, fig: !!fig, avoid }).map(g => { const qq = St.fromGen(g); St.byId[qq.id] = qq; return qq.id; });
+  const o = { domain: dom, fig: !!fig, avoid };
+  if (band){ o.minTier = band[0]; o.maxTier = band[1]; }
+  return S.GEN.batch(n, o).map(g => { const qq = St.fromGen(g); St.byId[qq.id] = qq; return qq.id; });
 }
+/* the difficulty band (question tiers) that fits a skill right now, from the student's numbers */
+const bandOf = k => (window.Adapt && k) ? window.Adapt.tiers(k) : [1, 4];
+const inBand = id => { const qq = St.q(id); if (!qq) return false; const [lo, hi] = bandOf(St.statKey(qq)); const t = qq.t || 3; return t >= lo && t <= hi; };
 /* the feedback form, opened with this question's id already filled in (when the form has a pre-fill field) */
 function reportLink(qid){
   const u = window.SITE.FEEDBACK_URL, f = window.SITE.FEEDBACK_QID_FIELD;
@@ -50,19 +55,21 @@ function pick(section, key, n, opts = {}){
   if (key === 'comebacks') return comebacks(section, n);
   if (key === 'saved') return Object.keys(St.state.saved).filter(id => { const qq = St.q(id); return qq && qq.s === section; }).slice(0, n).map(id => ({ qid: id }));
   if (key === 'weak'){
-    const w = St.weakest(section, 2).map(x => x.k);
+    const w = (window.Adapt ? window.Adapt.top(section, 2) : St.weakest(section, 2)).map(x => x.k);
     const half = Math.ceil(n / 2);
     return pick(section, w[0], half, opts).concat(pick(section, w[1] || w[0], n - half, opts));
   }
   let ids = poolIds(section, key);
   if (section === 'Math'){
-    const hand = shuffle(ids.filter(unseen));
+    const band = opts.anyTier || key === 'hand' || key === 'fig' ? null : bandOf(St.MATH_DOMAINS.includes(key) ? key : (window.Adapt ? window.Adapt.top('Math', 1)[0].k : 'Algebra'));
+    const hand = shuffle(ids.filter(unseen).filter(id => !band || ((St.q(id).t || 3) >= band[0] && (St.q(id).t || 3) <= band[1])));
     const wantHand = key === 'hand' ? n : Math.min(hand.length, Math.round(n * 0.35));
     const picked = hand.slice(0, wantHand);
-    const fill = key === 'hand' ? [] : genMath(n - picked.length, key, key === 'fig');
+    const fill = key === 'hand' ? [] : genMath(n - picked.length, key, key === 'fig', band);
     return shuffle(picked.concat(fill)).slice(0, n).map(id => ({ qid: id }));
   }
-  let fresh = shuffle(ids.filter(unseen));
+  const un = shuffle(ids.filter(unseen));
+  let fresh = opts.anyTier ? un : un.filter(inBand).concat(un.filter(id => !inBand(id)));
   if (fresh.length < n && opts.allowSeen !== false){
     const seen = shuffle(ids.filter(id => !unseen(id)).filter(id => !St.state.miss[id] || St.state.miss[id].status !== 'open'));
     fresh = fresh.concat(seen);
@@ -74,6 +81,15 @@ function pick(section, key, n, opts = {}){
 }
 /* A twin: a NEW question with the same skill (and trap family when we know it). Never the same question. */
 function twinFor(missId, taken){
+  if (String(missId).startsWith('man:')){
+    const e = St.state.manual.find(x => 'man:' + x.id === missId); if (!e) return null;
+    if (e.s === 'Math' || St.MATH_DOMAINS.includes(e.k)){ const ids = genMath(1, St.MATH_DOMAINS.includes(e.k) ? e.k : undefined, false, St.MATH_DOMAINS.includes(e.k) ? bandOf(e.k) : null); return ids[0] && !taken.has(ids[0]) ? ids[0] : null; }
+    const ks = e.k2 ? [e.k, e.k2] : [e.k];
+    const cands = St.DATA.bank.rw.filter(x => !taken.has(x.id) && ks.includes(St.statKey(x)) && unseen(x.id));
+    const [lo, hi] = bandOf(e.k), inB = cands.filter(x => (x.t || 3) >= lo && (x.t || 3) <= hi);
+    const list = inB.length ? inB : cands.length ? cands : St.DATA.bank.rw.filter(x => !taken.has(x.id) && ks.includes(St.statKey(x)));
+    return list.length ? list[Math.floor(Math.random() * list.length)].id : null;
+  }
   const m = St.q(missId); if (!m) return null;
   if (m.gen){ const tid = missId.split(':')[0]; for (let i = 0; i < 20; i++){ const g = S.GEN.make(tid, 1 + Math.floor(Math.random() * 2e9)); if (g && !taken.has(g.id)){ const qq = St.fromGen(g); St.byId[qq.id] = qq; return qq.id; } } return null; }
   if (m.s === 'Math'){ const ids = genMath(1, m.d); return ids[0] || null; }
@@ -84,8 +100,12 @@ function twinFor(missId, taken){
   const list = pool.length ? pool : cands;
   return list.length ? list[Math.floor(Math.random() * list.length)].id : null;
 }
+function openMisses(section){
+  return Object.entries(St.state.miss).filter(([id, m]) => m.status === 'open' && (!section || m.s === section))
+    .concat(St.state.manual.filter(m => m.status !== 'retired' && m.k && (!section || m.s === section)).map(m => ['man:' + m.id, Object.assign({ last: m.last || m.date }, m)]));
+}
 function comebacks(section, n){
-  const due = Object.entries(St.state.miss).filter(([id, m]) => m.status === 'open' && (!section || m.s === section))
+  const due = openMisses(section)
     .filter(([id, m]) => !m.lastTwin || St.daysBetween(new Date(m.lastTwin), new Date()) >= (m.twins ? 3 : 1) || St.daysBetween(new Date(m.last), new Date()) >= 1)
     .sort((a, b) => String(b[1].last).localeCompare(String(a[1].last)));
   const taken = new Set(), out = [];
@@ -93,7 +113,13 @@ function comebacks(section, n){
   return out;
 }
 function comebacksDue(section){
-  return Object.values(St.state.miss).filter(m => m.status === 'open' && (!section || m.s === section)).length;
+  return openMisses(section).length;
+}
+/* twins of one miss (from its row in the mistake log) */
+function twinsOf(missId, n){
+  const taken = new Set(), out = [];
+  for (let i = 0; i < n * 3 && out.length < n; i++){ const t = twinFor(missId, taken); if (t && !taken.has(t)){ taken.add(t); out.push({ qid: t, twinOf: missId }); } }
+  return out;
 }
 /* A full timed module in College Board order. */
 const RW_SLOTS = [['Words in Context',4],['Text Structure and Purpose',3],['Cross-Text Connections',1],['Central Ideas and Details',2],['Command of Evidence',2],['Command of Evidence (Quantitative)',2],['Inferences',2],['Boundaries',4],['Form, Structure, and Sense',3],['Transitions',2],['Rhetorical Synthesis',2]];
@@ -337,5 +363,5 @@ function finish(timeUp, quiet){
   if (!quiet || items.length) App.showResults(att, { items, timeUp, used, title, cfg });
 }
 
-window.Session = { start, pick, comebacks, comebacksDue, twinFor, rwModule, mathModule, checkSPR, isRight, poolIds, genMath, mmss, shuffle, get active(){ return !!cur; } };
+window.Session = { start, pick, comebacks, comebacksDue, twinsOf, openMisses, twinFor, rwModule, mathModule, checkSPR, isRight, poolIds, genMath, mmss, shuffle, get active(){ return !!cur; } };
 })();

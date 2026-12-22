@@ -1316,6 +1316,223 @@ const GEN = (() => {
       const expl = `${why}<br><br>“${NONE.replace(/\.$/, '')}” is wrong: what's given ${kind === 'aas' ? 'only proves the triangles are similar (same shape, any size)' : 'matches more than one triangle'}.`;
       return { prompt, choices: ch, answer: 'ABCD'[ord.indexOf(0)], explanation: expl, _p:{ kind } };
     } });
+
+  /* ---------- Easier families (tiers 1–2): the foundations most students under 1200 need first ---------- */
+  const sx = (c, first) => (c < 0 ? (first ? '-' : ' - ') : (first ? '' : ' + ')) + Math.abs(c);
+  const mcOrSpr = (r, key, traps, p, prompt, expl, extra) => { if (r() < (p ?? .7)){ const o = mc(r, key, traps); if (o) return Object.assign({ prompt, explanation: expl }, o, extra || {}); } return Object.assign({ prompt, choices: null, answer: [key.replace(/\$/g, '')], explanation: expl }, extra || {}); };
+
+  add({ id:'lin1', domain:'Algebra', skill:'Linear equations in one variable', tier:1, t:[40,80], trap:'Moved a number across the equals sign without changing its sign',
+    make(r){
+      const a = ri(r, 2, 9), x = ri(r, -6, 12), b = pick(r, [-1, 1]) * ri(r, 2, 19), c = a * x + b;
+      const prompt = `$${a}x${sx(b)} = ${c}$<br><br>What value of $x$ is the solution to the given equation?`;
+      const expl = `Undo the steps in reverse order. ${b > 0 ? `Subtract ${b}` : `Add ${-b}`} on both sides: $${a}x = ${c - b}$. Then divide both sides by ${a}: $x = ${x}$.<br><br><b>Check:</b> $${a}(${x})${sx(b)} = ${a * x}${sx(b)} = ${c}$ ✓<br><br><b>Traps:</b> ${num((c + b) / a)} comes from ${b > 0 ? 'adding' : 'subtracting'} ${Math.abs(b)} instead (the sign must flip when a number moves across). ${c - b} forgets to divide by ${a}.`;
+      return mcOrSpr(r, String(x), [num((c + b) / a), String(c - b), num(c / a - b), String(x + 1)], .7, prompt, expl, { _p:{ a, b, c, x } });
+    } });
+
+  add({ id:'linword', domain:'Algebra', skill:'Linear equations (word problems)', tier:1, t:[50,95], trap:'Left out the one-time fee',
+    make(r){
+      const ctx = pick(r, [['A gym charges a one-time sign-up fee of', 'plus', 'for each class', 'classes'], ['A taxi ride costs a flat fee of', 'plus', 'for each mile', 'miles'], ['A phone plan charges', 'per month plus', 'for each gigabyte of data', 'gigabytes'], ['A bike rental costs', 'plus', 'for each hour', 'hours']]);
+      const F = pick(r, [5, 8, 10, 12, 15, 20, 25, 30]), R = pick(r, [2, 3, 4, 5, 6, 7, 8, 9, 12, 15]), n = ri(r, 3, 14), T = F + R * n;
+      const unit = ctx[3];
+      const prompt = `${ctx[0]} ${F} dollars ${ctx[1]} ${R} dollars ${ctx[2]}. Ali paid a total of ${T} dollars. How many ${unit} did Ali pay for?`;
+      const expl = `Write the total as an equation: $${F} + ${R}n = ${T}$, where $n$ is the number of ${unit}. Subtract the fee: $${R}n = ${T - F}$. Divide by ${R}: $n = ${n}$.<br><br><b>Check:</b> $${F} + ${R} \\cdot ${n} = ${T}$ ✓<br><br><b>Traps:</b> ${num(T / R)} divides the total by ${R} and ignores the ${F}-dollar fee. ${num((T + F) / R)} adds the fee instead of taking it away. ${T - F} is the cost of the ${unit}, not how many.`;
+      return mcOrSpr(r, String(n), [num(Math.round(T / R * 10) / 10), num(Math.round((T + F) / R * 10) / 10), String(T - F), String(n + 2)], .75, prompt, expl, { _p:{ F, R, n, T } });
+    } });
+
+  add({ id:'slope2', domain:'Algebra', skill:'Linear functions (slope)', tier:1, t:[45,90], trap:'Divided the change in x by the change in y',
+    make(r){
+      const x1 = ri(r, -6, 6), y1 = ri(r, -8, 8); let dx = pick(r, [1, 2, 3, 4, 5, 6]) * pick(r, [-1, 1]), dy = ri(r, -12, 12); if (dy === 0 || Math.abs(dy) === Math.abs(dx)) dy = dy + 1 || 3;
+      const x2 = x1 + dx, y2 = y1 + dy;
+      const key = fracTex(dy, dx), inv = fracTex(dx, dy), neg = fracTex(-dy, dx), sum = fracTex(y2 + y1, x2 + x1 || 1);
+      const prompt = `A line in the $xy$-plane passes through the points $(${x1}, ${y1})$ and $(${x2}, ${y2})$. What is the slope of the line?`;
+      const expl = `Slope = change in $y$ ÷ change in $x$ = $\\frac{${y2} - (${y1})}{${x2} - (${x1})} = \\frac{${dy}}{${dx}} = ${key}$.<br><br><b>Traps:</b> $${inv}$ flips it (change in $x$ over change in $y$). $${neg}$ subtracts in a different order on top and bottom, which flips the sign. Keep the same point first in both.`;
+      const ch = [key, inv, neg, sum === key || sum === inv || sum === neg ? fracTex(dy + 1, dx) : sum].map(v => '$' + v + '$');
+      const o = mc(r, ch[0], ch.slice(1)); if (!o) return null;
+      return Object.assign({ prompt, explanation: expl, _p:{ x1, y1, x2, y2 } }, o);
+    } });
+
+  add({ id:'evalfn', domain:'Algebra', skill:'Linear functions (evaluating)', tier:1, t:[35,70], trap:'Substituted into only part of the expression',
+    make(r){
+      const a = pick(r, [-4, -3, -2, 2, 3, 4, 5, 6, 7]), b = pick(r, [-1, 1]) * ri(r, 1, 15), k = pick(r, [-3, -2, -1, 2, 3, 4, 5, 6]);
+      const v = a * k + b;
+      const prompt = `$f(x) = ${a}x${sx(b)}$<br><br>For the function $f$ defined above, what is the value of $f(${k})$?`;
+      const expl = `Replace every $x$ with $${k}$: $f(${k}) = ${a}(${k})${sx(b)} = ${a * k}${sx(b)} = ${v}$.<br><br><b>Traps:</b> ${a * k - b} ${b > 0 ? 'subtracts' : 'adds'} the ${Math.abs(b)} instead. ${a * (k + b)} multiplies ${a} by the whole $${k}${sx(b)}$. Use parentheses when you substitute a negative number.`;
+      return mcOrSpr(r, String(v), [String(a * k - b), String(a * (k + b)), String(a + k + b), String(-v)], .7, prompt, expl, { _p:{ a, b, k } });
+    } });
+
+  add({ id:'sys1', domain:'Algebra', skill:'Systems of linear equations', tier:2, t:[55,110], trap:'Solved for the other variable',
+    make(r){
+      const x = ri(r, -4, 12), y = ri(r, -4, 12); if (x === y) return null;
+      const form = pick(r, [0, 1]);
+      const e1 = form ? `2x + y = ${2 * x + y}` : `x + y = ${x + y}`, e2 = `x - y = ${x - y}`;
+      const prompt = `$${e1}$<br>$${e2}$<br><br>The solution to the given system of equations is $(x, y)$. What is the value of $x$?`;
+      const expl = form ? `Add the two equations: the $y$ terms cancel, giving $3x = ${3 * x}$, so $x = ${x}$. (Then $y = ${y}$.)` : `Add the two equations: the $y$ terms cancel, giving $2x = ${2 * x}$, so $x = ${x}$. (Then $y = ${y}$.)`;
+      return mcOrSpr(r, String(x), [String(y), String(form ? 2 * x + y + x - y : x + y + x - y), String(x + y), String(x - y)], .7, prompt, expl + `<br><br><b>Check:</b> put $x = ${x}$ and $y = ${y}$ into both equations; both work. <b>Trap:</b> ${y} is the value of $y$, not $x$. Reread what the question asks for before you answer.`, { _p:{ x, y, form } });
+    } });
+
+  add({ id:'ineq1', domain:'Algebra', skill:'Linear inequalities', tier:2, t:[50,100], trap:'Forgot to flip the inequality when dividing by a negative',
+    make(r){
+      const a = pick(r, [-5, -4, -3, -2, 2, 3, 4, 5]), bound = ri(r, -6, 8), b = pick(r, [-1, 1]) * ri(r, 1, 15);
+      const c = a * bound + b; // a x + b <= c  ->  x <= bound (a>0) or x >= bound (a<0)
+      const sol = x => a * x + b <= c;
+      const prompt = `$${a}x${sx(b)} \\le ${c}$<br><br>Which of the following values of $x$ satisfies the given inequality?`;
+      const good = a > 0 ? bound - ri(r, 0, 3) : bound + ri(r, 0, 3);
+      const bad = []; for (let d = 1; bad.length < 3 && d < 30; d++){ const v = a > 0 ? bound + d : bound - d; if (!sol(v)) bad.push(String(v)); }
+      const o = mc(r, String(good), bad); if (!o || !sol(good)) return null;
+      const expl = `${b > 0 ? `Subtract ${b}` : `Add ${-b}`}: $${a}x \\le ${c - b}$. Divide by $${a}$${a < 0 ? ', and because you divided by a negative number, <b>flip the sign</b>' : ''}: $x ${a > 0 ? '\\le' : '\\ge'} ${bound}$. Of the choices, only ${good} fits.<br><br><b>Check:</b> $${a}(${good})${sx(b)} = ${a * good + b} \\le ${c}$ ✓<br><br><b>Trap:</b> ${a < 0 ? `forgetting to flip gives $x \\le ${bound}$, which picks the wrong side.` : 'the other choices are on the wrong side of ' + bound + '.'}`;
+      return Object.assign({ prompt, explanation: expl, _p:{ a, b, c, bound } }, o);
+    } });
+
+  add({ id:'expo1', domain:'Advanced Math', skill:'Exponents', tier:1, t:[40,80], trap:'Multiplied exponents that should be added',
+    make(r){
+      const a = ri(r, 2, 9), b = ri(r, 2, 9), c = ri(r, 1, a + b - 1), k = a + b - c;
+      const prompt = `Which expression is equivalent to $\\frac{x^{${a}} \\cdot x^{${b}}}{x^{${c}}}$, where $x \\gt 0$?`;
+      const expl = `Multiplying powers of the same base adds the exponents: $x^{${a}} \\cdot x^{${b}} = x^{${a + b}}$. Dividing subtracts them: $x^{${a + b} - ${c}} = x^{${k}}$.<br><br><b>Traps:</b> $x^{${a * b - c}}$ multiplies ${a} and ${b} (that's for a power of a power, like $(x^{${a}})^{${b}}$). $x^{${a + b + c}}$ adds the bottom exponent instead of subtracting it.`;
+      const ch = [k, a * b - c, a + b + c, Math.round((a + b) / c * 10) / 10].map(v => `$x^{${v}}$`);
+      const o = mc(r, ch[0], ch.slice(1)); if (!o) return null;
+      return Object.assign({ prompt, explanation: expl, _p:{ a, b, c } }, o);
+    } });
+
+  add({ id:'quadeval', domain:'Advanced Math', skill:'Quadratic functions (evaluating)', tier:1, t:[40,80], trap:'Squared a negative number and kept the minus sign',
+    make(r){
+      const b = pick(r, [-1, 1]) * ri(r, 1, 9), c = pick(r, [-1, 1]) * ri(r, 1, 12), k = -ri(r, 2, 6);
+      const v = k * k + b * k + c, wrong = -k * k + b * k + c;
+      const prompt = `$g(x) = x^{2}${b === 1 ? ' + x' : b === -1 ? ' - x' : coefX(b, 'x')}${sx(c)}$<br><br>What is the value of $g(${k})$?`;
+      const expl = `Substitute with parentheses: $g(${k}) = (${k})^{2} + (${b})(${k})${sx(c)} = ${k * k}${sx(b * k)}${sx(c)} = ${v}$.<br><br><b>Trap:</b> $(${k})^{2} = ${k * k}$ is positive. Writing $${k}^{2} = ${-k * k}$ gives ${wrong}.`;
+      return mcOrSpr(r, String(v), [String(wrong), String(k * k - b * k + c), String(2 * k + b * k + c), String(v + 2 * c)], .7, prompt, expl, { _p:{ b, c, k } });
+    } });
+
+  add({ id:'factroots', domain:'Advanced Math', skill:'Quadratic equations (factoring)', tier:2, t:[50,100], trap:'Flipped the signs of the roots',
+    make(r){
+      const p = ri(r, 1, 9), q = -ri(r, 1, 9); if (p === -q) return null;
+      const s = p + q, pr = p * q;
+      const prompt = `$x^{2}${s === 0 ? '' : s === -1 ? ' + x' : s === 1 ? ' - x' : coefX(-s, 'x')}${sx(pr)} = 0$<br><br>What is the positive solution to the given equation?`;
+      const expl = `Find two numbers that multiply to ${pr} and add to ${-s}: ${-p} and ${-q}. So the equation factors as $(x - ${p})(x + ${-q}) = 0$, which gives $x = ${p}$ or $x = ${q}$. The positive solution is <b>${p}</b>.<br><br><b>Check:</b> $${p}^{2}${s === 0 ? '' : sx(-s) + ' \\cdot ' + p}${sx(pr)} = 0$ ✓<br><br><b>Trap:</b> the numbers in the factors have the opposite sign from the solutions: $(x + ${-q})$ means $x = ${q}$, not ${-q}.`;
+      return mcOrSpr(r, String(p), [String(-q), String(-p), String(Math.abs(pr)), String(Math.abs(s) || p + 1)], .75, prompt, expl, { _p:{ p, q } });
+    } });
+
+  add({ id:'compfn', domain:'Advanced Math', skill:'Functions (composition)', tier:2, t:[50,100], trap:'Applied the functions in the wrong order',
+    make(r){
+      const a = pick(r, [2, 3, 4, 5]), b = pick(r, [-1, 1]) * ri(r, 1, 9), c = pick(r, [2, 3, 4]), d = ri(r, 1, 9), k = ri(r, 1, 5);
+      const g = c * k - d, fg = a * g + b, gf = c * (a * k + b) - d;
+      if (fg === gf) return null;
+      const prompt = `$f(x) = ${a}x${sx(b)}$<br>$g(x) = ${c}x - ${d}$<br><br>What is the value of $f(g(${k}))$?`;
+      const expl = `Work from the inside out. First $g(${k}) = ${c}(${k}) - ${d} = ${g}$. Then $f(${g}) = ${a}(${g})${sx(b)} = ${fg}$.<br><br><b>Traps:</b> ${gf} is $g(f(${k}))$: the inside function goes first. ${(a * k + b) * g} multiplies $f(${k})$ by $g(${k})$, which is a different thing.`;
+      return mcOrSpr(r, String(fg), [String(gf), String((a * k + b) * g), String(a * k + b + g), String(fg + d)], .7, prompt, expl, { _p:{ a, b, c, d, k } });
+    } });
+
+  add({ id:'pctof', domain:'Problem-Solving and Data Analysis', skill:'Percentages', tier:1, t:[40,85], trap:'Gave the change instead of the new amount',
+    make(r){
+      const base = pick(r, [20, 40, 50, 60, 80, 120, 150, 200, 250, 400]), p = pick(r, [5, 10, 15, 20, 25, 30, 40, 50]), up = r() < .6;
+      const ch = base * p / 100; if (!Number.isInteger(ch * 100)) return null;
+      const nv = up ? base + ch : base - ch;
+      const thing = pick(r, [['a jacket', 'price', 'dollars'], ['a town', 'population', 'people'], ['a store', 'number of visitors', 'visitors']]);
+      if (thing[2] !== 'dollars' && !Number.isInteger(nv)) return null;
+      const prompt = `The ${thing[1]} of ${thing[0]} was ${base} ${thing[2]}. It ${up ? 'increased' : 'decreased'} by ${p}%. What is the new ${thing[1]}, in ${thing[2]}?`;
+      const expl = `${p}% of ${base} is $${p / 100} \\times ${base} = ${num(ch)}$. ${up ? 'Add' : 'Subtract'} it: $${base} ${up ? '+' : '-'} ${num(ch)} = ${num(nv)}$. (Shortcut: multiply by ${num(1 + (up ? p : -p) / 100)}.)<br><br><b>Traps:</b> ${num(ch)} is the change, not the new ${thing[1]}. ${num(up ? base - ch : base + ch)} goes the wrong direction.`;
+      return mcOrSpr(r, num(nv), [num(ch), num(up ? base - ch : base + ch), num(base + (up ? p : -p))], .7, prompt, expl, { _p:{ base, p, up } });
+    } });
+
+  add({ id:'ratio1', domain:'Problem-Solving and Data Analysis', skill:'Ratios, rates and proportions', tier:1, t:[45,90], trap:'Set up the proportion upside down',
+    make(r){
+      const a = pick(r, [2, 3, 4, 5, 6]), b = a * pick(r, [3, 4, 5, 6, 8, 10, 12]), m = pick(r, [2, 3, 4, 5, 7]), units = b * m, want = a * m;
+      const ctx = pick(r, [
+        [`A recipe uses ${a} cups of flour for every ${b} muffins. At this rate, how many cups of flour are needed for ${units} muffins?`, 'cups'],
+        [`One can of paint covers ${b} square meters of wall, and a painter uses ${a} cans for every ${b * a} square meters... `, 'skip'],
+        [`A hiker walks ${b} kilometers in ${a} hours at a constant speed. At this speed, how many hours does it take to walk ${units} kilometers?`, 'hours'],
+        [`A printer prints ${b} pages in ${a} minutes. At this rate, how many minutes does it take to print ${units} pages?`, 'minutes']].filter(x => x[1] !== 'skip'));
+      const prompt = ctx[0];
+      const upside = Math.round(b * units / a * 10) / 10;
+      const expl = `Keep the same order on both sides of the proportion: $\\frac{${a}}{${b}} = \\frac{x}{${units}}$. Since ${units} is ${m} times ${b}, $x = ${m} \\times ${a} = ${want}$ ${ctx[1]}.<br><br><b>Check:</b> $\\frac{${want}}{${units}}$ simplifies to $\\frac{${a}}{${b}}$, the same rate ✓<br><br><b>Traps:</b> ${num(upside)} puts the proportion upside down. ${a + units - b} adds the difference instead of multiplying.`;
+      return mcOrSpr(r, String(want), [num(upside), String(a + units - b), num(units / a), String(want + a)], .75, prompt, expl, { _p:{ a, b, m } });
+    } });
+
+  add({ id:'mean1', domain:'Problem-Solving and Data Analysis', skill:'Mean and median', tier:1, t:[45,90], trap:'Gave the median instead of the mean',
+    make(r){
+      const n = 5, vals = []; for (let i = 0; i < n; i++) vals.push(ri(r, 2, 40));
+      const sum = vals.reduce((s, v) => s + v, 0); const fix = (5 - sum % 5) % 5; vals[ri(r, 0, 4)] += fix;
+      const S = vals.reduce((s, v) => s + v, 0), mean = S / 5, sorted = vals.slice().sort((x, y) => x - y), median = sorted[2];
+      if (mean === median) return null;
+      const askMean = r() < .6;
+      const prompt = `The list shows the number of books five students read last year: ${vals.join(', ')}. What is the ${askMean ? 'mean' : 'median'} of the list?`;
+      const expl = askMean ? `The mean is the total divided by how many there are: $\\frac{${vals.join(' + ')}}{5} = \\frac{${S}}{5} = ${mean}$.<br><br><b>Trap:</b> ${median} is the median (the middle value once the list is in order: ${sorted.join(', ')}).`
+        : `Put the list in order: ${sorted.join(', ')}. The median is the middle value: <b>${median}</b>.<br><br><b>Traps:</b> ${vals[2]} is the middle of the list as given, before sorting. ${mean} is the mean (total ÷ 5).`;
+      const key = askMean ? num(mean) : String(median);
+      return mcOrSpr(r, key, askMean ? [String(median), num(S / 4), String(S), String(sorted[4] - sorted[0])] : [String(vals[2]) === String(median) ? String(sorted[1]) : String(vals[2]), num(mean), String(sorted[4] - sorted[0]), String(sorted[3])], .7, prompt, expl, { _p:{ vals, askMean } });
+    } });
+
+  add({ id:'prob1', domain:'Problem-Solving and Data Analysis', skill:'Probability (two-way tables)', tier:2, t:[55,110], trap:'Divided by the wrong total',
+    make(r){
+      const a = ri(r, 4, 30), b = ri(r, 4, 30), c = ri(r, 4, 30), d = ri(r, 4, 30);
+      const rows = pick(r, [['Grade 10', 'Grade 11'], ['Morning', 'Afternoon']]), cols = pick(r, [['Robotics', 'Debate'], ['Bus', 'Walk']]);
+      const tot = a + b + c + d, cond = r() < .5;
+      const table = `<table><tr><th></th><th>${cols[0]}</th><th>${cols[1]}</th><th>Total</th></tr><tr><th>${rows[0]}</th><td>${a}</td><td>${b}</td><td>${a + b}</td></tr><tr><th>${rows[1]}</th><td>${c}</td><td>${d}</td><td>${c + d}</td></tr><tr><th>Total</th><td>${a + c}</td><td>${b + d}</td><td>${tot}</td></tr></table>`;
+      const keyF = cond ? [a, a + b] : [a, tot];
+      const prompt = cond ? `The table shows ${tot} students by group. If one of the ${rows[0]} students is chosen at random, what is the probability that the student is in the ${cols[0]} column?` : `The table shows ${tot} students by group. If one of these ${tot} students is chosen at random, what is the probability that the student is in ${rows[0]} and in the ${cols[0]} column?`;
+      const expl = cond ? `"One of the ${rows[0]} students" means only that row counts as the total: ${a + b}. Of those, ${a} are in ${cols[0]}. Probability = $${fracTex(a, a + b)}$.<br><br><b>Traps:</b> $${fracTex(a, tot)}$ divides by all ${tot} students. $${fracTex(a, a + c)}$ divides by the ${cols[0]} column total.` : `${a} students are in both ${rows[0]} and ${cols[0]}, out of ${tot} students in all: $${fracTex(a, tot)}$.<br><br><b>Traps:</b> $${fracTex(a, a + b)}$ uses only the ${rows[0]} row as the total. $${fracTex(a + c, tot)}$ counts the whole ${cols[0]} column.`;
+      const vals = cond ? [[a, a + b], [a, tot], [a, a + c], [b, a + b]] : [[a, tot], [a, a + b], [a + c, tot], [a, a + c]];
+      const ch = vals.map(([n, d2]) => '$' + fracTex(n, d2) + '$');
+      if (new Set(ch).size < 4) return null;
+      const o = mc(r, ch[0], ch.slice(1)); if (!o) return null;
+      void keyF;
+      return Object.assign({ prompt: table + '<br>' + prompt, explanation: expl, _p:{ a, b, c, d, cond } }, o);
+    } });
+
+  add({ id:'conv1', domain:'Problem-Solving and Data Analysis', skill:'Units and rates (conversions)', tier:1, t:[45,90], trap:'Divided where you should multiply',
+    make(r){
+      const k = pick(r, [0, 1, 2]);
+      if (k === 0){ const ft = ri(r, 2, 9), inch = ri(r, 1, 11), v = ft * 12 + inch;
+        return mcOrSpr(r, String(v), [String(ft + inch), String(ft * 10 + inch), String(ft * 12), String(v + 12)], .7, `A board is ${ft} feet ${inch} inches long. There are 12 inches in 1 foot. How long is the board, in inches?`, `Convert the feet: $${ft} \\times 12 = ${ft * 12}$ inches. Add the extra ${inch} inches: $${ft * 12} + ${inch} = ${v}$.<br><br><b>Traps:</b> ${ft * 10 + inch} uses 10 inches per foot. ${ft * 12} forgets the extra ${inch} inches.`, { _p:{ ft, inch } }); }
+      if (k === 1){ const s = pick(r, [2, 3, 4, 5, 6, 8]), v = s * 60;
+        return mcOrSpr(r, String(v), [num(Math.round(s / 60 * 1000) / 1000), String(s * 3600), String(s * 100)], .8, `A robot moves at a constant speed of ${s} meters per second. How many meters does it move in one minute?`, `One minute is 60 seconds, so the robot covers $${s} \\times 60 = ${v}$ meters.<br><br><b>Traps:</b> dividing by 60 makes the answer smaller, but more time means more distance. ${s * 3600} is meters per hour.`, { _p:{ s } }); }
+      const L = pick(r, [1.5, 2, 2.5, 3, 4]), v = L * 1000;
+      return mcOrSpr(r, num(v), [num(L * 100), num(L / 1000), num(L * 10)], .8, `A bottle holds ${num(L)} liters of water. There are 1,000 milliliters in 1 liter. How many milliliters does the bottle hold?`, `Multiply by 1,000: $${num(L)} \\times 1{,}000 = ${num(v)}$ milliliters.<br><br><b>Check:</b> milliliters are smaller than liters, so the number must get bigger.`, { _p:{ L } });
+    } });
+
+  add({ id:'pyth1', domain:'Geometry and Trigonometry', skill:'Right triangles (Pythagorean theorem)', tier:1, t:[45,90], trap:'Added the legs instead of their squares',
+    make(r){
+      const tr = pick(r, [[3, 4, 5], [5, 12, 13], [8, 15, 17], [7, 24, 25], [6, 8, 10], [9, 12, 15]]), k = pick(r, [1, 1, 2, 3]);
+      const [a, b, c] = tr.map(v => v * k), askHyp = r() < .6;
+      const prompt = askHyp ? `A right triangle has legs of length ${a} and ${b}. What is the length of the hypotenuse?` : `A right triangle has a hypotenuse of length ${c} and one leg of length ${a}. What is the length of the other leg?`;
+      const expl = askHyp ? `Use $a^{2} + b^{2} = c^{2}$: $${a}^{2} + ${b}^{2} = ${a * a} + ${b * b} = ${c * c}$, so $c = \\sqrt{${c * c}} = ${c}$.<br><br><b>Traps:</b> ${a + b} adds the legs. ${c * c} forgets the square root.` : `Use $a^{2} + b^{2} = c^{2}$: $${a}^{2} + b^{2} = ${c}^{2}$, so $b^{2} = ${c * c} - ${a * a} = ${b * b}$ and $b = ${b}$.<br><br><b>Traps:</b> ${c - a} subtracts the lengths instead of their squares. The hypotenuse is always the longest side, so the leg must be less than ${c}.`;
+      return mcOrSpr(r, String(askHyp ? c : b), askHyp ? [String(a + b), String(c * c), String(c + 1)] : [String(c - a), String(b * b), String(c + a)], .7, prompt, expl, { _p:{ a, b, c, askHyp } });
+    } });
+
+  add({ id:'area1', domain:'Geometry and Trigonometry', skill:'Area and perimeter', tier:1, t:[40,85], trap:'Forgot the one-half in the triangle area formula',
+    make(r){
+      if (r() < .5){ const b = pick(r, [4, 6, 8, 10, 12, 14, 16, 18, 20]), h = ri(r, 3, 15), A = b * h / 2;
+        return mcOrSpr(r, num(A), [String(b * h), String(b + h), String(2 * (b + h))], .75, `A triangle has a base of ${b} centimeters and a height of ${h} centimeters. What is the area of the triangle, in square centimeters?`, `Area of a triangle = $\\frac{1}{2} \\times \\text{base} \\times \\text{height} = \\frac{1}{2} \\times ${b} \\times ${h} = ${num(A)}$.<br><br><b>Trap:</b> ${b * h} forgets the $\\frac{1}{2}$ (that's the area of a rectangle with the same base and height).`, { _p:{ b, h } }); }
+      const w = ri(r, 3, 12), l = w + ri(r, 1, 10), P = 2 * (l + w);
+      return mcOrSpr(r, String(l * w), [String(P), String(l + w), String(l * w * 2)], .75, `A rectangle has a perimeter of ${P} meters. Its width is ${w} meters. What is its area, in square meters?`, `Perimeter = $2(\\text{length} + \\text{width})$, so $${P} = 2(L + ${w})$, giving $L + ${w} = ${P / 2}$ and $L = ${l}$. Area = $${l} \\times ${w} = ${l * w}$.<br><br><b>Trap:</b> ${P} is the perimeter you were given, not the area.`, { _p:{ w, l } });
+    } });
+
+  add({ id:'circle1', domain:'Geometry and Trigonometry', skill:'Circles (area and circumference)', tier:1, t:[40,85], trap:'Used the diameter as the radius',
+    make(r){
+      const rad = ri(r, 2, 12), useD = r() < .5, askArea = r() < .55, given = useD ? `diameter ${2 * rad}` : `radius ${rad}`;
+      const key = askArea ? rad * rad : 2 * rad;
+      const traps = askArea ? [4 * rad * rad, 2 * rad, rad] : [rad, 4 * rad, rad * rad];
+      const prompt = `A circle has a ${given} centimeters. What is the ${askArea ? 'area of the circle, in square centimeters' : 'circumference of the circle, in centimeters'}?`;
+      const expl = `${useD ? `The radius is half the diameter: ${rad}. ` : ''}${askArea ? `Area = $\\pi r^{2} = \\pi(${rad})^{2} = ${rad * rad}\\pi$.` : `Circumference = $2\\pi r = 2\\pi(${rad}) = ${2 * rad}\\pi$.`}<br><br><b>Traps:</b> ${askArea ? `$${4 * rad * rad}\\pi$ squares the diameter instead of the radius. $${2 * rad}\\pi$ is the circumference.` : `$${rad * rad}\\pi$ is the area. $${4 * rad}\\pi$ uses the diameter in $2\\pi r$.`}`;
+      const ch = [key].concat(traps).map(v => `$${v}\\pi$`);
+      const o = mc(r, ch[0], ch.slice(1)); if (!o) return null;
+      return Object.assign({ prompt, explanation: expl, _p:{ rad, useD, askArea } }, o);
+    } });
+
+  add({ id:'angle1', domain:'Geometry and Trigonometry', skill:'Lines and angles (triangles)', tier:1, t:[35,75], trap:'Used 360 or 90 where 180 belongs',
+    make(r){
+      if (r() < .5){ const a = ri(r, 25, 80), b = ri(r, 25, 80); if (a + b >= 170) return null; const c = 180 - a - b;
+        return mcOrSpr(r, String(c), [String(360 - a - b), String(90 - Math.min(a, b) > 0 ? 90 - Math.min(a, b) : a + 5), String(a + b)], .75, `In triangle $ABC$, angle $A$ measures ${a}° and angle $B$ measures ${b}°. What is the measure, in degrees, of angle $C$?`, `The angles of a triangle add up to 180°: $180 - ${a} - ${b} = ${c}$.<br><br><b>Traps:</b> ${360 - a - b} uses 360° (that's for the angles around a point or in a four-sided shape). ${a + b} is the sum of the two angles you were given.`, { _p:{ a, b } }); }
+      const x = ri(r, 20, 160);
+      return mcOrSpr(r, String(180 - x), [String(90 - x > 0 ? 90 - x : 360 - x), String(x), String(360 - x)], .75, `Two angles form a straight line. One angle measures ${x}°. What is the measure, in degrees, of the other angle?`, `Angles that form a straight line add up to 180°: $180 - ${x} = ${180 - x}$.<br><br><b>Trap:</b> ${90 - x > 0 ? 90 - x : 360 - x} uses ${90 - x > 0 ? '90° (that\'s for complementary angles)' : '360°'}.`, { _p:{ x } });
+    } });
+
+  add({ id:'boxvol', domain:'Geometry and Trigonometry', skill:'Volume (boxes and cubes)', tier:2, t:[45,95], trap:'Used the surface area or forgot a dimension',
+    make(r){
+      if (r() < .5){ const l = ri(r, 2, 12), w = ri(r, 2, 9), h = ri(r, 2, 9), V = l * w * h;
+        return mcOrSpr(r, String(V), [String(2 * (l * w + l * h + w * h)), String(l * w), String(l + w + h)], .75, `A box shaped like a rectangular prism is ${l} inches long, ${w} inches wide and ${h} inches tall. What is its volume, in cubic inches?`, `Volume = length × width × height = $${l} \\times ${w} \\times ${h} = ${V}$.<br><br><b>Traps:</b> ${2 * (l * w + l * h + w * h)} is the surface area (the area of all six faces). ${l * w} is just the area of the base.`, { _p:{ l, w, h } }); }
+      const s = ri(r, 2, 9), V = s * s * s;
+      return mcOrSpr(r, String(s), [num(Math.round(V / 3 * 10) / 10), num(Math.round(Math.sqrt(V) * 10) / 10), String(s * s)], .75, `A cube has a volume of ${V} cubic centimeters. What is the length of one edge of the cube, in centimeters?`, `A cube's volume is $s^{3}$, so $s^{3} = ${V}$: you need the number that times itself three times makes ${V} (the cube root). Since $${s} \\times ${s} \\times ${s} = ${V}$, $s = ${s}$.<br><br><b>Traps:</b> ${num(Math.round(V / 3 * 10) / 10)} divides by 3 instead of taking the cube root. ${num(Math.round(Math.sqrt(V) * 10) / 10)} takes the square root.`, { _p:{ s } });
+    } });
   const byId = Object.fromEntries(T.map(t => [t.id, t]));
   function make(tid, seed){
     const t = byId[tid]; if (!t) return null;

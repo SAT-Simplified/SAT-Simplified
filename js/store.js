@@ -24,7 +24,10 @@ const blank = () => ({
   checklist: {},          // test-day checklist ticks
   stop: {},               // retake tool answers
   mocks: {},              // adaptive mock progress
-  tutor: { assignment: null, students: [] },
+  tutor: { assignment: null, students: [], notes: {} },
+  days: {},               // ymd -> {sig, pid, tasks}: each day's list as first shown, so ticks always line up
+  dayMins: {},            // ymd -> minutes, when the student changes one day's time
+  share: { id: null, nick: '' },   // sharing with a tutor: a random id so updates replace the old snapshot
   settings: { clock: 'coach' },
   meta: { lastBackup: null, backupNag: null }
 });
@@ -34,10 +37,11 @@ const SCHEMA = 2;
 function migrate(obj){
   const b = blank(), o = (obj && typeof obj === 'object') ? obj : {};
   const out = Object.assign(b, o);
-  for (const k of ['profile', 'done', 'seen', 'miss', 'words', 'saved', 'grammar', 'checklist', 'stop', 'mocks']) if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
+  for (const k of ['profile', 'done', 'seen', 'miss', 'words', 'saved', 'grammar', 'checklist', 'stop', 'mocks', 'days', 'dayMins']) if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
   for (const k of ['attempts', 'manual', 'tests', 'plans']) if (!Array.isArray(out[k])) out[k] = [];
   if (out.plan && !out.plan.id) out.plan.id = 'p' + String(out.plan.created || '').replace(/-/g, '');
-  out.tutor = Object.assign({ assignment: null, students: [] }, o.tutor || {}); if (!Array.isArray(out.tutor.students)) out.tutor.students = [];
+  out.tutor = Object.assign({ assignment: null, students: [], notes: {} }, o.tutor || {}); if (!Array.isArray(out.tutor.students)) out.tutor.students = []; if (!out.tutor.notes || typeof out.tutor.notes !== 'object') out.tutor.notes = {};
+  out.share = Object.assign({ id: null, nick: '' }, o.share || {});
   out.settings = Object.assign({ clock: 'coach' }, o.settings || {});
   out.meta = Object.assign({ lastBackup: null, backupNag: null }, o.meta || {});
   out.tests.forEach((t, i) => { if (!t.id) t.id = 't' + i + Date.now().toString(36); });
@@ -78,7 +82,10 @@ function merge(obj){
   for (const [k, v] of Object.entries(o.miss)) s.miss[k] = s.miss[k] ? newer(s.miss[k], v) : v;
   for (const [k, v] of Object.entries(o.words)) s.words[k] = s.words[k] ? newer(s.words[k], v) : v;
   for (const [k, v] of Object.entries(o.grammar)){ const a = s.grammar[k]; s.grammar[k] = a ? Object.assign({}, a, v, { best: Math.max(a.best || 0, v.best || 0), runs: Math.max(a.runs || 0, v.runs || 0) }) : v; }
-  for (const k of ['done', 'saved', 'checklist']) Object.assign(s[k], o[k]);
+  for (const k of ['done', 'saved', 'checklist', 'dayMins']) Object.assign(s[k], o[k]);
+  for (const [d, v] of Object.entries(o.days || {})) if (!s.days[d]) s.days[d] = v;
+  if (!s.share.id && o.share && o.share.id) s.share = o.share;
+  Object.assign(s.tutor.notes, (o.tutor && o.tutor.notes) || {});
   for (const [k, v] of Object.entries(o.mocks)) if (!s.mocks[k] || (v.stage === 'done' && s.mocks[k].stage !== 'done')) s.mocks[k] = v;
   if (!s.plan && o.plan){ s.plan = o.plan; s.profile = Object.assign({}, o.profile, s.profile); }
   else if (s.plan && o.plan && o.plan.id !== s.plan.id && !s.plans.some(x => x.id === o.plan.id)) s.plans.push(Object.assign({}, o.plan, { ended: o.plan.ended || ymd() }));
@@ -94,9 +101,9 @@ const PARTS = {
   mistakes: ['Mistake log', 'every logged miss, your reasons, cause tags and rules, and misses you added by hand', s => { s.miss = {}; s.manual = []; }],
   scores: ['Scores', 'every score you logged', s => { s.tests = []; }],
   words: ['Word progress', 'which words you know and your Word Match history', s => { s.words = {}; }],
-  plan: ['Study plan', 'your plan, past plans, test date and ticked tasks', s => { s.plan = null; s.plans = []; s.profile = {}; s.done = {}; }],
+  plan: ['Study plan', 'your plan, past plans, test date and ticked tasks', s => { s.plan = null; s.plans = []; s.profile = {}; s.done = {}; s.days = {}; s.dayMins = {}; }],
   saved: ['Saved questions', 'your bookmarked questions', s => { s.saved = {}; }],
-  tutor: ['Tutor data', 'an assignment from your tutor, and (for tutors) saved student codes', s => { s.tutor = { assignment: null, students: [] }; }],
+  tutor: ['Tutor data', 'an assignment from your tutor, and (for tutors) saved students and your notes on them', s => { s.tutor = { assignment: null, students: [], notes: {} }; }],
   extras: ['Tools', 'Grammar Lab scores, test-day checklist ticks and your retake-guide answers', s => { s.grammar = {}; s.checklist = {}; s.stop = {}; }]
 };
 function clearParts(keys){ for (const k of keys) if (PARTS[k]) PARTS[k][2](state); saveNow(); }
@@ -187,9 +194,10 @@ function record(session){
       const m = state.miss[it.qid] || (state.miss[it.qid] = { first: now, count: 0, status: 'open', twins: 0, reason: '', cause: '' });
       m.count++; m.last = now; m.choice = it.choice; m.status = 'open'; m.k = qq ? statKey(qq) : it.statKey; m.s = qq ? qq.s : session.section;
     }
-    // a right answer on a twin counts toward retiring the original miss
-    if (it.twinOf && state.miss[it.twinOf]){
-      const m = state.miss[it.twinOf];
+    // a right answer on a twin counts toward retiring the original miss (site misses, or logged official ones: "man:<id>")
+    const tm = it.twinOf ? (String(it.twinOf).startsWith('man:') ? state.manual.find(x => 'man:' + x.id === it.twinOf) : state.miss[it.twinOf]) : null;
+    if (tm){
+      const m = tm;
       if (it.ok){ m.twins = (m.twins || 0) + 1; m.lastTwin = now; if (m.twins >= 2){ m.status = 'retired'; m.retiredAt = now; } }
       else { m.twins = 0; m.lastTwin = now; }
     }
