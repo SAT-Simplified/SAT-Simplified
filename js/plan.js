@@ -30,6 +30,19 @@ function make(opts){
   if (!p.days.includes(p.testDay)) p.days.push(p.testDay);
   return p;
 }
+/* editing keeps the plan's identity and start date, so day numbers and every ticked task stay where they were.
+   Full tests already taken stay on their days; the rest are re-spaced from today. */
+function edit(old, opts, done){
+  const p = make(opts), today = St.ymd();
+  Object.assign(p, { id: old.id, created: old.created, start: old.start, edited: today });
+  if (today > old.start){
+    const taken = info(old).fullTests.filter(f => f.ymd < today && done && done[f.ymd + ':full']);
+    p.pastFull = taken.map(f => ({ ymd: f.ymd, n: f.n, src: f.src, bb: f.bb }));
+    p.resched = today;
+    for (const f of taken) if (f.src === 'bluebook' && f.bb && !p.bbDone.includes(f.bb)) p.bbDone.push(f.bb);
+  }
+  return p;
+}
 function info(p){
   const start = St.parseYmd(p.start), test = St.parseYmd(p.testDate);
   const totalDays = Math.max(1, St.daysBetween(start, test));
@@ -44,22 +57,26 @@ function info(p){
   const pool = dressTest ? avail.slice(0, -1) : avail.slice();
   // every test weekday at least 5 days before the test (closer than that, the dress rehearsal covers it)
   const cands = [];
-  for (let d = 0; d <= totalDays - 1; d++){
+  // after an edit, future tests are spaced from the edit day; tests already taken stay on their days (pastFull)
+  const from = p.resched && p.resched > p.start ? Math.max(0, St.daysBetween(start, St.parseYmd(p.resched))) : 0;
+  const pastFull = (p.pastFull || []).filter(f => !p.resched || f.ymd < p.resched);
+  for (let d = from; d <= totalDays - 1; d++){
     const date = St.addDays(start, d); if (date.getDay() !== p.testDay) continue;
     const daysLeft = totalDays - d; if (daysLeft < 5) continue;
     if (dressYmd && Math.abs(St.daysBetween(date, St.parseYmd(dressYmd))) < 3) continue;
     cands.push({ d, daysLeft, ymd: St.ymd(date) });
   }
   let slots = [];
+  const lastPast = pastFull.length ? St.daysBetween(start, St.parseYmd(pastFull[pastFull.length - 1].ymd)) : -1e9;  // keep the spacing after a test already taken
   if (pace === 'spread'){
     const k = Math.min(pool.length, cands.length);
     if (k === 1) slots = [cands[0]];
     else for (let i = 0; i < k; i++) slots.push(cands[Math.round(i * (cands.length - 1) / (k - 1))]);
   } else if (/^w[1-4]$/.test(pace)){
-    const step = +pace[1] * 7; let last = -1e9;
+    const step = +pace[1] * 7; let last = lastPast;
     for (const c of cands) if (c.d - last >= step - 1){ slots.push(c); last = c.d; }
   } else { // build up
-    let last = -1e9;
+    let last = lastPast;
     for (const c of cands){ const gap = c.daysLeft > 56 ? 21 : c.daysLeft > 28 ? 14 : 7; if (c.d - last >= gap - 1){ slots.push(c); last = c.d; } }
   }
   const wanted = slots.length;
@@ -67,15 +84,16 @@ function info(p){
   if (!extras && pace !== 'spread' && slots.length > pool.length){
     slots = pool.length ? [slots[0]].concat(pool.length > 1 ? slots.slice(-(pool.length - 1)) : []) : [];
   }
-  const EXTRA = ['mockA', 'mockB', 'princeton'];
-  const fullTests = slots.map((f, i) => {
-    if (i < pool.length) return { ymd: f.ymd, n: i + 1, src: 'bluebook', bb: pool[i] };
+  const usedPast = pastFull.filter(f => f.src !== 'bluebook').map(f => f.src), np = pastFull.length;
+  const EXTRA = ['mockA', 'mockB', 'princeton'].filter(x => !usedPast.includes(x));
+  const fullTests = pastFull.map(f => Object.assign({ past: true }, f)).concat(slots.map((f, i) => {
+    if (i < pool.length) return { ymd: f.ymd, n: np + i + 1, src: 'bluebook', bb: pool[i] };
     const e = i - pool.length;
-    return { ymd: f.ymd, n: i + 1, src: e < EXTRA.length ? EXTRA[e] : 'qbdiy' };
-  });
+    return { ymd: f.ymd, n: np + i + 1, src: e < EXTRA.length ? EXTRA[e] : 'qbdiy' };
+  }));
   const usedExtras = fullTests.filter(f => f.src !== 'bluebook').map(f => f.src);
   const dressSrc = dressTest ? 'bluebook' : !dressYmd ? null : extras && !usedExtras.includes('mockA') ? 'mockA' : extras && !usedExtras.includes('mockB') ? 'mockB' : 'modules';
-  const leftOver = pool.slice(fullTests.filter(f => f.src === 'bluebook').length);
+  const leftOver = pool.slice(fullTests.filter(f => f.src === 'bluebook' && !f.past).length);
   return { totalDays, weeks, fullTests, dress: dressYmd, dressTest, dressSrc, avail, done, all: ALL, wanted, dropped: wanted - slots.length, leftOver, pace, extras };
 }
 function phaseOf(p, dateStr){
@@ -220,5 +238,5 @@ function outline(p){
   }
   return { I, phases };
 }
-window.Plan = { PACES, srcText, LEVELS, LEVEL_SCORE, DAYNAMES, make, info, phaseOf, tasksFor, weekView, outline, PHASE_NAMES, PHASE_GOALS };
+window.Plan = { PACES, srcText, LEVELS, LEVEL_SCORE, DAYNAMES, make, edit, info, phaseOf, tasksFor, weekView, outline, PHASE_NAMES, PHASE_GOALS };
 })();

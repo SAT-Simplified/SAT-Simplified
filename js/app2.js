@@ -196,9 +196,24 @@ R.progress = () => {
     return `<h2>What your data says</h2>${ins.length ? ins.slice(0, 5).map((x, i) => `<div class="coach${i === 0 ? ' big' : ''}"><div><b>${esc(x.title)}</b><p>${esc(x.body)}</p></div>${x.launch ? `<button class="btn sm pri" data-launch="${esc(x.launch)}">${esc(x.cta)}</button>` : x.href ? `<a class="btn sm pri" href="${esc(x.href)}">${esc(x.cta)}</a>` : ''}</div>`).join('') : '<p class="muted">Do a few sets and this fills in.</p>'}
     ${pc.length ? `<h3>Pace in the last 30 days</h3><div class="table-wrap"><table class="t"><thead><tr><th>Skill</th><th>Answered</th><th>Your average</th><th>Target</th><th></th></tr></thead><tbody>${pc.sort((a, b) => b.ratio - a.ratio).map(x => `<tr><td>${esc(St.SHORT[x.k] || x.k)}</td><td>${x.n}</td><td>${mmss(x.avg)}</td><td>${mmss(x.target)}</td><td>${x.ratio >= 1.3 ? '<span class="pill warn">slow</span>' : x.ratio <= 0.6 ? '<span class="pill">fast: check you\'re reading carefully</span>' : '<span class="pill good">on pace</span>'}</td></tr>`).join('')}</tbody></table></div><p class="muted small">Target = the time a question like this should take on test day. Only skills with 6+ answers are shown.</p>` : ''}
     ${cs.length ? `<h3>Why you miss (from your tags)</h3><ul class="causes">${cs.map(([c, n]) => `<li><b>${n}</b> ${esc(c)}</li>`).join('')}</ul>` : ''}`; })()}
+  ${planHistory()}
   <h2>Recent sessions</h2>${St.state.attempts.length ? `<ul class="sessions">${St.state.attempts.slice(0, 25).map(a => `<li><span>${new Date(a.at).toLocaleDateString()}</span><span>${esc(a.title)}</span><b>${a.correct}/${a.n}</b><small>${mmss(a.sec)}</small><button class="lnk" data-act="delsession" data-id="${esc(a.id)}" aria-label="Delete this session">Delete</button></li>`).join('')}</ul>` : '<p class="muted">No sessions yet.</p>'}
   <p><a href="#/mistakes">Mistake log</a> · <a href="#/scores">Scores</a> · <button class="lnk" data-act="copyai">Copy my progress for AI</button></p></section>`;
 };
+
+/* everything ticked off, across every plan (kept when a plan is edited or replaced) */
+function planHistory(){
+  const st = St.state, rows = Object.entries(st.done).map(([k, v]) => ({ k, ds: k.slice(0, 10), at: v && v.at ? v.at : v, t: v && v.t ? v.t : '', m: v && v.m ? v.m : 0 }));
+  if (!rows.length && !st.plan) return '';
+  const days = new Set(rows.map(r => r.ds)), mins = rows.reduce((s, r) => s + r.m, 0);
+  const byDay = {}; for (const r of rows) (byDay[r.ds] = byDay[r.ds] || []).push(r);
+  const recent = Object.keys(byDay).sort().reverse().slice(0, 14);
+  return `<h2>Your plan progress</h2>
+  <div class="stats"><div><b>${rows.length}</b><span>plan tasks done</span></div><div><b>${days.size}</b><span>days with a task done</span></div><div><b>${mins ? Math.round(mins / 60 * 10) / 10 : '—'}</b><span>hours of planned work done</span></div><div><b>${(st.plans || []).length + (st.plan ? 1 : 0)}</b><span>${(st.plans || []).length + (st.plan ? 1 : 0) === 1 ? 'plan' : 'plans'} so far</span></div></div>
+  ${st.plan ? A.planProgressLine(st.plan) : ''}
+  ${recent.length ? `<details class="donehist"><summary>What you've done, day by day</summary>${recent.map(ds => `<div class="dh"><a href="#/calendar?d=${ds}"><b>${St.fmtDate(ds, { weekday:'short', month:'short', day:'numeric' })}</b></a><ul>${byDay[ds].map(r => `<li>✓ ${esc(r.t || 'A task (ticked before this list existed)')}</li>`).join('')}</ul></div>`).join('')}${Object.keys(byDay).length > 14 ? `<p class="muted small">Showing your last 14 days with ticked tasks. Older days are on your <a href="#/calendar">calendar</a>.</p>` : ''}</details>` : ''}
+  <p class="muted small">Ticked tasks stay counted when you edit your plan or make a new one.${rows.some(r => !r.t) ? ' Tasks ticked before this update show without their names.' : ''}</p>`;
+}
 
 /* ============ AI context + progress code ============ */
 function aiText(){
@@ -409,7 +424,7 @@ R.me = () => {
   <ul class="plain-list">
     <li><b>Scores:</b> <a href="#/scores">Scores</a> → Edit or Delete on any row.</li>
     <li><b>Mistake log:</b> <a href="#/mistakes">Mistake log</a> → change your reason, cause or rule, mark a miss fixed, or delete it.</li>
-    <li><b>Study plan:</b> <a href="#/start">My plan</a> → change your test date, level or study days.</li>
+    <li><b>Study plan:</b> <a href="#/start">My plan</a> → change your test date, level or study days. Your progress is kept.</li>
     <li><b>Practice sessions:</b> <a href="#/progress">Progress</a> → Delete on any session you don't want counted.</li>
     <li><b>Word progress:</b> <a href="#/words">Words</a> → mark words known or learning as you go.</li>
   </ul></section>
@@ -437,7 +452,14 @@ function confirmRestore(obj){
   if (!obj || typeof obj !== 'object' || !('attempts' in obj)){ A.toast('That isn\'t a backup from this site.'); return; }
   if (obj.t === 'progress' || obj.t === 'assign'){ A.toast('That\'s a tutor code, not a backup. Paste it on the Tutor page.'); return; }
   const o = St.migrate(JSON.parse(JSON.stringify(obj))), c = St.counts(o), here = St.counts();
-  const line = x => `${plural(x.practice, 'session')}, ${plural(x.scores, 'score')}, ${plural(x.mistakes, 'logged miss', 'logged misses')}, ${plural(x.words, 'word')}${x.plan ? ', a plan' : ''}`;
+  const line = x => `${plural(x.practice, 'session')}, ${plural(x.scores, 'score')}, ${plural(x.mistakes, 'logged miss', 'logged misses')}, ${plural(x.words, 'word')}${x.ticks ? ', ' + plural(x.ticks, 'ticked plan task') : ''}${x.plan ? ', a plan' : ''}`;
+  // a fresh browser (new device, new site address): nothing to lose, so one button
+  if (!Object.values(here).some(n => n > 0)){
+    A.modal('Bring this backup over?', `<p><b>The backup has:</b> ${line(c)}.</p><p>This browser has nothing saved yet, so nothing here gets overwritten.</p><div class="row"><button class="btn pri" data-m="merge">Bring it over</button><button class="btn ghost" data-m="no">Cancel</button></div>`, v => {
+      if (v === 'merge'){ St.merge(o); A.toast('Done. Your progress is here now.'); location.hash = '#/today'; }
+    });
+    return;
+  }
   A.modal('What should happen to this backup?', `<p><b>The backup has:</b> ${line(c)}.</p><p><b>This browser has:</b> ${line(here)}.</p>
   <div class="choice-cards"><button class="cc" data-m="merge"><b>Combine them</b><small>Recommended. Keeps everything from both. If both have a plan, this browser's plan stays.</small></button>
   <button class="cc" data-m="replace"><b>Replace this browser's data</b><small>Deletes what's here and puts the backup in its place. Can't be undone.</small></button></div>
@@ -473,7 +495,8 @@ R.more = () => {
     ${tile('#/scores', 'Scores', 'Log practice test and real SAT scores. See your trend.')}
     ${tile('#/mistakes', 'Mistake log', 'Every question you missed and how to fix it.')}
     ${tile('#/progress', 'Progress', 'Accuracy by skill, your pace, and what your data says.')}
-    ${tile('#/start', 'My plan', 'Build or change your plan: test date, days, practice tests.')}</div>
+    ${tile('#/start', 'My plan', 'Edit your plan (progress is kept) or make a new one.')}
+    ${tile('#/calendar', 'My calendar', 'Every day of your plan up to test day. Tap a day to see its tasks.')}</div>
   <h2>Official College Board pages</h2><div class="mtiles">
     ${tile(C.LINKS.bluebookDownload, 'Bluebook', 'Download the app for official practice tests.', true)}
     ${tile(C.LINKS.mypractice, 'My Practice', 'Your Bluebook practice test scores and review.', true)}
@@ -572,5 +595,5 @@ document.addEventListener('input', e => {
   const m2 = e.target.closest('[data-mf2]'); if (m2){ const id = m2.closest('[data-man]').dataset.man; const m = St.state.manual.find(x => x.id === id); if (m){ m[m2.dataset.mf2] = m2.value; St.save(); } }
 });
 
-window.App2 = { act, copyAI, progressCode, aiText, makeProgressCode, backupNag };
+window.App2 = { act, copyAI, progressCode, aiText, makeProgressCode, backupNag, confirmRestore };
 })();

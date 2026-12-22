@@ -28,6 +28,13 @@ Updating the site never touches it, as long as you keep these rules:
    If it ever must move, tell visitors to copy a backup code first.
 4. **New saved fields go through `migrate()`** in `js/store.js`, which only adds missing
    pieces to old data and never removes anything.
+5. **Editing a plan must never reset progress.** Ticked tasks are keyed `YYYY-MM-DD:taskkey`
+   and the schedule is built from `plan.start`, so "Edit plan" goes through `Plan.edit()`,
+   which keeps `id`, `start` and `created`, keeps full tests already taken (`pastFull`) and
+   re-spaces the rest from the edit day (`resched`). Only "Make a new plan" (`#/start?new=1`)
+   starts from today, and it moves the old plan into `plans` (past plans). Ticked tasks are
+   stored as `{at, t, m}` (time, task text, minutes); older saves hold a bare ISO time, so
+   always read them with `v.at || v`.
 
 ## How a change runs
 

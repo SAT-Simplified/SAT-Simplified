@@ -78,7 +78,7 @@ function route(){
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
   const name = parts[0] || 'home';
   const fn = ROUTES[name] || ROUTES.home;
-  $$('[data-nav]').forEach(a => { const inTab = !!a.closest('#tabbar'); const moreSet = ['tutor', 'me', 'about', 'links', 'start', 'more'].concat(inTab ? ['words', 'mistakes', 'progress'] : []);
+  $$('[data-nav]').forEach(a => { const inTab = !!a.closest('#tabbar'); const moreSet = ['tutor', 'me', 'about', 'links', 'start', 'calendar', 'more'].concat(inTab ? ['words', 'mistakes', 'progress'] : []);
     const on = a.dataset.nav === name || (name === 'mock' && a.dataset.nav === 'practice') || (a.dataset.nav === 'more' && moreSet.includes(name)) || (name === 'results' && a.dataset.nav === 'practice');
     a.classList.toggle('on', on); if (on && a.tagName === 'A') a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   closeMore();
@@ -137,14 +137,20 @@ ROUTES.home = () => {
 };
 
 /* ============ START (plan builder) ============ */
-ROUTES.start = () => {
-  pageTitle = 'Build your plan';
-  const p = St.state.plan || {}, prof = St.state.profile;
+ROUTES.start = (parts, params) => {
+  const cur = St.state.plan, isNew = !cur || params.new === '1';
+  pageTitle = cur && !isNew ? 'Edit your plan' : 'Build your plan';
+  const p = (isNew && cur ? {} : cur) || {}, prof = St.state.profile;
   const ups = C.upcomingDates();
   const td = p.testDate || prof.testDate || ups[0] || St.ymd(St.addDays(new Date(), 60));
   const days = p.days || [0, 1, 2, 3, 4, 6];
   const bbDone = p.bbDone || [], pace = p.pace || 'build';
-  return `<section class="page narrow"><h1>Build your plan</h1><p class="lede">Five quick questions. The plan turns them into a short to-do list for every day until your test. You can change any answer later.</p>
+  const head = cur && !isNew
+    ? `<h1>Edit your plan</h1><p class="lede">Change any answer below and save. <b>Your progress is kept:</b> your plan keeps its start date (${St.fmtDate(cur.start, { month:'long', day:'numeric' })}), and every task you've ticked, every practice session, score and mistake stays.</p>
+       <p class="muted small"><a href="#/calendar">See your full calendar</a> · Want to start over from today instead? <a href="#/start?new=1">Make a new plan</a> (your progress is kept then too).</p>`
+    : cur ? `<h1>Make a new plan</h1><div class="callout"><b>This starts a fresh plan from today.</b> Your current plan moves to "Past plans", and everything you've done (ticked tasks, practice, scores, mistakes, words) stays on the site. Only want to change something, like your test date? <a href="#/start">Edit your current plan instead</a>.</div>`
+    : `<h1>Build your plan</h1><p class="lede">Five quick questions. The plan turns them into a short to-do list for every day until your test. You can change any answer later.</p>${pasteOldData()}`;
+  return `<section class="page narrow">${head}
   <form id="planForm" class="form" onsubmit="return false">
   <fieldset><legend>1. Where are you now?</legend><div class="radios">${P.LEVELS.map(([id, t, d]) => `<label class="radio"><input type="radio" name="level" value="${id}" ${(p.level || prof.level || 'mid') === id ? 'checked' : ''}><span><b>${t}</b><small>${d}</small></span></label>`).join('')}</div>
   <p class="muted">Not sure? Take a full Bluebook practice test first. The plan starts with one anyway.</p></fieldset>
@@ -165,7 +171,9 @@ ROUTES.start = () => {
   <label class="chk"><input type="checkbox" name="extras" ${p.extras === false ? '' : 'checked'}> If I run out of official tests, add free extra tests: this site's 2 practice tests, then Princeton Review's free test. (Untick to use only official tests. Doesn't apply to the last option.)</label>
   </fieldset>
   <div id="planPreview" class="preview"></div>
-  <div class="row"><button class="btn pri big" data-act="saveplan">Save my plan</button>${St.state.plan ? '<button class="btn ghost" data-act="delplan">Remove plan</button>' : ''}</div>
+  <div class="row"><button class="btn pri big" data-act="saveplan" data-mode="${cur && !isNew ? 'edit' : 'new'}">${cur && !isNew ? 'Save changes' : cur ? 'Start this new plan' : 'Save my plan'}</button>${cur && !isNew ? '<a class="btn ghost" href="#/today">Cancel</a>' : ''}</div>
+  ${cur && !isNew ? `<p class="muted small">Don't want a plan at all? <button class="lnk" data-act="delplan">Stop using a plan</button> (it moves to Past plans; nothing you've done is deleted).</p>` : ''}
+  ${pastPlans()}
   </form></section>`;
 };
 function readPlanForm(){
@@ -179,17 +187,18 @@ function readPlanForm(){
 function planPreview(){
   const o = readPlanForm(); const box = $('#planPreview'); if (!box) return;
   if (!o || o.err){ box.innerHTML = o ? `<p class="bad">${o.err}</p>` : ''; return; }
-  const p = P.make(o); const { I, phases } = P.outline(p);
+  const p = mkPlan(o); const { I, phases } = P.outline(p);
   // under each option: what it would mean for these exact dates
   for (const [id] of P.PACES){
     const el = document.getElementById('forme-' + id); if (!el) continue;
-    const J = P.info(P.make(Object.assign({}, o, { pace: id })));
-    const off = J.fullTests.filter(f => f.src === 'bluebook').length, ex = J.fullTests.length - off;
-    el.textContent = !J.fullTests.length ? 'For your dates: no full tests before the dress rehearsal.'
-      : `For your dates: ${plural(J.fullTests.length, 'test')} (${off} official${ex ? ` + ${ex} extra` : ''})${J.dress ? ' + the dress rehearsal' : ''}${J.leftOver.length ? `; ${plural(J.leftOver.length, 'official test')} left unused` : ''}${J.dropped > 0 ? `; you'd need ${J.wanted}, so it keeps the first and the ones nearest test day` : ''}.`;
+    const J = P.info(mkPlan(Object.assign({}, o, { pace: id })));
+    const FT = J.fullTests.filter(f => !f.past), taken = J.fullTests.length - FT.length;
+    const off = FT.filter(f => f.src === 'bluebook').length, ex = FT.length - off;
+    el.textContent = !FT.length ? 'For your dates: no more full tests before the dress rehearsal.'
+      : `For your dates: ${taken ? 'from today, ' : ''}${plural(FT.length, 'test')} (${off} official${ex ? ` + ${ex} extra` : ''})${J.dress ? ' + the dress rehearsal' : ''}${J.leftOver.length ? `; ${plural(J.leftOver.length, 'official test')} left unused` : ''}${J.dropped > 0 ? `; you'd need ${J.wanted}, so it keeps the first and the ones nearest test day` : ''}.`;
   }
   const tname = f => f.src === 'bluebook' ? `Bluebook Practice Test ${f.bb}` : f.src === 'mockA' ? 'This site\'s practice test A' : f.src === 'mockB' ? 'This site\'s practice test B' : f.src === 'princeton' ? 'Princeton Review free test' : 'Build-your-own test from the Question Bank';
-  const rows = I.fullTests.map(f => `<li><span>${St.fmtDate(f.ymd, { weekday:'short', month:'short', day:'numeric' })}</span><b>${tname(f)}</b></li>`);
+  const rows = I.fullTests.map(f => `<li${f.past ? ' class="taken"' : ''}><span>${St.fmtDate(f.ymd, { weekday:'short', month:'short', day:'numeric' })}</span><b>${tname(f)}${f.past ? ' ✓ taken' : ''}</b></li>`);
   if (I.dress) rows.push(`<li class="dress"><span>${St.fmtDate(I.dress, { weekday:'short', month:'short', day:'numeric' })}</span><b>Dress rehearsal: ${I.dressSrc === 'bluebook' ? 'Bluebook Practice Test ' + I.dressTest : I.dressSrc === 'mockA' || I.dressSrc === 'mockB' ? 'this site\'s practice test ' + I.dressSrc.slice(-1) : 'timed modules on this site'}</b></li>`);
   const notes = [];
   notes.push(`You have <b>${I.avail.length} of ${I.all.length}</b> official tests left${I.done.length ? ` (you've taken ${I.done.map(n => 'Test ' + n).join(', ')})` : ''}.`);
@@ -197,7 +206,8 @@ function planPreview(){
   if (I.dropped > 0) notes.push(`Your pace wants ${I.wanted} tests but you only have ${I.avail.length - (I.dressTest ? 1 : 0)} to use, and extra tests are off, so the plan keeps your first test as a starting point and puts the rest closest to test day.`);
   if (I.fullTests.some(f => f.src !== 'bluebook')) notes.push('Once the official tests run out, the plan uses free extra tests. They\'re harder than the real test and predict your score less well, so judge them by how many you miss.');
   if (!I.avail.length && !I.extras) notes.push('No official tests left and extras are off, so the plan has no full tests. Timed modules on this site still train your pacing.');
-  box.innerHTML = `<h3>Your plan at a glance</h3><p><b>${plural(I.totalDays, 'day')}</b> to go · <b>${plural(I.fullTests.length + (I.dress ? 1 : 0), 'full practice test')}</b>, counting the dress rehearsal</p>
+  const toGo = Math.max(0, St.daysBetween(new Date(), St.parseYmd(p.testDate))), ahead = I.fullTests.filter(f => !f.past).length;
+  box.innerHTML = `<h3>Your plan at a glance</h3><p><b>${plural(toGo, 'day')}</b> to go · <b>${plural(ahead + (I.dress ? 1 : 0), 'full practice test')}</b> ahead, counting the dress rehearsal${ahead < I.fullTests.length ? ` (plus ${I.fullTests.length - ahead} you've already taken)` : ''}</p>
   <h4>Your full practice tests, in order</h4>${rows.length ? `<ol class="tlist">${rows.join('')}</ol>` : '<p class="muted">None scheduled.</p>'}
   <ul class="notes">${notes.map(n => `<li>${n}</li>`).join('')}</ul>
   <h4>Phases</h4>
@@ -211,11 +221,86 @@ afterHooks.start = () => {
   planPreview();
 };
 
+/* on the edit page, previews use the edited plan (same start, tests re-spaced from today) */
+const mkPlan = o => document.querySelector('[data-act=saveplan][data-mode=edit]') && St.state.plan ? P.edit(St.state.plan, o, St.state.done) : P.make(o);
+
+/* ============ PLAN PROGRESS, PAST PLANS, OLD DATA ============ */
+const doneAt = v => v && v.at ? v.at : v;               // ticked-task records: {at, t, m} (older saves: an ISO time)
+/* how far through the current plan: tasks due so far that are ticked (bonus tasks don't count against you) */
+function planCounts(p){
+  const today = St.ymd(), end = p.testDate < today ? p.testDate : today;
+  let due = 0, done = 0, mins = 0, d = St.parseYmd(p.start);
+  for (let i = 0; i < 800 && St.ymd(d) <= end; i++, d = St.addDays(d, 1)){
+    for (const t of P.tasksFor(p, St.ymd(d))){ if (t.bonus) continue; due++; if (St.state.done[t.key]){ done++; mins += t.mins || 0; } }
+  }
+  const I = P.info(p), dayNo = Math.max(1, St.daysBetween(St.parseYmd(p.start), St.parseYmd(today)) + 1);
+  return { due, done, mins, dayNo, totalDays: I.totalDays + 1 };
+}
+function planProgressLine(p, onCal){
+  const c = planCounts(p), pct = c.due ? Math.round(c.done / c.due * 100) : 0;
+  return `<div class="planprog" id="planProg"><div><b>Day ${Math.min(c.dayNo, c.totalDays)} of ${c.totalDays}</b> · ${c.done} of ${plural(c.due, 'task')} done so far (${pct}%)</div><div class="ppbar"><i style="width:${pct}%"></i></div>${onCal ? '' : '<a href="#/calendar">See your full calendar →</a>'}</div>`;
+}
+function pastPlans(){
+  const ps = St.state.plans || []; if (!ps.length) return '';
+  return `<details class="pastplans"><summary>Past plans (${ps.length})</summary><ul>${ps.slice().reverse().map(x => `<li><b>${St.fmtDate(x.start, { month:'short', day:'numeric', year:'numeric' })} → ${x.ended ? St.fmtDate(x.ended, { month:'short', day:'numeric' }) : '?'}</b> · aiming for the test on ${St.fmtDate(x.testDate, { month:'short', day:'numeric', year:'numeric' })}${x.target ? ` · target ${x.target}` : ''}</li>`).join('')}</ul><p class="muted small">Tasks you ticked in past plans still count in your totals on the Progress page.</p></details>`;
+}
+/* for first-time visitors who used the site somewhere else (another device or browser, or an old address) */
+function pasteOldData(){
+  return `<details class="pasteold"><summary><b>Used this site before?</b> Bring your progress and plan with you</summary>
+  <p>On the device or browser you used before, open <b>My data → Copy a backup code</b>. Then paste it here. Your plan, practice history, scores, mistakes and words all come across.</p>
+  <textarea id="oldData" rows="3" placeholder="Paste your backup code here"></textarea><div class="row"><button class="btn pri" data-act="pasteold">Bring my progress over</button><a class="btn ghost" href="#/me">Use a backup file instead</a></div></details>`;
+}
+
+/* ============ CALENDAR ============ */
+ROUTES.calendar = (parts, params) => {
+  pageTitle = 'Your calendar';
+  const p = St.state.plan;
+  if (!p) return `<section class="page narrow"><h1>Your calendar</h1><p class="lede">Your calendar shows every day of your plan, from today to test day.</p><div class="empty"><p>You don't have a plan yet.</p><a class="btn pri" href="#/start">Build my plan</a></div></section>`;
+  const today = St.ymd(), I = P.info(p);
+  const sel = params.d && /^\d{4}-\d{2}-\d{2}$/.test(params.d) ? params.d : (today < p.start ? p.start : today > p.testDate ? p.testDate : today);
+  const fullSet = {}; for (const f of I.fullTests) fullSet[f.ymd] = f;
+  // month grids from the plan's start to test day
+  const months = []; let m = new Date(St.parseYmd(p.start).getFullYear(), St.parseYmd(p.start).getMonth(), 1);
+  const lastM = new Date(St.parseYmd(p.testDate).getFullYear(), St.parseYmd(p.testDate).getMonth(), 1);
+  for (let guard = 0; m <= lastM && guard < 24; guard++, m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) months.push(new Date(m));
+  const cell = date => {
+    const ds = St.ymd(date), inPlan = ds >= p.start && ds <= p.testDate;
+    if (!inPlan) return `<span class="cd out">${date.getDate()}</span>`;
+    const ts = P.tasksFor(p, ds).filter(t => !t.bonus), dn = ts.filter(t => St.state.done[t.key]).length;
+    const mark = ds === p.testDate ? '<i class="mk test" title="Test day">★</i>' : fullSet[ds] ? '<i class="mk full" title="Full practice test">T</i>' : ds === I.dress ? '<i class="mk full" title="Dress rehearsal">D</i>' : '';
+    const state = !ts.length ? 'rest' : dn === ts.length ? 'all' : dn ? 'some' : ds < today ? 'missed' : '';
+    return `<a class="cd ${state}${mark && ds !== p.testDate ? ' ft' : ''}${ds === today ? ' now' : ''}${ds === sel ? ' sel' : ''}" href="#/calendar?d=${ds}" aria-label="${St.fmtDate(ds, { weekday:'long', month:'long', day:'numeric' })}">${date.getDate()}${mark}</a>`;
+  };
+  const grids = months.map(mo => {
+    const first = new Date(mo), pad = first.getDay(), dim = new Date(mo.getFullYear(), mo.getMonth() + 1, 0).getDate();
+    let html = '<span class="cd blank"></span>'.repeat(pad);
+    for (let d = 1; d <= dim; d++) html += cell(new Date(mo.getFullYear(), mo.getMonth(), d));
+    return `<div class="month"><h3>${mo.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3><div class="cgrid">${['S','M','T','W','T','F','S'].map(x => `<span class="dn">${x}</span>`).join('')}${html}</div></div>`;
+  }).join('');
+  // the chosen day
+  const selIn = sel >= p.start && sel <= p.testDate;
+  const ts = (selIn ? P.tasksFor(p, sel) : []).concat(assignmentTasks(sel));
+  const keys = new Set(ts.map(t => t.key));
+  const extra = Object.entries(St.state.done).filter(([k]) => k.startsWith(sel + ':') && !keys.has(k)).map(([, v]) => v);
+  const ph = P.phaseOf(p, sel);
+  const dayPanel = `<section class="daypanel" id="dayPanel"><h2>${St.fmtDate(sel, { weekday:'long', month:'long', day:'numeric' })}${sel === today ? ' <small class="pill">today</small>' : ''}</h2>
+    <p class="muted">${!selIn ? '' : sel === p.testDate ? 'Test day. Good luck!' : `${P.PHASE_NAMES[ph] || ''}${P.PHASE_GOALS[ph] ? ' · ' + P.PHASE_GOALS[ph] : ''}`}</p>
+    ${ts.length ? `<ul class="tasks">${ts.map(taskRow).join('')}</ul>` : selIn ? '<p>A rest day: nothing planned.</p>' : `<p>This day is outside your plan (it runs ${St.fmtDate(p.start, { month:'short', day:'numeric' })} to ${St.fmtDate(p.testDate, { month:'short', day:'numeric' })}).</p>`}
+    ${extra.length ? `<h4>Also done that day (from an earlier version of your plan)</h4><ul class="plain-list">${extra.map(v => `<li>✓ ${esc(v.t || 'A task')}</li>`).join('')}</ul>` : ''}
+    ${sel > today ? '<p class="muted small">This day is in the future. You can still start a task early or tick it off if you finish it ahead of time.</p>' : ''}
+    <div class="row"><a class="btn ghost sm" href="#/calendar?d=${St.ymd(St.addDays(St.parseYmd(sel), -1))}">← Previous day</a><a class="btn ghost sm" href="#/calendar?d=${St.ymd(St.addDays(St.parseYmd(sel), 1))}">Next day →</a>${sel !== today ? '<a class="btn ghost sm" href="#/calendar">Back to today</a>' : ''}</div></section>`;
+  return `<section class="page"><h1>Your calendar</h1><p class="lede">Every day of your plan, from the start to test day. Tap any day to see its tasks.</p>
+  ${planProgressLine(p, true)}
+  <div class="calwrap"><div class="cal">${grids}<p class="legend"><span><span class="cd all mini"></span> all done</span><span><span class="cd some mini"></span> some done</span><span><span class="cd missed mini"></span> not done</span><span><span class="cd rest mini"></span> rest day</span><span><i class="mk full">T</i> full practice test</span><span><i class="mk full">D</i> dress rehearsal</span><span><i class="mk test">★</i> test day</span></p></div>${dayPanel}</div>
+  <p class="muted small"><a href="#/start">Edit your plan</a> (your progress is kept)</p></section>`;
+};
+afterHooks.calendar = () => { if (/[?&]d=/.test(location.hash) && innerWidth < 900){ const el = document.getElementById('dayPanel'); if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); } };
+
 /* ============ TODAY ============ */
 function taskRow(t){
   const done = !!St.state.done[t.key];
   const btn = t.launch ? `<button class="btn sm ${done ? 'ghost' : 'pri'}" data-launch="${esc(t.launch)}">Start</button>` : t.ext ? `<a class="btn sm ${done ? 'ghost' : 'pri'}" href="${esc(t.ext)}" target="_blank" rel="noopener">Open ↗</a>` : '';
-  return `<li class="task${done ? ' done' : ''}${t.bonus ? ' bonus' : ''}"><label class="tk"><input type="checkbox" data-done="${esc(t.key)}" ${done ? 'checked' : ''}><span>${esc(t.text)}${t.mins ? ` <small>${t.mins} min</small>` : ''}${t.bonus ? ' <small class="pill">bonus</small>' : ''}${t.why ? `<span class="why">${esc(t.why)}</span>` : ''}</span></label>${btn}</li>`;
+  return `<li class="task${done ? ' done' : ''}${t.bonus ? ' bonus' : ''}"><label class="tk"><input type="checkbox" data-done="${esc(t.key)}" data-t="${esc(t.text.slice(0, 140))}" data-m="${t.mins || 0}" ${done ? 'checked' : ''}><span>${esc(t.text)}${t.mins ? ` <small>${t.mins} min</small>` : ''}${t.bonus ? ' <small class="pill">bonus</small>' : ''}${t.why ? `<span class="why">${esc(t.why)}</span>` : ''}</span></label>${btn}</li>`;
 }
 function assignmentTasks(ds){
   const a = St.state.tutor.assignment; if (!a) return [];
@@ -237,7 +322,7 @@ ROUTES.today = () => {
   const tot = St.totals(), open = Object.values(st.miss).filter(m => m.status === 'open').length;
   const stats = `<div class="stats"><div><b>${St.streak()}</b><span>day streak</span></div><div><b>${St.minutesOn(today)}</b><span>min practiced today</span></div><div><b>${tot.n ? pct(tot.r, tot.n) + '%' : '—'}</b><span>accuracy (${tot.n})</span></div><div><a href="#/mistakes"><b>${open}</b><span>open misses</span></a></div></div>`;
   if (!p && !as){
-    return `<section class="page"><h1>Today</h1><p class="lede">Once you have a plan, this page tells you exactly what to do each day.</p>${stats}${St.totals().n ? window.Coach.block(3) : ''}<div class="empty"><h2>No plan yet</h2><p>Build one in a minute: your test date, your level and how much time you have. You'll get a to-do list for every day, with one-tap buttons.</p><a class="btn pri big" href="#/start">Build my plan</a></div>
+    return `<section class="page"><h1>Today</h1><p class="lede">Once you have a plan, this page tells you exactly what to do each day.</p>${stats}${St.totals().n ? window.Coach.block(3) : ''}${St.totals().n || St.state.tests.length ? '' : pasteOldData()}<div class="empty"><h2>No plan yet</h2><p>Build one in a minute: your test date, your level and how much time you have. You'll get a to-do list for every day, with one-tap buttons.</p><a class="btn pri big" href="#/start">Build my plan</a></div>
     <h2>Or just practice</h2><div class="quick">${quickButtons()}</div></section>`;
   }
   let head = '', list = '';
@@ -256,11 +341,11 @@ ROUTES.today = () => {
     ${asToday.length ? `<ul class="tasks">${asToday.map(taskRow).join('')}</ul>` : upcomingAssign(as, today)}
     ${as.prompts && as.prompts.length ? `<details><summary>AI prompts from your tutor</summary>${as.prompts.map((pr, i) => `<div class="prompt-card"><div class="pc-h"><b>Prompt ${i + 1}</b><button class="btn sm ghost" data-copytext="${esc(pr)}">Copy</button></div><p>${esc(pr)}</p></div>`).join('')}</details>` : ''}
     <p class="muted"><a href="#/tutor">See the whole assignment</a> · <button class="lnk" data-act="progresscode">Send my progress to my tutor</button></p></section>` : '';
-  const week = p ? `<h2>The next 7 days</h2><div class="week">${P.weekView(p).map(d => `<div class="wd${d.ds === today ? ' now' : ''}"><b>${d.day}</b><small>${St.fmtDate(d.ds, { month:'short', day:'numeric' })}</small>${d.tasks.length ? d.tasks.filter(t => !t.bonus).map(t => `<span class="wt${St.state.done[t.key] ? ' done' : ''}">${esc(t.text.split(':')[0].split('(')[0])}</span>`).join('') : '<span class="wt rest">Rest</span>'}</div>`).join('')}</div>` : '';
-  return `<section class="page"><h1>Today <small class="muted">${St.fmtDate(today, { weekday:'long', month:'long', day:'numeric' })}</small></h1><p class="lede">Your to-do list for today from your plan. Do the tasks in order, tick each one off, and come back tomorrow for the next list.</p>${window.App2.backupNag()}${head}${stats}
+  const week = p ? `<h2>The next 7 days <a class="h2link" href="#/calendar">Full calendar →</a></h2><div class="week">${P.weekView(p).map(d => `<a class="wd${d.ds === today ? ' now' : ''}" href="#/calendar?d=${d.ds}"><b>${d.day}</b><small>${St.fmtDate(d.ds, { month:'short', day:'numeric' })}</small>${d.tasks.length ? d.tasks.filter(t => !t.bonus).map(t => `<span class="wt${St.state.done[t.key] ? ' done' : ''}">${esc(t.text.split(':')[0].split('(')[0])}</span>`).join('') : '<span class="wt rest">Rest</span>'}</a>`).join('')}</div>` : '';
+  return `<section class="page"><h1>Today <small class="muted">${St.fmtDate(today, { weekday:'long', month:'long', day:'numeric' })}</small></h1><p class="lede">Your to-do list for today from your plan. Do the tasks in order, tick each one off, and come back tomorrow for the next list.</p>${window.App2.backupNag()}${head}${p ? planProgressLine(p) : ''}${stats}
   ${window.Coach.block(4)}
   ${p ? `<h2>Today's plan</h2><p class="muted small">Each task says why it's there. Tick it when you're done; practice on this site is also logged automatically.</p>${list}` : ''}${asBlock}${week}
-  <p class="muted">${p ? `<a href="#/start">Edit plan</a> · ` : ''}Tick tasks off as you finish. Practice sessions are logged automatically.</p></section>`;
+  <p class="muted">${p ? `<a href="#/start">Edit plan</a> · <a href="#/calendar">Full calendar</a> · <a href="#/start?new=1">Make a new plan</a> · ` : ''}Tick tasks off as you finish. Practice sessions are logged automatically.</p></section>`;
 };
 function quickButtons(){
   const cb = Ss.comebacksDue();
@@ -437,8 +522,21 @@ document.addEventListener('click', e => {
   const ct = e.target.closest('[data-copytext]'); if (ct){ copy(ct.dataset.copytext, 'Copied.'); return; }
   const a = e.target.closest('[data-act]'); if (!a || e.target.closest('#session')) return;
   const act = a.dataset.act;
-  if (act === 'saveplan'){ const o = readPlanForm(); if (!o || o.err){ toast(o ? o.err : 'Check the form.'); return; } St.state.plan = P.make(o); St.state.profile = Object.assign(St.state.profile, { level: o.level, target: o.target, testDate: o.testDate }); St.save(); toast('Plan saved.'); location.hash = '#/today'; }
-  else if (act === 'delplan'){ modal('Remove your plan?', '<p>Your practice history and mistake log stay. Only the daily plan goes.</p><div class="row"><button class="btn pri" data-m="yes">Remove</button><button class="btn ghost" data-m="no">Cancel</button></div>', v => { if (v === 'yes'){ St.state.plan = null; St.save(); location.hash = '#/today'; } }); }
+  if (act === 'saveplan'){
+    const o = readPlanForm(); if (!o || o.err){ toast(o ? o.err : 'Check the form.'); return; }
+    const st = St.state, old = st.plan, np = a.dataset.mode === 'edit' && old ? P.edit(old, o, st.done) : P.make(o);
+    const finish = msg => { st.profile = Object.assign(st.profile, { level: o.level, target: o.target, testDate: o.testDate }); St.save(); toast(msg); location.hash = '#/today'; };
+    if (a.dataset.mode === 'edit' && old){
+      st.plan = np; finish('Changes saved. Your progress is kept.');
+    } else if (old){
+      modal('Start a new plan from today?', `<p>Your current plan (started ${St.fmtDate(old.start, { month:'long', day:'numeric' })}) moves to <b>Past plans</b>. Everything you've done stays: ticked tasks, practice, scores, mistakes and words.</p><div class="row"><button class="btn pri" data-m="yes">Start the new plan</button><button class="btn ghost" data-m="no">Cancel</button></div>`, v => {
+        if (v !== 'yes') return;
+        st.plans.push(Object.assign({}, old, { ended: St.ymd() })); np.id = 'p' + Date.now().toString(36); st.plan = np; finish('New plan started. Your past progress is kept.');
+      });
+    } else { np.id = 'p' + Date.now().toString(36); st.plan = np; finish('Plan saved.'); }
+  }
+  else if (act === 'pasteold'){ const v = ($('#oldData') || {}).value || ''; if (!v.trim()) return toast('Paste your backup code first.'); St.unpack(v.trim()).then(obj => window.App2.confirmRestore(obj)).catch(() => toast('That code didn\'t work. Copy the whole backup code and try again.')); }
+  else if (act === 'delplan'){ modal('Stop using a plan?', '<p>Your plan moves to Past plans. Your practice history, ticked tasks, scores and mistake log all stay. You can make a new plan any time.</p><div class="row"><button class="btn pri" data-m="yes">Stop the plan</button><button class="btn ghost" data-m="no">Cancel</button></div>', v => { if (v === 'yes'){ St.state.plans.push(Object.assign({}, St.state.plan, { ended: St.ymd() })); St.state.plan = null; St.save(); location.hash = '#/today'; } }); }
   else if (act === 'gymgo'){
     let pool = ($('input[name=pool]:checked') || {}).value || 'topics';
     if (pool === 'topics'){ const ks = [...document.querySelectorAll('input[name=topic]:checked')].map(x => x.value); pool = ks.length ? ks.join('+') : 'all'; }
@@ -455,7 +553,7 @@ document.addEventListener('click', e => {
   else if (window.App2 && window.App2.act) window.App2.act(act, a);
 });
 document.addEventListener('change', e => {
-  const d = e.target.closest('[data-done]'); if (d){ if (d.checked) St.state.done[d.dataset.done] = new Date().toISOString(); else delete St.state.done[d.dataset.done]; St.save(); d.closest('.task').classList.toggle('done', d.checked); return; }
+  const d = e.target.closest('[data-done]'); if (d){ if (d.checked) St.state.done[d.dataset.done] = { at: new Date().toISOString(), t: d.dataset.t || '', m: +d.dataset.m || 0 }; else delete St.state.done[d.dataset.done]; St.save(); d.closest('.task').classList.toggle('done', d.checked); const pp = document.getElementById('planProg'); if (pp && St.state.plan) pp.outerHTML = planProgressLine(St.state.plan, location.hash.startsWith('#/calendar')); return; }
   if (e.target.name === 'topic'){ const r = $('input[name=pool][value=topics]'); if (r) r.checked = true; return; }
   const ck = e.target.closest('[data-ck]'); if (ck){ if (ck.checked) St.state.checklist[ck.dataset.ck] = true; else delete St.state.checklist[ck.dataset.ck]; St.save(); return; }
 });
@@ -504,6 +602,6 @@ async function boot(){
   if (!St.storageOk) toast('Your browser is blocking storage, so progress won\'t be saved. Private or incognito windows often do this.');
   document.body.classList.toggle('no-qtimer', !!St.state.settings.hideQTimer);
 }
-window.App = { route, ROUTES, afterHooks, toast, modal, copy, launch, showResults, missForm, CAUSES, plural, pct, startGym, startComebacks, setTitle: t => { pageTitle = t; } };
+window.App = { route, ROUTES, afterHooks, toast, modal, copy, launch, showResults, missForm, CAUSES, plural, pct, startGym, startComebacks, setTitle: t => { pageTitle = t; }, planProgressLine };
 document.addEventListener('DOMContentLoaded', () => setTimeout(boot, 0));
 })();

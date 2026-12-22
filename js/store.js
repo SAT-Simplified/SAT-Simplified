@@ -11,7 +11,8 @@ const blank = () => ({
   created: new Date().toISOString(),
   profile: {},            // {level, target, testDate, minutes, days:[0..6], testDay}
   plan: null,             // built by plan.js
-  done: {},               // taskKey -> ISO time
+  plans: [],              // past plans (kept when a new plan is made)
+  done: {},               // taskKey -> {at, t: task text, m: minutes} (older saves: an ISO time)
   attempts: [],           // practice sessions (newest first)
   seen: {},               // qid -> {r, w, last}
   miss: {},               // qid -> mistake-log entry for a site question
@@ -34,7 +35,8 @@ function migrate(obj){
   const b = blank(), o = (obj && typeof obj === 'object') ? obj : {};
   const out = Object.assign(b, o);
   for (const k of ['profile', 'done', 'seen', 'miss', 'words', 'saved', 'grammar', 'checklist', 'stop', 'mocks']) if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
-  for (const k of ['attempts', 'manual', 'tests']) if (!Array.isArray(out[k])) out[k] = [];
+  for (const k of ['attempts', 'manual', 'tests', 'plans']) if (!Array.isArray(out[k])) out[k] = [];
+  if (out.plan && !out.plan.id) out.plan.id = 'p' + String(out.plan.created || '').replace(/-/g, '');
   out.tutor = Object.assign({ assignment: null, students: [] }, o.tutor || {}); if (!Array.isArray(out.tutor.students)) out.tutor.students = [];
   out.settings = Object.assign({ clock: 'coach' }, o.settings || {});
   out.meta = Object.assign({ lastBackup: null, backupNag: null }, o.meta || {});
@@ -79,6 +81,8 @@ function merge(obj){
   for (const k of ['done', 'saved', 'checklist']) Object.assign(s[k], o[k]);
   for (const [k, v] of Object.entries(o.mocks)) if (!s.mocks[k] || (v.stage === 'done' && s.mocks[k].stage !== 'done')) s.mocks[k] = v;
   if (!s.plan && o.plan){ s.plan = o.plan; s.profile = Object.assign({}, o.profile, s.profile); }
+  else if (s.plan && o.plan && o.plan.id !== s.plan.id && !s.plans.some(x => x.id === o.plan.id)) s.plans.push(Object.assign({}, o.plan, { ended: o.plan.ended || ymd() }));
+  { const have = new Set(s.plans.map(x => x.id)); for (const x of o.plans) if (!have.has(x.id)) s.plans.push(x); }
   if (!s.tutor.assignment && o.tutor.assignment) s.tutor.assignment = o.tutor.assignment;
   const codes = new Set(s.tutor.students.map(x => x.code)); s.tutor.students = s.tutor.students.concat(o.tutor.students.filter(x => !codes.has(x.code)));
   if (!Object.keys(s.stop).length) s.stop = o.stop;
@@ -86,11 +90,11 @@ function merge(obj){
 }
 /* Delete one kind of data. */
 const PARTS = {
-  practice: ['Practice history', 'every practice session, accuracy and time stats, which questions you\'ve seen, and site practice tests', s => { s.attempts = []; s.seen = {}; s.mocks = {}; s.done = {}; }],
+  practice: ['Practice history', 'every practice session, accuracy and time stats, which questions you\'ve seen, and site practice tests', s => { s.attempts = []; s.seen = {}; s.mocks = {}; }],
   mistakes: ['Mistake log', 'every logged miss, your reasons, cause tags and rules, and misses you added by hand', s => { s.miss = {}; s.manual = []; }],
   scores: ['Scores', 'every score you logged', s => { s.tests = []; }],
   words: ['Word progress', 'which words you know and your Word Match history', s => { s.words = {}; }],
-  plan: ['Study plan', 'your plan, test date and ticked tasks', s => { s.plan = null; s.profile = {}; s.done = {}; }],
+  plan: ['Study plan', 'your plan, past plans, test date and ticked tasks', s => { s.plan = null; s.plans = []; s.profile = {}; s.done = {}; }],
   saved: ['Saved questions', 'your bookmarked questions', s => { s.saved = {}; }],
   tutor: ['Tutor data', 'an assignment from your tutor, and (for tutors) saved student codes', s => { s.tutor = { assignment: null, students: [] }; }],
   extras: ['Tools', 'Grammar Lab scores, test-day checklist ticks and your retake-guide answers', s => { s.grammar = {}; s.checklist = {}; s.stop = {}; }]
@@ -98,7 +102,7 @@ const PARTS = {
 function clearParts(keys){ for (const k of keys) if (PARTS[k]) PARTS[k][2](state); saveNow(); }
 function counts(o = state){
   return { practice: o.attempts.length, mistakes: Object.keys(o.miss).length + o.manual.length, scores: o.tests.length, words: Object.keys(o.words).length,
-    plan: o.plan ? 1 : 0, saved: Object.keys(o.saved).length, tutor: (o.tutor.assignment ? 1 : 0) + o.tutor.students.length, extras: Object.keys(o.grammar).length + Object.keys(o.checklist).length + Object.keys(o.stop).length };
+    plan: (o.plan ? 1 : 0) + (o.plans || []).length, ticks: Object.keys(o.done || {}).length, saved: Object.keys(o.saved).length, tutor: (o.tutor.assignment ? 1 : 0) + o.tutor.students.length, extras: Object.keys(o.grammar).length + Object.keys(o.checklist).length + Object.keys(o.stop).length };
 }
 function markBackup(){ state.meta.lastBackup = new Date().toISOString(); saveNow(); }
 
@@ -216,7 +220,7 @@ function weakest(section, howMany = 3){
 }
 function streak(){
   const days = new Set(state.attempts.map(a => ymd(new Date(a.at))));
-  for (const t of Object.values(state.done)) days.add(ymd(new Date(t)));
+  for (const t of Object.values(state.done)) days.add(ymd(new Date(t && t.at ? t.at : t)));
   let n = 0, d = new Date();
   if (!days.has(ymd(d))) d = addDays(d, -1);
   while (days.has(ymd(d))){ n++; d = addDays(d, -1); }
