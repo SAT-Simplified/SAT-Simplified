@@ -4,13 +4,14 @@
 'use strict';
 const St = window.Store;
 const LEVELS = [
-  ['new', 'Never taken it, or under 1000', 'Foundations first: learn every question type and the basic math, using easier official questions.'],
+  ['basics', 'Under 800, or basic math and reading feel hard', 'Basics first: fractions, negative numbers, percents, simple equations, sentences and main ideas. Then the SAT question types, slowly.'],
+  ['new', 'Never taken it, or 800–990', 'Foundations first: learn every question type and the basic math, using easier official questions.'],
   ['base', '1000–1190', 'Fill gaps in the basics, learn the grammar rules, then start hard practice.'],
   ['mid', '1200–1390', 'Review-driven practice on your weakest skills, grammar rules, the math checking routine.'],
   ['high', '1400–1490', 'Hard-module practice, timing, and fixing the few traps that keep costing you.'],
   ['top', '1500+', 'Hard and timed only. Hunt your last few misses and polish test day.']
 ];
-const LEVEL_SCORE = { new: 900, base: 1100, mid: 1300, high: 1450, top: 1520 };
+const LEVEL_SCORE = { basics: 700, new: 900, base: 1100, mid: 1300, high: 1450, top: 1520 };
 const DAYNAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /* How often to take full practice tests. Official Bluebook tests are limited (8), so people can space them out. */
@@ -27,7 +28,8 @@ function make(opts){
   const p = { created: St.ymd(), start: St.ymd(), testDate: opts.testDate, level: opts.level, target: +opts.target || null,
     minutes: +opts.minutes || 60, days: (opts.days && opts.days.length ? opts.days : [0,1,2,3,4,6]).map(Number), testDay: +(opts.testDay ?? 6),
     pace: opts.pace || 'build', bbDone: (opts.bbDone || []).map(Number), extras: opts.extras !== false, dressSave: opts.dressSave !== false,
-    minutesAlt: +opts.minutesAlt || null, altDays: (opts.altDays || []).map(Number) };
+    minutesAlt: +opts.minutesAlt || null, altDays: (opts.altDays || []).map(Number),
+    others: (opts.others || []).filter(o => o && o.type && +o.mins > 0).slice(0, 3).map(o => ({ type: o.type, name: String(o.name || '').slice(0, 40), mins: +o.mins, days: (o.days || []).map(Number) })) };
   if (!p.days.includes(p.testDay)) p.days.push(p.testDay);
   return p;
 }
@@ -104,6 +106,7 @@ function phaseOf(p, dateStr){
   if (left === 0) return 'test';
   if (left <= 4) return 'testweek';
   const frac = St.daysBetween(St.parseYmd(p.start), St.parseYmd(dateStr)) / I.totalDays;
+  if (p.level === 'basics' && frac < 0.55) return 'foundation';
   if ((p.level === 'new' || p.level === 'base') && frac < 0.4) return 'foundation';
   if (left <= 24) return 'sharpen';
   return 'build';
@@ -219,6 +222,16 @@ const DAY_CORE = {
   build: [['weakrw', 'qb'], ['chk', 'weakm', 'qbm'], ['gl', 'sec', 'trn'], ['wic', 'vocab', 'weakm'], ['cb', 'log', 'mix']],
   sharpen: [['modrw', 'cb'], ['modm', 'cb'], ['cb', 'qb', 'weak'], ['weak', 'm'], ['light', 'vocab']]
 };
+const DAY_CORE_BASICS = [['bas', 'basicm', 'read'], ['khan', 'basicm'], ['bas', 'basicm', 'read'], ['khan2', 'wic', 'read'], ['cb', 'log', 'vocab']];
+const FILLERS_BASICS = ['cb', 'basicm', 'vocab', 'read', 'weakrw', 'wic', 'sec', 'gl', 'skill', 'trn', 'mix', 'learn2'];
+/* the Basics page sections, in order; each has its own practice */
+const BASIC_SECS = [['fractions', 'Fractions', 'gen:fracop'], ['negatives', 'Negative numbers', 'gen:negops'], ['order', 'Order of operations', 'gen:orderops'], ['percents', 'Decimals and percents', 'gen:decfrac,pctbasic'],
+  ['equations', 'Solving equations', 'gen:onestep,lin1'], ['tables', 'Tables, averages and rates', 'gen:mean1,ratio1,conv1'], ['sentences', 'Sentences and punctuation', 'gym:RW:Standard English Conventions'], ['reading', 'Finding the main idea', 'gym:RW:Central Ideas and Details']];
+/* free places to read real writing like SAT passages (science, history, social studies, older fiction) */
+const READS = [['Smithsonian Magazine', 'https://www.smithsonianmag.com/', 'Pick any science or history article.'], ['Project Gutenberg', 'https://www.gutenberg.org/', 'Search for a short story by an author like Edith Wharton, O. Henry or Kate Chopin, and read the first 10 minutes of it. The SAT uses older fiction like this.'],
+  ['NPR', 'https://www.npr.org/', 'Pick any article from Science, Health or History (not just the headlines).'], ['BBC Future', 'https://www.bbc.com/future', 'Pick any article that looks interesting.']];
+const OTHER_TYPES = [['bookm', 'A prep book for math'], ['bookr', 'A prep book for Reading and Writing'], ['bookb', 'A prep book for both'], ['class', 'A class or course'], ['tutor', 'A tutor'], ['app', 'Another app or website'], ['other', 'Something else']];
+const MATH_BLOCKS = ['weakm', 'qbm', 'khan', 'chk', 'm', 'basicm'], RW_BLOCKS = ['weakrw', 'qb', 'skill', 'sec', 'trn', 'wic', 'qbg', 'khan2', 'learn', 'weak', 'khanch'];
 const FILLERS = { foundation: ['cb', 'vocab', 'weakrw', 'weakm', 'qb', 'mix', 'sec', 'wic', 'qbm'], build: ['cb', 'weakrw', 'weakm', 'vocab', 'qb', 'mix', 'sec', 'wic', 'trn', 'qbm'], sharpen: ['cb', 'weak', 'm', 'vocab', 'qb', 'mix', 'sec', 'wic', 'qbm'] };
 function buildDay(p, ds, ph, studyIndex, live, budget){
   const I = info(p), today = St.ymd(), A = window.Adapt, Ss = window.Session;
@@ -235,30 +248,48 @@ function buildDay(p, ds, ph, studyIndex, live, budget){
   const lvlFor = k => A && live ? A.qbLevel(k) : ph === 'foundation' ? 'Easy and Medium' : ph === 'build' && (p.level === 'base' || p.level === 'mid') ? 'Medium and Hard' : 'Hard';
   const whyKeys = keys => live && A ? A.why(keys) : '';
   const L = window.Content.LINKS;
+  const lvl = p.level, F0 = live && A ? A.forecast() : null;
+  const wd = St.parseYmd(ds).getDay();
+  const othToday = (p.others || []).filter(o => !o.days || !o.days.length || o.days.includes(wd));
+  const othMins = othToday.reduce((x, o) => x + (+o.mins || 0), 0);
+  const away = othToday.some(o => o.type === 'bookm') ? 'Math' : othToday.some(o => o.type === 'bookr') ? 'RW' : null;
+  const basicsDay = Math.floor(studyIndex / 5) * 2 + (slot >= 2 ? 1 : 0), bsec = BASIC_SECS[basicsDay % BASIC_SECS.length];
+  const lowM = F0 && F0.nowMath != null ? F0.nowMath < 500 : null, lowR = F0 && F0.nowRw != null ? F0.nowRw < 500 : null;
+  const getReady = (ph === 'foundation' && (lvl === 'basics' || (lvl === 'new' && lowM !== false))) || (lowM === true && ph !== 'sharpen');
+  const getReadyR = (ph === 'foundation' && lvl === 'basics' && lowR !== false) || (lowR === true && ph !== 'sharpen');
+  const khanLvl = { basics: 'Foundations', new: 'Foundations', base: 'Foundations', mid: 'Medium', high: 'Advanced', top: 'Advanced' }[lvl] || 'Medium';
+  const rd = READS[studyIndex % READS.length];
+  const wantRead = lvl === 'basics' || lvl === 'new' || (lvl === 'base' && slot % 2 === 0) || (F0 && F0.nowRw != null && F0.nowRw < 560);
+  const focusM = weakM && weakM.length ? weakM[0].k : qbDom, focusR = weakRW && weakRW.length ? weakRW[0].k : rotType;
   /* each block: fixed minutes, or a number of questions sized to the minutes it gets */
   const Q = (key, per, minN, maxN, base, fn) => ({ key, per, minN, maxN, base, min: Math.round(minN * per), max: Math.round(maxN * per), fn });
   const F = (key, mins, fn) => ({ key, fixed: true, base: mins, min: mins, max: mins, fn: () => fn() });
   const lib = {
-    weakrw: Q('weakrw', 1.4, 6, 25, 18, n => ({ lab: `Weakest R&W · ${n}`, text: `Practice: ${n} questions on your weakest Reading and Writing skills${weakRW ? ` (${weakRW.slice(0, 2).map(o => plainName(o.k)).join(' and ')})` : ''}, check mode`, launch: `gym:RW:weak:${n}:check`, why: [WHY.weakrw, whyKeys(weakRW ? weakRW.slice(0, 2).map(o => o.k) : [])].filter(Boolean).join(' ') })),
-    weakm: Q('weakm', 2, 5, 20, 20, n => ({ lab: `Weak math · ${n}`, text: `Practice: ${n} math questions on your weakest areas${weakM ? ` (${weakM.map(o => plainName(o.k)).join(' and ')})` : ''}, check mode`, launch: `gym:Math:weak:${n}:check`, why: [WHY.weakm, whyKeys(weakM ? weakM.map(o => o.k) : [])].filter(Boolean).join(' ') })),
+    weakrw: Q('weakrw', 1.4, 6, 25, 18, n => ({ hp: { ty: 'weakrw', n }, lab: `Weakest R&W · ${n}`, text: `Practice: ${n} questions on your weakest Reading and Writing skills${weakRW ? ` (${weakRW.slice(0, 2).map(o => plainName(o.k)).join(' and ')})` : ''}, check mode`, launch: `gym:RW:weak:${n}:check`, why: [WHY.weakrw, whyKeys(weakRW ? weakRW.slice(0, 2).map(o => o.k) : [])].filter(Boolean).join(' ') })),
+    weakm: Q('weakm', 2, 5, 20, 20, n => ({ hp: { ty: 'weakm', n }, lab: `Weak math · ${n}`, text: `Practice: ${n} math questions on your weakest areas${weakM ? ` (${weakM.map(o => plainName(o.k)).join(' and ')})` : ''}, check mode`, launch: `gym:Math:weak:${n}:check`, why: [WHY.weakm, whyKeys(weakM ? weakM.map(o => o.k) : [])].filter(Boolean).join(' ') })),
     cb: live ? (due ? Q('cb', 1.5, Math.min(3, due), Math.min(16, due), Math.min(10, due) * 1.5, n => ({ lab: 'Comebacks', text: `Comebacks: ${n} new twin${n > 1 ? 's' : ''} of your misses${offOpen ? ' (your official misses too)' : ''}`, launch: `comebacks:all:${n}`, why: WHY.cb })) : null)
       : F('cb', 15, () => ({ lab: 'Comebacks', text: 'Comebacks: twins of your open misses', launch: 'comebacks:all:10', why: WHY.cb })),
-    qb: Q('qb', 1.5, 5, 20, 15, n => ({ lab: `QB: ${plainName(qbSkill)}`, text: `Question Bank: ${n} ${short(qbSkill)} questions, ${lvlFor(qbSkill)}${ph === 'sharpen' ? ', timed' : ''}`, ext: L.qb, why: [WHY.qb, whyKeys([qbSkill])].filter(Boolean).join(' ') })),
-    qbm: Q('qbm', 2, 4, 15, 16, n => ({ lab: 'QB: math', text: `Question Bank: ${n} ${short(qbDom).toLowerCase()} questions, ${lvlFor(qbDom)}`, ext: L.qb, why: [WHY.qbm, whyKeys([qbDom])].filter(Boolean).join(' ') })),
-    qbg: Q('qbg', 1.2, 6, 20, 15, n => ({ lab: 'QB: grammar', text: `Question Bank: ${n} punctuation and grammar questions, ${lvlFor('Boundaries')}`, ext: L.qb, why: WHY.qbg })),
-    skill: Q('skill', 1.3, 5, 20, 12, n => ({ lab: `Practice: ${plainName(rotType)}`, text: `Practice: ${n} ${short(rotType).toLowerCase()} questions on this site, check mode`, launch: `gym:RW:${rotType}:${n}:check`, why: 'Use the method you just read on fresh questions while it\'s still in your head.' })),
-    sec: Q('sec', 1, 6, 25, 12, n => ({ lab: 'Grammar set', text: `Practice: ${n} punctuation and grammar questions, check mode`, launch: `gym:RW:Standard English Conventions:${n}:check`, why: WHY.sec })),
-    trn: Q('trn', 1.1, 5, 20, 10, n => ({ lab: 'Transitions + notes', text: `Practice: ${n} transitions and notes questions`, launch: `gym:RW:Expression of Ideas:${n}:check`, why: WHY.trn })),
-    wic: Q('wic', 1.1, 6, 25, 12, n => ({ lab: 'Words in context', text: `Practice: ${n} words in context questions, check mode`, launch: `gym:RW:Words in Context:${n}:check`, why: WHY.wic })),
-    vocab: Q('vocab', .67, 10, 30, 10, n => ({ lab: `Word Match · ${n}`, text: `Words: Word Match, ${n} words`, launch: `words:match:${n}`, why: WHY.vocab })),
-    mix: Q('mix', 1.6, 6, 20, 15, n => ({ lab: 'Mixed set', text: `Practice: ${n} mixed ${studyIndex % 2 ? 'math' : 'Reading and Writing'} questions, check mode`, launch: `gym:${studyIndex % 2 ? 'Math' : 'RW'}:all:${n}:check`, why: 'A mixed set keeps every skill warm, the way the real test mixes them.' })),
+    qb: Q('qb', 1.5, 5, 20, 15, n => ({ hp: { ty: 'qb', sk: qbSkill, lv: lvlFor(qbSkill), n }, lab: `QB: ${plainName(qbSkill)}`, text: `Question Bank: ${n} ${short(qbSkill)} questions, ${lvlFor(qbSkill)}${ph === 'sharpen' ? ', timed' : ''}`, ext: L.qb, why: [WHY.qb, whyKeys([qbSkill])].filter(Boolean).join(' ') })),
+    qbm: Q('qbm', 2, 4, 15, 16, n => ({ hp: { ty: 'qbm', dom: qbDom, lv: lvlFor(qbDom), n }, lab: 'QB: math', text: `Question Bank: ${n} ${short(qbDom).toLowerCase()} questions, ${lvlFor(qbDom)}`, ext: L.qb, why: [WHY.qbm, whyKeys([qbDom])].filter(Boolean).join(' ') })),
+    qbg: Q('qbg', 1.2, 6, 20, 15, n => ({ hp: { ty: 'qbg', lv: lvlFor('Boundaries'), n }, lab: 'QB: grammar', text: `Question Bank: ${n} punctuation and grammar questions, ${lvlFor('Boundaries')}`, ext: L.qb, why: WHY.qbg })),
+    skill: Q('skill', 1.3, 5, 20, 12, n => ({ hp: { ty: 'skill', n }, lab: `Practice: ${plainName(rotType)}`, text: `Practice: ${n} ${short(rotType).toLowerCase()} questions on this site, check mode`, launch: `gym:RW:${rotType}:${n}:check`, why: 'Use the method you just read on fresh questions while it\'s still in your head.' })),
+    sec: Q('sec', 1, 6, 25, 12, n => ({ hp: { ty: 'sec', n }, lab: 'Grammar set', text: `Practice: ${n} punctuation and grammar questions, check mode`, launch: `gym:RW:Standard English Conventions:${n}:check`, why: WHY.sec })),
+    trn: Q('trn', 1.1, 5, 20, 10, n => ({ hp: { ty: 'trn', n }, lab: 'Transitions + notes', text: `Practice: ${n} transitions and notes questions`, launch: `gym:RW:Expression of Ideas:${n}:check`, why: WHY.trn })),
+    wic: Q('wic', 1.1, 6, 25, 12, n => ({ hp: { ty: 'wic', n }, lab: 'Words in context', text: `Practice: ${n} words in context questions, check mode`, launch: `gym:RW:Words in Context:${n}:check`, why: WHY.wic })),
+    vocab: Q('vocab', .67, 10, 30, 10, n => ({ hp: { ty: 'vocab', n }, lab: `Word Match · ${n}`, text: `Words: Word Match, ${n} words`, launch: `words:match:${n}`, why: WHY.vocab })),
+    mix: Q('mix', 1.6, 6, 20, 15, n => ({ hp: { ty: 'mix', n }, lab: 'Mixed set', text: `Practice: ${n} mixed ${studyIndex % 2 ? 'math' : 'Reading and Writing'} questions, check mode`, launch: `gym:${studyIndex % 2 ? 'Math' : 'RW'}:all:${n}:check`, why: 'A mixed set keeps every skill warm, the way the real test mixes them.' })),
     weak: Q('weak', 1.3, 6, 20, 20, n => ({ lab: 'Timed weak set', text: `Practice: ${n} on your weakest skills, timed`, launch: `gym:RW:weak:${n}:timed`, why: [WHY.weak, whyKeys(weakRW ? weakRW.slice(0, 2).map(o => o.k) : [])].filter(Boolean).join(' ') })),
     m: Q('m', 2, 4, 14, 16, n => ({ lab: 'Timed hard math', text: `Practice: ${n} hard math, timed`, launch: `gym:Math:all:${n}:timed`, why: WHY.m })),
     log: live ? (untagged ? Q('log', 2, Math.min(2, untagged), Math.min(8, untagged), Math.min(5, untagged) * 2, n => ({ lab: 'Mistake log', text: `Mistake log: write why you missed ${n} question${n > 1 ? 's' : ''} and tag a cause`, launch: 'mistakes', why: WHY.log })) : null)
       : F('log', 10, () => ({ lab: 'Mistake log', text: 'Mistake log: write your reason and a cause tag for every open miss', launch: 'mistakes', why: WHY.log })),
     learn: F('learn', 10, () => ({ lab: 'Learn card', text: `Learn: ${short(rotType)} (the playbook card)`, launch: `learn:rw#pb-${PB_ID[rotType]}`, why: WHY.learn })),
-    khan: F('khan', 25, () => ({ lab: 'Khan: math', text: 'Khan Academy: one math lesson and its practice (algebra first)', ext: L.khan, why: WHY.khan })),
-    khan2: F('khan2', 20, () => ({ lab: 'Khan: R&W', text: 'Khan Academy: one Reading and Writing lesson', ext: L.khan, why: WHY.khan2 })),
+    khan: F('khan', 25, () => getReady ? ({ hp: { ty: 'khan', gr: true }, lab: 'Khan: math basics', text: 'Khan Academy, Get Ready for SAT Prep: Math: the next lesson you haven\'t finished (watch the video, then do its practice questions)', ext: L.khanGRMath, why: 'Khan Academy made this course for students who find the basics hard. Each unit ends with a quiz that tells you when you\'re ready to move on.' })
+      : ({ hp: { ty: 'khan', dom: focusM, lvl: khanLvl }, lab: 'Khan: math', text: `Khan Academy, SAT Math: the next ${khanLvl} lesson in ${short(focusM).toLowerCase()} (watch the video, then do its practice questions)`, ext: L.khan, why: [WHY.khan, whyKeys([focusM])].filter(Boolean).join(' ') })),
+    khan2: F('khan2', 20, () => ({ hp: { ty: 'khan2', gr: getReadyR, sk: focusR }, lab: 'Khan: R&W', text: `Khan Academy, ${getReadyR ? 'Get Ready for SAT Prep: ' : 'SAT '}Reading and Writing: the lesson on ${plainName(focusR)} (read the lesson, then do its practice questions)`, ext: L.khan, why: WHY.khan2 })),
+    khanch: Q('khanch', 1, 8, 20, 12, n => ({ hp: { ty: 'khanch', n }, lab: 'Khan: Challenge', text: `Khan Academy: ${n} questions from the SAT Reading and Writing Challenge units (the hardest level), timed`, ext: L.khan, why: 'For 1400+ scores you need lots of the hardest questions. Khan Academy\'s Challenge units are free, official-partner practice at that level.' })),
+    bas: F('bas', 10, () => ({ hp: { ty: 'bas' }, lab: 'Basics: ' + bsec[1].toLowerCase(), text: `Basics page: ${bsec[1]} (read the short lesson and try the example)`, launch: `learn:basics#b-${bsec[0]}`, why: 'Every SAT question builds on a few basic skills. A few minutes on one of them each day makes everything after it easier.' })),
+    basicm: Q('basicm', 1.3, 6, 20, 12, n => ({ hp: { ty: 'basicm', n }, lab: 'Basics practice', text: slot === 1 ? `Basics practice: ${n} mixed questions (fractions, negatives, percents, simple equations)` : `Basics practice: ${n} questions on ${bsec[1].toLowerCase()}`, launch: slot === 1 ? `gen:fracop,negops,orderops,pctbasic,decfrac,onestep:${n}` : `${bsec[2]}:${n}${bsec[2].startsWith('gym') ? ':check' : ''}`, why: 'Short, easy questions build accuracy and confidence before the SAT-level ones.' })),
+    read: Q('read', 1, 10, 20, 10, n => ({ hp: { ty: 'read', site: rd[0], what: rd[2] }, lab: 'Reading habit', text: `Reading habit: read one article on ${rd[0]} for ${n} minutes, then write its main idea in 8 words or fewer`, ext: rd[1], why: 'Reading real articles every day is the slow, sure way to raise Reading and Writing: SAT passages come from the same kinds of writing.' })),
     learn2: F('learn2', 15, () => ({ lab: 'Learn page', text: 'Read one Learn page you haven\'t read yet', launch: 'learn', why: WHY.learn2 })),
     gl: rule ? F('gl', 10, () => ({ lab: 'Grammar Lab', text: `Grammar Lab: ${S_plain(rule.title)} + its drill`, launch: `grammar:${rule.id}`, why: WHY.gl })) : null,
     chk: budget >= 40 ? F('chk', 3, () => ({ lab: 'Math checklist', text: 'Reread the math checking routine before you start', launch: 'learn:math', why: WHY.chk })) : null,
@@ -274,22 +305,32 @@ function buildDay(p, ds, ph, studyIndex, live, budget){
     for (let back = 1; back <= 3 && !catchT; back++){
       const pd = St.ymd(St.addDays(St.parseYmd(ds), -back)), sn = St.state.days && St.state.days[pd];
       if (!sn || !sn.tasks || !sn.tasks.length) continue;
-      const miss = sn.tasks.find(t => !t.bonus && (t.launch || t.ext) && !St.state.done[t.key] && !/^(full|dress|review|dressrev|score|pack|rules|kit|test|catch)$/.test(t.key.split(':')[1] || ''));
-      if (miss) catchT = { key: ds + ':catch', text: `Catch-up from ${DAYNAMES[St.parseYmd(pd).getDay()]}: ${miss.text}`, launch: miss.launch, ext: miss.ext, mins: Math.min(miss.mins || 15, 20), why: `You didn't get to this on ${DAYNAMES[St.parseYmd(pd).getDay()]}. Only the single most useful missed task carries over, so nothing piles up.` };
+      const miss = sn.tasks.find(t => !t.bonus && (t.launch || t.ext) && !St.state.done[t.key] && !/^(full|dress|review|dressrev|score|pack|rules|kit|test|catch|oth\d)$/.test(t.key.split(':')[1] || ''));
+      if (miss) catchT = { key: ds + ':catch', text: `Catch-up from ${DAYNAMES[St.parseYmd(pd).getDay()]}: ${miss.text}`, launch: miss.launch, ext: miss.ext, hp: miss.hp, lab: miss.lab, mins: Math.min(miss.mins || 15, 20), why: `You didn't get to this on ${DAYNAMES[St.parseYmd(pd).getDay()]}. Only the single most useful missed task carries over, so nothing piles up.` };
       break;   // only look at the most recent study day that has a list
     }
   }
-  const room = budget - (catchT ? catchT.mins : 0);
-  const order = (DAY_CORE[ph] || DAY_CORE.build)[slot].map(k => lib[k]).filter(Boolean);
+  // other materials (a book, a class, a tutor…) take their time first; the site fills the rest
+  const othT = othToday.map((o, i) => { const focus = o.type === 'bookm' ? focusM : o.type === 'bookr' ? focusR : o.type === 'bookb' ? (studyIndex % 2 ? focusM : focusR) : focusR;
+    const nm = o.name || (OTHER_TYPES.find(x => x[0] === o.type) || [, 'Your other material'])[1].replace(/^A /, 'Your ').replace(/^Another /, 'Your other ');
+    const what = /^book/.test(o.type) ? `: the chapter on ${plainName(focus)}` : o.type === 'tutor' ? ': your session or the homework from it' : o.type === 'class' ? ': what it assigns' : '';
+    return { key: ds + ':oth' + i, hp: { ty: 'oth', type: o.type, name: o.name, focus }, lab: o.name || 'Other material', text: `${nm}${what}`, mins: +o.mins, why: /^book/.test(o.type) ? `The site picked the chapter from your results here: ${plainName(focus)} is your weakest area right now. The site's own practice today covers ${away === 'Math' ? 'Reading and Writing' : away === 'RW' ? 'math' : 'the rest'}.` : 'You told the plan you use this, so it has its own time and the site fills the rest.', launch: o.type === 'tutor' ? 'share' : undefined }; });
+  const room = budget - othMins - (catchT ? catchT.mins : 0);
+  const keep = b => !(away === 'Math' && MATH_BLOCKS.includes(b.key)) && !(away === 'RW' && RW_BLOCKS.includes(b.key));
+  const coreList = (lvl === 'basics' && ph === 'foundation' ? DAY_CORE_BASICS : (DAY_CORE[ph] || DAY_CORE.build))[slot].slice();
+  if (wantRead && !coreList.includes('read') && budget - othMins >= 35 && ph !== 'sharpen') coreList.push('read');
+  const order = coreList.map(k => lib[k]).filter(Boolean).filter(keep);
   const coreKeys = new Set(order.map(b => b.key));
-  for (const k of FILLERS[ph] || FILLERS.build){ const b = lib[k]; if (b && !coreKeys.has(b.key) && (live || k !== 'cb')){ order.push(Object.assign({ filler: true }, b)); coreKeys.add(b.key); } }
-  const picked = fill(order, room);
+  const fillers = (lvl === 'basics' && ph === 'foundation' ? FILLERS_BASICS : (FILLERS[ph] || FILLERS.build)).slice();
+  if ((lvl === 'high' || lvl === 'top') && ph !== 'foundation' && slot % 2 === 0) fillers.splice(ph === 'sharpen' ? 1 : 2, 0, 'khanch');   // the hardest free practice, every other study day
+  for (const k of fillers){ const b = lib[k]; if (b && keep(b) && !coreKeys.has(b.key) && (live || k !== 'cb')){ order.push(Object.assign({ filler: true }, b)); coreKeys.add(b.key); } }
+  const picked = room >= 8 ? fill(order, room) : [];
   const T = picked.map(({ b, m }) => {
     const n = b.fixed ? null : Math.max(b.minN, Math.min(b.maxN, Math.round(m / b.per)));
     const t = b.fn(n); return Object.assign({ key: ds + ':' + b.key, why: '', mins: b.fixed ? b.base : Math.max(1, Math.round(n * b.per)) }, t);
   });
   if (catchT) T.push(catchT);
-  return T;
+  return T.concat(othT);
 }
 /* take blocks in order while they fit, then stretch the stretchable ones to fill what's left */
 function fill(blocks, budget){
@@ -316,7 +357,7 @@ function tasksFor(p, dateStr){
   if (snap && snap.pid === p.id && dateStr < today) return snap.tasks;
   if (dateStr < today) return computeDay(p, dateStr, false);
   if (dateStr > today || !p.id) return computeDay(p, dateStr, true);
-  const sig = [p.id, p.edited || '', p.minutes, p.minutesAlt || '', (p.altDays || []).join(''), p.level, p.pace, (p.days || []).join(''), p.testDate, budgetFor(p, dateStr)].join('|');
+  const sig = [p.id, p.edited || '', p.minutes, p.minutesAlt || '', (p.altDays || []).join(''), p.level, p.pace, (p.days || []).join(''), p.testDate, budgetFor(p, dateStr), JSON.stringify(p.others || [])].join('|');
   if (snap && snap.pid === p.id && snap.sig === sig) return snap.tasks;
   const T = computeDay(p, dateStr, true);
   const keep = snap && snap.pid === p.id ? (snap.tasks || []).filter(t => /:more\d+$/.test(t.key)) : [];   // "keep going" extras survive a refresh
@@ -330,7 +371,8 @@ function moreFor(p){
   const today = St.ymd(), snap = St.state.days[today]; if (!snap) return null;
   const have = new Set(snap.tasks.map(t => t.key.split(':')[1]));
   const ph = phaseOf(p, today); if (!FILLERS[ph]) return null;
-  const extra = buildDay(p, today, ph, Math.floor(Math.random() * 50), true, 15).concat(buildDay(p, today, ph, Math.floor(Math.random() * 50) + 1, true, 15));
+  const q = Object.assign({}, p, { others: [] });   // extras come from the site, never another copy of a book or class task
+  const extra = buildDay(q, today, ph, Math.floor(Math.random() * 50), true, 15).concat(buildDay(q, today, ph, Math.floor(Math.random() * 50) + 1, true, 15));
   const t = extra.find(x => !have.has(x.key.split(':')[1]) && x.key.split(':')[1] !== 'catch') || extra[0]; if (!t) return null;
   const k = snap.tasks.filter(x => /:more\d+$/.test(x.key)).length + 1;
   const add = Object.assign({}, t, { key: today + ':more' + k, bonus: true, why: 'Extra, because you finished. Stop whenever you like: rest counts too.' });
@@ -352,5 +394,5 @@ function outline(p){
   }
   return { I, phases };
 }
-window.Plan = { PACES, srcText, LEVELS, LEVEL_SCORE, DAYNAMES, MIN_OPTS, budgetFor, moreFor, make, edit, info, phaseOf, tasksFor, weekView, outline, PHASE_NAMES, PHASE_GOALS };
+window.Plan = { PACES, srcText, LEVELS, LEVEL_SCORE, DAYNAMES, MIN_OPTS, OTHER_TYPES, BASIC_SECS, budgetFor, moreFor, make, edit, info, phaseOf, tasksFor, weekView, outline, PHASE_NAMES, PHASE_GOALS };
 })();

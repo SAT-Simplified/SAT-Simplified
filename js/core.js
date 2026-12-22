@@ -1533,6 +1533,139 @@ const GEN = (() => {
       const s = ri(r, 2, 9), V = s * s * s;
       return mcOrSpr(r, String(s), [num(Math.round(V / 3 * 10) / 10), num(Math.round(Math.sqrt(V) * 10) / 10), String(s * s)], .75, `A cube has a volume of ${V} cubic centimeters. What is the length of one edge of the cube, in centimeters?`, `A cube's volume is $s^{3}$, so $s^{3} = ${V}$: you need the number that times itself three times makes ${V} (the cube root). Since $${s} \\times ${s} \\times ${s} = ${V}$, $s = ${s}$.<br><br><b>Traps:</b> ${num(Math.round(V / 3 * 10) / 10)} divides by 3 instead of taking the cube root. ${num(Math.round(Math.sqrt(V) * 10) / 10)} takes the square root.`, { _p:{ s } });
     } });
+  /* ---------- Basics (tier 1, basic:true): skills the SAT builds on. Only used by the Basics page practice, never mixed into SAT sets ---------- */
+  const lcm = (a, b) => a / gcd(a, b) * b;
+  const dec = x => num(Math.round(x * 1e6) / 1e6);
+  const par = v => v < 0 ? '(' + v + ')' : String(v);
+
+  add({ id:'fracop', domain:'Algebra', skill:'Basics: fractions', tier:1, basic:true, t:[30,75], trap:'Added the tops and the bottoms',
+    make(r){
+      const op = pick(r, ['+', '+', '-', '*', '/']);
+      const b = pick(r, [2, 3, 4, 5, 6, 8]), d = pick(r, [2, 3, 4, 5, 6, 8, 10, 12]);
+      const a = ri(r, 1, b - 1), c = ri(r, 1, d - 1);
+      if (gcd(a, b) !== 1 || gcd(c, d) !== 1) return null;
+      const L = lcm(b, d), A = a * (L / b), C = c * (L / d);
+      let N, D, steps, traps;
+      const F = (n, m) => fracTex(n, m);
+      if (op === '+' || op === '-'){
+        N = op === '+' ? A + C : A - C; D = L;
+        steps = `To ${op === '+' ? 'add' : 'subtract'} fractions, they need the same bottom number (the denominator). The smallest number both ${b} and ${d} go into is ${L}.<br>` +
+          `Rewrite each fraction with ${L} on the bottom: $\\frac{${a}}{${b}} = \\frac{${A}}{${L}}$ and $\\frac{${c}}{${d}} = \\frac{${C}}{${L}}$.<br>` +
+          `Now ${op === '+' ? 'add' : 'subtract'} only the tops: $\\frac{${A} ${op} ${C}}{${L}} = \\frac{${N}}{${L}}$${gcd(Math.abs(N), L) > 1 ? `, which simplifies to $${F(N, D)}$` : ''}.`;
+        traps = op === '+' ? [F(a + c, b + d), F(a + c, b * d), F(a * c, b * d), F(A + C + 1, L)] : [b !== d ? F(a - c, b - d) : F(a - c, b + d), F(A + C, L), F(a - c, b * d), F(C - A, L)];
+      } else if (op === '*'){
+        N = a * c; D = b * d;
+        steps = `To multiply fractions, multiply the tops and multiply the bottoms: $\\frac{${a} \\times ${c}}{${b} \\times ${d}} = \\frac{${N}}{${D}}$${gcd(N, D) > 1 ? `, which simplifies to $${F(N, D)}$` : ''}. (No common denominator needed for multiplying.)`;
+        traps = [F(a * d, b * c), F(a + c, b + d), F(A + C, L), F(a * c, b + d)];
+      } else {
+        N = a * d; D = b * c;
+        steps = `To divide by a fraction, keep the first fraction, flip the second one, and multiply: $\\frac{${a}}{${b}} \\times \\frac{${d}}{${c}} = \\frac{${N}}{${D}}$${gcd(N, D) > 1 ? `, which simplifies to $${F(N, D)}$` : ''}.`;
+        traps = [F(a * c, b * d), F(b * c, a * d), F(a + c, b + d), F(A - C || 1, L)];
+      }
+      const sym = { '+': '+', '-': '-', '*': '\\times', '/': '\\div' }[op];
+      const key = F(N, D), val = N / D;
+      const prompt = `What is the value of $\\frac{${a}}{${b}} ${sym} \\frac{${c}}{${d}}$?`;
+      const expl = steps + `<br><br><b>Check with decimals:</b> $\\frac{${a}}{${b}} \\approx ${dec(Math.round(a / b * 1000) / 1000)}$ and $\\frac{${c}}{${d}} \\approx ${dec(Math.round(c / d * 1000) / 1000)}$; ${op === '+' ? 'their sum' : op === '-' ? 'their difference' : op === '*' ? 'their product' : 'dividing them gives'} about ${dec(Math.round(val * 1000) / 1000)}, and so does $${key}$.` +
+        (op === '+' ? `<br><b>Trap:</b> $${F(a + c, b + d)}$ adds the tops and the bottoms. That never works: you only add the tops, after making the bottoms the same.` : op === '/' ? `<br><b>Trap:</b> $${F(a * c, b * d)}$ multiplies without flipping the second fraction.` : '');
+      const ch = [key].concat(traps).map(v => '$' + v + '$');
+      const o = mc(r, ch[0], ch.slice(1)); if (!o) return null;
+      return Object.assign({ prompt, explanation: expl, _p:{ a, b, c, d, op } }, o);
+    } });
+
+  add({ id:'negops', domain:'Algebra', skill:'Basics: negative numbers', tier:1, basic:true, t:[25,60], trap:'Lost track of a minus sign',
+    make(r){
+      const f = ri(r, 0, 4), a = ri(r, 2, 15), b = ri(r, 2, 12);
+      let expr, js, key, rule, traps;
+      if (f === 0){ const x = pick(r, [-1, 1]) * a; expr = `${x} - (-${b})`; js = `${x} - (-${b})`; key = x + b; rule = `Subtracting a negative is the same as adding: $${x} - (-${b}) = ${x} + ${b} = ${key}$.`; traps = [x - b, -(x + b), -x + b]; }
+      else if (f === 1){ const s1 = pick(r, [-1, 1]), s2 = s1 < 0 ? pick(r, [-1, 1]) : -1; const x = s1 * a, y = s2 * b; expr = `${par(x)} \\times ${par(y)}`; js = `(${x}) * (${y})`; key = x * y; rule = `Multiply the numbers: $${a} \\times ${b} = ${a * b}$. Then the sign: ${x < 0 && y < 0 ? 'negative times negative is <b>positive</b>' : 'one negative and one positive make a <b>negative</b>'}. So the answer is $${key}$.`; traps = [-key, x + y, s1 * s2 > 0 ? -(a + b) : a + b]; }
+      else if (f === 2){ expr = `-${a} + ${b}`; js = `-${a} + ${b}`; key = b - a; rule = `Start at $-${a}$ on the number line and move ${b} to the right. That lands on $${key}$. (Another way: it's the same as $${b} - ${a}$.)`; traps = [a - b, -a - b, a + b]; }
+      else if (f === 3){ expr = `-${a} - ${b}`; js = `-${a} - ${b}`; key = -a - b; rule = `Start at $-${a}$ and move ${b} more to the left: $-${a} - ${b} = ${key}$. Going further left makes the number more negative.`; traps = [a + b, b - a, a - b]; }
+      else { const s1 = pick(r, [-1, 1]), s2 = s1 < 0 ? pick(r, [-1, 1]) : -1; const top = s1 * a * b, bot = s2 * b; expr = `${par(top)} \\div ${par(bot)}`; js = `(${top}) / (${bot})`; key = top / bot; rule = `Divide the numbers: $${a * b} \\div ${b} = ${a}$. Then the sign: ${top < 0 && bot < 0 ? 'negative divided by negative is <b>positive</b>' : 'one negative and one positive make a <b>negative</b>'}. So the answer is $${key}$.`; traps = [-key, top + bot, top * bot]; }
+      const prompt = `What is the value of $${expr}$?`;
+      const expl = rule + `<br><br><b>Sign rules to remember:</b> subtracting a negative = adding. Negative × negative = positive. Negative × positive = negative. (Division follows the same sign rules.)`;
+      return mcOrSpr(r, String(key), traps.map(String), .75, prompt, expl, { _p:{ js } });
+    } });
+
+  add({ id:'orderops', domain:'Algebra', skill:'Basics: order of operations', tier:1, basic:true, t:[30,70], trap:'Worked left to right instead of following the order of operations',
+    make(r){
+      const f = ri(r, 0, 5), a = ri(r, 2, 12), b = ri(r, 2, 9), c = ri(r, 2, 9), d = ri(r, 2, 9);
+      let expr, js, key, steps, wrong;
+      if (f === 0){ expr = `${a} + ${b} \\times ${c}`; js = `${a} + ${b} * ${c}`; key = a + b * c; wrong = (a + b) * c; steps = `Multiply first: $${b} \\times ${c} = ${b * c}$. Then add: $${a} + ${b * c} = ${key}$.`; }
+      else if (f === 1){ const big = a + b * c + ri(r, 1, 20); expr = `${big} - ${b} \\times ${c}`; js = `${big} - ${b} * ${c}`; key = big - b * c; wrong = (big - b) * c; steps = `Multiply first: $${b} \\times ${c} = ${b * c}$. Then subtract: $${big} - ${b * c} = ${key}$.`; }
+      else if (f === 2){ expr = `(${a} + ${b}) \\times ${c} - ${d}`; js = `(${a} + ${b}) * ${c} - ${d}`; key = (a + b) * c - d; wrong = a + b * c - d; steps = `Parentheses first: $${a} + ${b} = ${a + b}$. Then multiply: $${a + b} \\times ${c} = ${(a + b) * c}$. Then subtract: $${(a + b) * c} - ${d} = ${key}$.`; }
+      else if (f === 3){ const k = ri(r, 2, 9), cc = d * k; expr = `${a} \\times ${b} - ${cc} \\div ${d}`; js = `${a} * ${b} - ${cc} / ${d}`; key = a * b - k; wrong = (a * b - cc) / d; if (!Number.isInteger(wrong)) wrong = a * b - cc + d; steps = `Multiply and divide first: $${a} \\times ${b} = ${a * b}$ and $${cc} \\div ${d} = ${k}$. Then subtract: $${a * b} - ${k} = ${key}$.`; }
+      else if (f === 4){ expr = `${a} + ${b}^{2}`; js = `${a} + ${b} ** 2`; key = a + b * b; wrong = (a + b) * (a + b); steps = `Exponent first: $${b}^{2} = ${b} \\times ${b} = ${b * b}$. Then add: $${a} + ${b * b} = ${key}$.`; }
+      else { const big = a + 10; expr = `${big} - ${b} + ${c}`; js = `${big} - ${b} + ${c}`; key = big - b + c; wrong = big - (b + c); steps = `Adding and subtracting have the same rank, so go left to right: $${big} - ${b} = ${big - b}$, then $${big - b} + ${c} = ${key}$.`; }
+      const traps = [wrong, key + 1 === wrong ? key - 2 : key + 1, f === 4 ? 2 * b + a : a * b + c, key - b === wrong ? key + b + 1 : key - b].map(String);
+      const prompt = `What is the value of $${expr}$?`;
+      const expl = steps + `<br><br><b>The order:</b> parentheses first, then exponents, then multiply and divide (left to right), then add and subtract (left to right).` + (wrong !== key ? `<br><b>Trap:</b> ${wrong} comes from doing the steps in the wrong order.` : '');
+      return mcOrSpr(r, String(key), traps, .75, prompt, expl, { _p:{ js } });
+    } });
+
+  add({ id:'pctbasic', domain:'Problem-Solving and Data Analysis', skill:'Basics: percents', tier:1, basic:true, t:[30,70], trap:'Moved the decimal point the wrong number of places',
+    make(r){
+      const f = ri(r, 0, 2);
+      if (f === 0){
+        const P = pick(r, [10, 20, 25, 50, 75, 5, 30, 40, 60, 200]), N = pick(r, [20, 40, 60, 80, 120, 160, 200, 240, 300, 400]);
+        const key = P * N / 100; if (!Number.isInteger(key)) return null;
+        const prompt = `What is ${P}% of ${N}?`;
+        const expl = `Percent means "out of 100", so ${P}% $= \\frac{${P}}{100} = ${dec(P / 100)}$. Multiply: $${dec(P / 100)} \\times ${N} = ${key}$.<br><br><b>Shortcuts:</b> 10% of a number = move the decimal point one place left (10% of ${N} is ${N / 10}). 50% = half. 25% = a quarter.<br><b>Check:</b> ${P < 100 ? `${P}% is less than all of it, so the answer must be less than ${N}` : `${P}% is more than all of it, so the answer must be more than ${N}`}. ${key} ✓`;
+        return mcOrSpr(r, String(key), [num(P * N / 10), String(N - key), String(N + key), String(P + N)], .7, prompt, expl, { _p:{ f, P, N } });
+      }
+      if (f === 1){
+        const P = pick(r, [3, 7, 12, 35, 45, 60, 8, 125, 150, 2.5]);
+        const prompt = `Which of the following is equal to ${num(P)}%?`;
+        const expl = `To turn a percent into a decimal, divide by 100: move the decimal point two places to the left. $${num(P)}\\% = ${dec(P / 100)}$.<br><br><b>Check:</b> 100% = 1, so ${num(P)}% should be ${P < 100 ? 'less than 1' : 'more than 1'}. ${dec(P / 100)} ✓<br><b>Traps:</b> ${dec(P / 10)} moves the point only one place; ${dec(P / 1000)} moves it three.`;
+        const o = mc(r, dec(P / 100), [dec(P / 10), dec(P / 1000), num(P)]); if (!o) return null;
+        return Object.assign({ prompt, explanation: expl, _p:{ f, P } }, o);
+      }
+      const P = pick(r, [10, 20, 25, 40, 50, 60, 75, 80]), B = pick(r, [20, 40, 60, 80, 120, 200, 400]), A = P * B / 100; if (!Number.isInteger(A)) return null;
+      const prompt = `${A} is what percent of ${B}?`;
+      const expl = `Divide the part by the whole, then multiply by 100: $\\frac{${A}}{${B}} = ${dec(A / B)}$, and $${dec(A / B)} \\times 100 = ${P}$. So ${A} is ${P}% of ${B}.<br><br><b>Check:</b> ${P}% of ${B} is $${dec(P / 100)} \\times ${B} = ${A}$ ✓`;
+      const o = mc(r, P + '%', [dec(A / B) + '%', (100 - P) + '%', A + '%', (P * 10) + '%', (P / 2) + '%']); if (!o) return null;
+      return Object.assign({ prompt, explanation: expl, _p:{ f, P, A, B } }, o);
+    } });
+
+  add({ id:'decfrac', domain:'Problem-Solving and Data Analysis', skill:'Basics: decimals and fractions', tier:1, basic:true, t:[30,70], trap:'Put the decimal point in the wrong place',
+    make(r){
+      const f = ri(r, 0, 2);
+      if (f === 0){
+        const b = pick(r, [4, 5, 8, 20, 25]), a = ri(r, 1, b - 1); if (gcd(a, b) !== 1) return null;
+        const key = dec(a / b);
+        const prompt = `Which decimal is equal to $\\frac{${a}}{${b}}$?`;
+        const expl = `A fraction is a division: $\\frac{${a}}{${b}} = ${a} \\div ${b} = ${key}$. (Use the calculator if you like: it's allowed on the whole Math section.)<br><br><b>Check:</b> $${key} \\times ${b} = ${a}$ ✓<br><b>Trap:</b> ${dec(+('0.' + a + '' + b))} just writes the two numbers after the decimal point. That isn't how fractions work.`;
+        const o = mc(r, key, [dec(+('0.' + a + '' + b)), dec(Math.round(b / a * 100) / 100), dec(a / b * 10), dec(a / b / 10)]); if (!o) return null;
+        return Object.assign({ prompt, explanation: expl, _p:{ f, a, b } }, o);
+      }
+      if (f === 1){
+        const m = ri(r, 2, 9), n = ri(r, 2, 9), key = dec(m * n / 100);
+        const prompt = `What is the value of $${dec(m / 10)} \\times ${dec(n / 10)}$?`;
+        const expl = `Multiply as if there were no decimal points: $${m} \\times ${n} = ${m * n}$. Now count the digits after the decimal points in the question: one in ${dec(m / 10)} and one in ${dec(n / 10)}, so two in total. Put the point two places from the right: ${key}.<br><br><b>Check:</b> both numbers are less than 1, so the answer must be smaller than each of them. ${key} ✓`;
+        const o = mc(r, key, [dec(m * n / 10), dec(m * n / 1000), dec((m + n) / 10)]); if (!o) return null;
+        return Object.assign({ prompt, explanation: expl, _p:{ f, m, n } }, o);
+      }
+      const A = ri(r, 11, 59), B = ri(r, 11, 99); if (A % 10 === 0 || B % 10 === 0) return null;
+      const key = dec(A / 10 + B / 100);
+      const prompt = `What is the value of $${dec(A / 10)} + ${dec(B / 100)}$?`;
+      const expl = `Line up the decimal points (write ${dec(A / 10)} as ${(A / 10).toFixed(2)}):<br>${(A / 10).toFixed(2)} + ${(B / 100).toFixed(2)} = ${(A / 10 + B / 100).toFixed(2)}.<br><br><b>Trap:</b> ${dec((A + B) / 100)} adds the digits without lining up the decimal points.`;
+      const o = mc(r, key, [dec((A + B) / 100), dec((A + B) / 10), dec(A / 100 + B / 10)]); if (!o) return null;
+      return Object.assign({ prompt, explanation: expl, _p:{ f, A, B } }, o);
+    } });
+
+  add({ id:'onestep', domain:'Algebra', skill:'Basics: solving equations', tier:1, basic:true, t:[25,60], trap:'Did the same operation instead of the opposite one',
+    make(r){
+      const f = ri(r, 0, 4), x = ri(r, -8, 20), a = ri(r, 2, 12);
+      let eq, lhs, rhs, steps, traps;
+      if (f === 0){ const b = x + a; eq = `x + ${a} = ${b}`; lhs = `x + ${a}`; rhs = b; steps = `$x$ has ${a} added to it, so do the opposite: subtract ${a} from both sides. $x = ${b} - ${a} = ${x}$.`; traps = [b + a, a - b, b]; }
+      else if (f === 1){ const b = x - a; eq = `x - ${a} = ${b}`; lhs = `x - ${a}`; rhs = b; steps = `$x$ has ${a} subtracted from it, so do the opposite: add ${a} to both sides. $x = ${b} + ${a} = ${x}$.`; traps = [b - a, -x, a]; }
+      else if (f === 2){ const b = a * x; eq = `${a}x = ${b}`; lhs = `${a} * x`; rhs = b; steps = `$${a}x$ means ${a} times $x$, so do the opposite: divide both sides by ${a}. $x = ${b} \\div ${a} = ${x}$.`; traps = [b * a, b - a, b + a]; }
+      else if (f === 3){ const xx = a * ri(r, -3, 6), b = xx / a; eq = `\\frac{x}{${a}} = ${b}`; lhs = `x / ${a}`; rhs = b; steps = `$x$ is divided by ${a}, so do the opposite: multiply both sides by ${a}. $x = ${b} \\times ${a} = ${xx}$.`; traps = [num(b / a), b + a, b - a]; return mcOrSpr(r, String(xx), traps.map(String), .75, `$${eq}$<br><br>What value of $x$ makes this equation true?`, steps + `<br><br><b>Check:</b> put it back in: $\\frac{${xx}}{${a}} = ${b}$ ✓<br><b>The idea:</b> whatever is being done to $x$, undo it by doing the opposite to both sides.`, { _p:{ lhs, rhs } }); }
+      else { const b = a + x; eq = `${a} + x = ${b}`; lhs = `${a} + x`; rhs = b; steps = `Subtract ${a} from both sides: $x = ${b} - ${a} = ${x}$.`; traps = [b + a, a - b, a]; }
+      const prompt = `$${eq}$<br><br>What value of $x$ makes this equation true?`;
+      const expl = steps + `<br><br><b>Check:</b> put ${x} back in for $x$ and the two sides match.<br><b>The idea:</b> whatever is being done to $x$, undo it by doing the opposite to both sides.`;
+      return mcOrSpr(r, String(x), traps.map(String), .75, prompt, expl, { _p:{ lhs, rhs } });
+    } });
+
   const byId = Object.fromEntries(T.map(t => [t.id, t]));
   function make(tid, seed){
     const t = byId[tid]; if (!t) return null;
@@ -1546,8 +1679,8 @@ const GEN = (() => {
   function fromId(qid){ const [tid, s] = String(qid).split(':'); return make(tid, +s); }
   function batch(n, opts){
     opts = opts || {};
-    let pool = T.filter(t => (!opts.domain || t.domain === opts.domain) && (!opts.maxTier || t.tier <= opts.maxTier) && (!opts.minTier || t.tier >= opts.minTier) && (!opts.fig || t.fig));
-    if (!pool.length) pool = T.slice();
+    let pool = T.filter(t => (!t.basic || opts.basic) && (!opts.domain || t.domain === opts.domain) && (!opts.maxTier || t.tier <= opts.maxTier) && (!opts.minTier || t.tier >= opts.minTier) && (!opts.fig || t.fig));
+    if (!pool.length) pool = T.filter(t => !t.basic);
     const out = [], used = new Set(opts.avoid || []);
     let guard = 0;
     // round-robin over shuffled templates so a batch has variety
@@ -1559,7 +1692,7 @@ const GEN = (() => {
     }
     return out;
   }
-  return { templates: T, make, fromId, batch };
+  return { templates: T, make, fromId, batch, BASIC: new Set(T.filter(t => t.basic).map(t => t.id)) };
 })();
 
 /* ---- exports for the site ---- */

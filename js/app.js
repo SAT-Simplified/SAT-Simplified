@@ -42,6 +42,8 @@ function launch(spec){
   if (kind === 'grammar'){ location.hash = '#/learn/grammar?open=' + rest[0]; return; }
   if (kind === 'learn'){ const [page, anchor] = (rest[0] || '').split('#'); location.hash = '#/learn' + (page ? '/' + page : '') + (anchor ? '?open=' + anchor : ''); return; }
   if (kind === 'mistakes'){ location.hash = '#/mistakes'; return; }
+  if (kind === 'share'){ location.hash = '#/share'; return; }
+  if (kind === 'gen'){ const items = Ss.genFrom((rest[0] || '').split(','), +rest[1] || 10); if (!items.length){ toast('Couldn\'t make those questions. Try again.'); return; } Ss.start({ title: 'Basics practice', section: 'Math', kind: 'gym', mode: 'check', items }); return; }
   if (kind === 'scores'){ location.hash = '#/scores'; return; }
   if (kind === 'url'){ window.open(rest.join(':'), '_blank', 'noopener'); return; }
 }
@@ -178,12 +180,41 @@ ROUTES.start = (parts, params) => {
   <label class="chk"><input type="checkbox" name="dressSave" ${p.dressSave === false ? '' : 'checked'}> Save my last unused official test for a dress rehearsal 4 days before the real test</label>
   <label class="chk"><input type="checkbox" name="extras" ${p.extras === false ? '' : 'checked'}> If I run out of official tests, add free extra tests: this site's 2 practice tests, then Princeton Review's free test. (Untick to use only official tests. Doesn't apply to the last option.)</label>
   </fieldset>
+  ${othersFieldset(p.others || [])}
   <div id="planPreview" class="preview"></div>
   <div class="row"><button class="btn pri big" data-act="saveplan" data-mode="${cur && !isNew ? 'edit' : 'new'}">${cur && !isNew ? 'Save changes' : cur ? 'Start this new plan' : 'Save my plan'}</button>${cur && !isNew ? '<a class="btn ghost" href="#/today">Cancel</a>' : ''}</div>
   ${cur && !isNew ? `<p class="muted small">Don't want a plan at all? <button class="lnk" data-act="delplan">Stop using a plan</button> (it moves to Past plans; nothing you've done is deleted).</p>` : ''}
   ${pastPlans()}
   </form></section>`;
 };
+/* "Anything else you're using?": a prep book, class, tutor or app gets its own time; the site plans around it */
+const OTH_REC = {
+  bookm: 'Worth it if your math misses are mostly "I didn\'t know how to do it" (often math scores below about 600): the book teaches topics step by step. Not worth it if your misses are mostly careless or about running out of time; timed practice and reviewing your mistakes fix those. The plan points you to the chapter for your weakest math area, and on those days gives the site\'s time to Reading and Writing (plus timed math). Save the book\'s full tests for after your free Bluebook tests.',
+  bookr: 'Worth it if you often don\'t know the grammar rule or the question type. Not worth it if you know them and still miss questions from rushing. The plan points you to the chapter for your weakest Reading and Writing skill, and on those days gives the site\'s time to math (plus timed Reading and Writing). Save the book\'s full tests for after your free Bluebook tests.',
+  bookb: 'Use it for lessons on what you don\'t know yet. The plan alternates math and Reading and Writing chapters, picked from your weakest areas, and fills the rest with practice here. Save its full tests for after your free Bluebook tests.',
+  class: 'The plan gives your class its own time and fills the rest. If the class gives full practice tests, tell your teacher which Bluebook tests you\'ve already used so you don\'t repeat one.',
+  tutor: 'Before each session, send your tutor a progress link (Menu → Share with your tutor): they\'ll see your misses and your plan. Ask them to use Bluebook tests you haven\'t taken yet.',
+  app: 'Fine for extra questions, as long as they look like the real test (the free official ones are best). Misses from it can be added on Log a test, so they come back here as practice.',
+  other: 'The plan gives it its own time and fills the rest with practice here.' };
+function othersFieldset(list){
+  const row = (o, i) => `<div class="othone" data-oth="${i}" ${i > 0 && !o.type ? 'hidden' : ''}>
+    <div class="othrow"><label>What is it?<select name="othType" data-othtype="${i}"><option value="">(nothing)</option>${P.OTHER_TYPES.map(([id, t]) => `<option value="${id}" ${o.type === id ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label>Its name (optional)<input name="othName" maxlength="40" value="${esc(o.name || '')}" placeholder="e.g. a book's title"></label>
+    <label>Minutes a day<select name="othMins">${[15, 20, 30, 45, 60, 90].map(m => `<option value="${m}" ${(+o.mins || 30) === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+    <button class="lnk othdel" data-act="othclear" data-i="${i}" type="button">Remove</button></div>
+    <div class="daysel small"><span>Only on these days (leave all unticked for every study day)</span>${P.DAYNAMES.map((d, j) => `<label class="chip"><input type="checkbox" name="othDays${i}" value="${j}" ${(o.days || []).includes(j) ? 'checked' : ''}>${d}</label>`).join('')}</div>
+    <p class="othrec" id="othrec${i}" ${o.type ? '' : 'hidden'}>${o.type ? OTH_REC[o.type] : ''}</p></div>`;
+  const rows = [0, 1, 2].map(i => list[i] || {});
+  return `<fieldset class="others"><legend>6. Anything else you're using? (optional)</legend>
+  <p class="muted small">A prep book, a class, a tutor or another app. The plan gives it its own minutes each day (taken out of your time above), adds a task for it with exactly what to do, and fills the rest of your time here with what it doesn't cover.</p>
+  ${rows.map(row).join('')}
+  <button class="btn sm ghost" type="button" data-act="othadd" ${rows.every(o => o.type) ? 'hidden' : ''}>+ Add another</button>
+  <p class="muted small" id="othWarn"></p></fieldset>`;
+}
+function readOthers(fd){
+  const types = fd.getAll('othType'), names = fd.getAll('othName'), mins = fd.getAll('othMins');
+  return types.map((t, i) => t ? { type: t, name: (names[i] || '').trim(), mins: +mins[i] || 30, days: fd.getAll('othDays' + i).map(Number) } : null).filter(Boolean);
+}
 function readPlanForm(){
   const f = $('#planForm'); if (!f) return null;
   const fd = new FormData(f);
@@ -191,10 +222,13 @@ function readPlanForm(){
   if (!testDate || testDate <= St.ymd()) return { err: 'Pick a test date in the future.' };
   let minutes = fd.get('minutes'); if (minutes === 'custom') minutes = Math.max(10, Math.min(300, +fd.get('minutesCustom') || 60));
   return { level: fd.get('level'), testDate, target: fd.get('target'), minutes, minutesAlt: fd.get('minutesAlt') || null, altDays: fd.getAll('altDays').map(Number), days: fd.getAll('days').map(Number), testDay: +fd.get('testDay'),
-    pace: fd.get('pace') || 'build', bbDone: fd.getAll('bbDone').map(Number), dressSave: fd.get('dressSave') === 'on', extras: fd.get('extras') === 'on' };
+    pace: fd.get('pace') || 'build', bbDone: fd.getAll('bbDone').map(Number), dressSave: fd.get('dressSave') === 'on', extras: fd.get('extras') === 'on', others: readOthers(fd) };
 }
 function planPreview(){
   const o = readPlanForm(); const box = $('#planPreview'); if (!box) return;
+  $$('[data-othtype]').forEach(sel => { const i = sel.dataset.othtype, rec = document.getElementById('othrec' + i); if (rec){ rec.hidden = !sel.value; rec.textContent = sel.value ? OTH_REC[sel.value] : ''; } });
+  const w = $('#othWarn'); if (w && o && !o.err){ const om = (o.others || []).filter(x => !x.days.length).reduce((a, x) => a + x.mins, 0), left = +o.minutes - om;
+    w.innerHTML = !om ? '' : left < 15 ? `<span class="bad">That leaves ${Math.max(0, left)} minutes a day for this site. Add more time above, or fewer minutes for the other material: the plan needs at least 15 minutes for practice and your mistakes.</span>` : `That leaves <b>${left} minutes</b> a day for this site's tasks.`; }
   if (!o || o.err){ box.innerHTML = o ? `<p class="bad">${o.err}</p>` : ''; return; }
   const p = mkPlan(o); const { I, phases } = P.outline(p);
   // under each option: what it would mean for these exact dates
@@ -307,10 +341,15 @@ ROUTES.calendar = (parts, params) => {
 afterHooks.calendar = () => { if (/[?&]d=/.test(location.hash) && innerWidth < 900){ const el = document.getElementById('dayPanel'); if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); } };
 
 /* ============ TODAY ============ */
+/* numbered steps for a task, folded away until asked for (steps hold trusted markup written in howto.js) */
+function howBlock(t){
+  const st = window.HowTo && window.HowTo.steps(t);
+  return st && st.length ? `<details class="how"><summary>How to do this</summary><ol>${st.map(x => `<li>${x}</li>`).join('')}</ol></details>` : '';
+}
 function taskRow(t){
   const done = !!St.state.done[t.key];
   const btn = t.launch ? `<button class="btn sm ${done ? 'ghost' : 'pri'}" data-launch="${esc(t.launch)}" data-task="${esc(t.key)}" data-tt="${esc(t.text.slice(0, 140))}" data-tm="${t.mins || 0}">Start</button>` : t.ext ? `<a class="btn sm ${done ? 'ghost' : 'pri'}" href="${esc(t.ext)}" target="_blank" rel="noopener">Open ↗</a>` : '';
-  return `<li class="task${done ? ' done' : ''}${t.bonus ? ' bonus' : ''}"><label class="tk"><input type="checkbox" data-done="${esc(t.key)}" data-t="${esc(t.text.slice(0, 140))}" data-m="${t.mins || 0}" ${done ? 'checked' : ''}><span>${esc(t.text)}${t.mins ? ` <small>${t.mins} min</small>` : ''}${t.bonus ? ' <small class="pill">bonus</small>' : ''}${t.why ? `<span class="why">${esc(t.why)}</span>` : ''}</span></label>${btn}</li>`;
+  return `<li class="task${done ? ' done' : ''}${t.bonus ? ' bonus' : ''}"><label class="tk"><input type="checkbox" data-done="${esc(t.key)}" data-t="${esc(t.text.slice(0, 140))}" data-m="${t.mins || 0}" ${done ? 'checked' : ''}><span>${esc(t.text)}${t.mins ? ` <small>${t.mins} min</small>` : ''}${t.bonus ? ' <small class="pill">bonus</small>' : ''}${t.why ? `<span class="why">${esc(t.why)}</span>` : ''}</span></label>${btn}${howBlock(t)}</li>`;
 }
 function assignmentTasks(ds){
   const a = St.state.tutor.assignment; if (!a) return [];
@@ -573,6 +612,8 @@ document.addEventListener('click', e => {
   else if (act === 'copyai') window.App2.copyAI();
   else if (act === 'progresscode') window.App2.progressCode();
   else if (act === 'daymins'){ const m = +a.dataset.m, today = St.ymd(), p = St.state.plan; if (p && m === P.budgetFor(Object.assign({}, p), today) && !St.state.dayMins[today]) return; if (p && m === +p.minutes && !(p.altDays || []).includes(new Date().getDay())) delete St.state.dayMins[today]; else St.state.dayMins[today] = m; St.save(); toast(`Today's list now fills about ${fmtMin(m)}. Ticked tasks stay ticked.`); route(); }
+  else if (act === 'othadd'){ const next = $$('.othone[hidden]')[0]; if (next) next.hidden = false; if (!$$('.othone[hidden]').length) a.hidden = true; planPreview(); }
+  else if (act === 'othclear'){ const box = $(`.othone[data-oth="${a.dataset.i}"]`); if (box){ box.querySelectorAll('select[name=othType]').forEach(x => { x.value = ''; }); box.querySelectorAll('input[name=othName]').forEach(x => { x.value = ''; }); box.querySelectorAll('input[type=checkbox]').forEach(x => { x.checked = false; }); if (a.dataset.i !== '0') box.hidden = true; const add = $('[data-act=othadd]'); if (add) add.hidden = false; planPreview(); } }
   else if (act === 'keepgoing'){ const t = St.state.plan && P.moreFor(St.state.plan); if (!t) return toast('That\'s everything for today. Rest well.'); toast('Added one more task.'); route(); }
   else if (act === 'registered'){ const d = a.dataset.d; St.state.profile.registered = Object.assign({}, St.state.profile.registered, { [d]: true }); St.save(); route(); }
   else if (window.App3 && window.App3.act && window.App3.act(act, a)) {}

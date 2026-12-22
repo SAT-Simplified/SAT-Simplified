@@ -12,8 +12,8 @@ const SHARE = { 'Words in Context': .15, 'Text Structure and Purpose': .09, 'Cro
   'Algebra': .35, 'Advanced Math': .35, 'Problem-Solving and Data Analysis': .15, 'Geometry and Trigonometry': .15 };
 const PER_TEST = { RW: 54, Math: 44 };          // questions per full test
 const PTS = { RW: 10, Math: 13 };               // rough scaled points per question (600-point range spread over the section)
-const PRIOR = { new: .45, base: .55, mid: .65, high: .75, top: .82 };
-const BASE_BAND = { new: 0, base: 1, mid: 2, high: 3, top: 3 };
+const PRIOR = { basics: .35, new: .45, base: .55, mid: .65, high: .75, top: .82 };
+const BASE_BAND = { basics: 0, new: 0, base: 1, mid: 2, high: 3, top: 3 };
 const TIERS = [[1, 2], [1, 3], [2, 4], [3, 4]];          // question tiers: 1 easy … 4 hardest
 const BAND_NAME = ['easier', 'easy to medium', 'medium to hard', 'hard'];
 const secOf = k => St.MATH_DOMAINS.includes(k) ? 'Math' : 'RW';
@@ -22,6 +22,8 @@ const planLevel = () => (St.state.plan && St.state.plan.level) || St.state.profi
 
 let memo = null, memoAt = 0;
 /* recompute at most once a second (pages call this many times while drawing) */
+/* Basics-page questions (fractions, negatives…) are below SAT level: they don't count toward the SAT skill model */
+const isBasic = id => { const B = window.SAT && window.SAT.GEN && window.SAT.GEN.BASIC; return !!(B && B.has(String(id).split(':')[0])); };
 function model(){
   if (memo && Date.now() - memoAt < 1000) return memo;
   const st = St.state, lvl = planLevel(), prior = PRIOR[lvl] ?? .6;
@@ -31,7 +33,7 @@ function model(){
   for (const a of st.attempts){
     const w = Math.pow(.5, ageDays(a.at) / 21);
     for (const it of a.items){
-      if (it.c == null || !it.k || !out[it.k]) continue;
+      if (it.c == null || !it.k || !out[it.k] || isBasic(it.q)) continue;
       const o = out[it.k]; o.n++; o.eff += w; if (it.ok) o.okW += w;
       if (ageDays(a.at) <= 30 && it.s){ const qq = St.q(it.q); if (qq){ o.sec2 += it.s; o.tgt += St.timing(qq)[0]; o.tn++; } }
     }

@@ -9,6 +9,7 @@ const LINKS = {
   bluebook: 'https://bluebook.collegeboard.org/',
   practiceTests: 'https://satsuite.collegeboard.org/practice/practice-tests',
   qb: 'https://satsuitequestionbank.collegeboard.org/',
+  khanGRMath: 'https://www.khanacademy.org/test-prep/get-ready-for-sat-prep-math',
   khan: 'https://www.khanacademy.org/test-prep/digital-sat',
   khanAlg: 'https://www.khanacademy.org/math/algebra',
   dates: 'https://satsuite.collegeboard.org/sat/dates-deadlines',
@@ -71,11 +72,98 @@ function officialPage(){
   <p class="muted small">Links checked ${BLUEBOOK_CHECKED}. If one moves, search College Board's site for its name.</p></section>`;
 }
 
+function basics(){
+  const sec = (id, title, body, ex, tryq, tryA, launch, btn) => `<details class="pb bsec" id="b-${id}"><summary><b>${title}</b></summary>
+${body}
+<div class="callout"><b>Example.</b> ${ex}</div>
+<details class="btry"><summary><b>Try one:</b> ${tryq} <span class="muted small">(tap to see the answer)</span></summary><p>${tryA}</p></details>
+<p><button class="btn sm pri" data-launch="${launch}">${btn}</button></p></details>`;
+  const M = h => h.replace(/\$([^$<]+)\$/g, (m, x) => '<span class="math">' + window.SAT.tex(x) + '</span>');   // this page's math, drawn like question math
+  return wrap('basics', 'Basics', M(`
+<p class="lede">This page is for anyone who finds the SAT hard right now, including students scoring under 800, students who haven't done math in a while, and anyone who just wants the basics explained slowly. Every SAT question is built on a few simple skills. Get these solid and the SAT questions start to make sense.</p>
+<h2>How to use this page</h2>
+<ol class="steps">
+<li><b>Do one section a day,</b> in order. Each takes about 10 minutes to read, then about 10 minutes of practice. Your study plan (if you pick "Under 800" when you make it) gives you the right section each day.</li>
+<li><b>Read the short lesson and the example.</b> Then cover the answer and try the "Try one" question yourself before you tap it.</li>
+<li><b>Press the practice button.</b> The questions are easy on purpose. Read the explanation after each one, even when you get it right.</li>
+<li><b>When to move on:</b> when you get 8 out of 10 right in a section's practice on two different days, go to the next section. Getting fewer? Reread the lesson tomorrow and practice again. That's normal, not a problem.</li>
+</ol>
+<div class="callout"><b>One rule that helps right away:</b> never leave a question blank on the SAT. There's no penalty for a wrong answer, so a guess can only help. On a multiple-choice question with no idea, pick any letter.</div>
+<h2>Math basics</h2>
+${sec('fractions', 'Fractions', `<p>A fraction is a division. $\\frac{3}{4}$ means 3 divided by 4. The top number is the <b>numerator</b>, the bottom is the <b>denominator</b>.</p>
+<ul><li><b>Adding or subtracting:</b> the bottoms must match first. Rewrite both fractions with the same bottom, then add or subtract only the tops.</li>
+<li><b>Multiplying:</b> top times top, bottom times bottom. No matching needed.</li>
+<li><b>Dividing:</b> keep the first fraction, flip the second, then multiply.</li>
+<li><b>Simplifying:</b> divide the top and bottom by the same number. $\\frac{6}{8} = \\frac{3}{4}$ (both divided by 2).</li></ul>`,
+`$\\frac{1}{2} + \\frac{1}{3}$: both 2 and 3 go into 6, so $\\frac{1}{2} = \\frac{3}{6}$ and $\\frac{1}{3} = \\frac{2}{6}$. Add the tops: $\\frac{3 + 2}{6} = \\frac{5}{6}$. (Not $\\frac{2}{5}$: never add the bottoms.)`,
+`$\\frac{2}{3} \\times \\frac{3}{4}$`, `$\\frac{2 \\times 3}{3 \\times 4} = \\frac{6}{12} = \\frac{1}{2}$.`, 'gen:fracop:10', '10 fraction questions')}
+${sec('negatives', 'Negative numbers', `<p>Picture a number line: negative numbers are to the left of 0. Adding moves right, subtracting moves left.</p>
+<ul><li>$-3 + 5 = 2$ (start at $-3$, move 5 right).</li>
+<li>$-3 - 5 = -8$ (start at $-3$, move 5 more left).</li>
+<li><b>Subtracting a negative is adding:</b> $4 - (-6) = 4 + 6 = 10$.</li>
+<li><b>Multiplying and dividing:</b> two negatives make a positive; one negative makes a negative. $(-2)(-7) = 14$, $(-2)(7) = -14$, $-12 \\div 3 = -4$.</li></ul>`,
+`$-9 - (-4)$: subtracting $-4$ is the same as adding 4, so it's $-9 + 4 = -5$.`,
+`$(-6) \\times (-3)$`, `$18$. Two negatives make a positive.`, 'gen:negops:10', '10 negative-number questions')}
+${sec('order', 'Order of operations', `<p>When an expression has several steps, do them in this order:</p>
+<ol><li><b>Parentheses</b> first.</li><li><b>Exponents</b> (like $5^{2} = 25$).</li><li><b>Multiply and divide</b>, left to right.</li><li><b>Add and subtract</b>, left to right.</li></ol>
+<p>Some students remember it as PEMDAS. Multiplying doesn't always come before dividing: they share a step, so go left to right.</p>`,
+`$3 + 4 \\times 2$: multiply first, $4 \\times 2 = 8$, then $3 + 8 = 11$. (Going left to right would give 14, which is wrong.)`,
+`$(6 - 2) \\times 3 + 1$`, `Parentheses: $6 - 2 = 4$. Multiply: $4 \\times 3 = 12$. Add: $12 + 1 = 13$.`, 'gen:orderops:10', '10 order-of-operations questions')}
+${sec('percents', 'Decimals and percents', `<p><b>Percent means "out of 100".</b> 35% means 35 out of 100, which is $0.35$ as a decimal.</p>
+<ul><li><b>Percent to decimal:</b> move the decimal point 2 places left. $7\\% = 0.07$.</li>
+<li><b>Percent of a number:</b> change the percent to a decimal and multiply. 20% of 50 is $0.2 \\times 50 = 10$.</li>
+<li><b>"What percent is A of B?":</b> divide A by B, then multiply by 100. 15 out of 60 is $15 \\div 60 = 0.25$, so 25%.</li>
+<li><b>Fraction to decimal:</b> divide the top by the bottom. $\\frac{3}{8} = 3 \\div 8 = 0.375$. The calculator is allowed on all of SAT Math.</li>
+<li><b>Multiplying decimals:</b> multiply without the points, then put the point back. Count the digits after the points in the question: that's how many go after the point in the answer. $0.3 \\times 0.2 = 0.06$.</li></ul>`,
+`25% of 80: $0.25 \\times 80 = 20$. (Shortcut: 25% is a quarter, and a quarter of 80 is 20.)`,
+`What is 10% of 350?`, `$35$. For 10%, move the decimal point one place left.`, 'gen:pctbasic,decfrac:10', '10 decimal and percent questions')}
+${sec('equations', 'Solving equations', `<p>An equation is a balance: both sides are equal. To find $x$, undo whatever is being done to it, and do the same thing to <b>both sides</b>.</p>
+<ul><li>$x + 7 = 12$: 7 is added, so subtract 7 from both sides. $x = 5$.</li>
+<li>$4x = 28$: $x$ is multiplied by 4, so divide both sides by 4. $x = 7$.</li>
+<li>$\\frac{x}{3} = 6$: $x$ is divided by 3, so multiply both sides by 3. $x = 18$.</li>
+<li><b>Two steps,</b> like $2x + 3 = 11$: undo the adding first (subtract 3: $2x = 8$), then the multiplying (divide by 2: $x = 4$).</li></ul>
+<p><b>Always check:</b> put your answer back in. $2(4) + 3 = 11$ ✓</p>`,
+`$5x - 4 = 21$: add 4 to both sides, $5x = 25$; divide both sides by 5, $x = 5$. Check: $5(5) - 4 = 21$ ✓`,
+`$3x + 2 = 20$`, `Subtract 2: $3x = 18$. Divide by 3: $x = 6$. Check: $3(6) + 2 = 20$ ✓`, 'gen:onestep,lin1:10', '10 equation questions')}
+${sec('tables', 'Tables, averages and rates', `<p>Many SAT questions give you a table or a short story with numbers.</p>
+<ul><li><b>Reading a table:</b> find the row and the column the question names, and put your finger where they meet. Read the titles and the units first.</li>
+<li><b>Average (mean):</b> add all the numbers, then divide by how many numbers there are. The average of 4, 6 and 11 is $21 \\div 3 = 7$.</li>
+<li><b>Rates:</b> "per" means divide. 120 miles in 3 hours is $120 \\div 3 = 40$ miles per hour.</li>
+<li><b>Ratios:</b> 2 to 3 means for every 2 of one thing there are 3 of the other. If there are 10 of the first, there are 15 of the second (both multiplied by 5).</li></ul>`,
+`A car uses 3 gallons of gas to go 90 miles. How far can it go on 5 gallons? $90 \\div 3 = 30$ miles per gallon, and $30 \\times 5 = 150$ miles.`,
+`What is the average of 8, 10 and 15?`, `Add: $8 + 10 + 15 = 33$. Divide by 3: $11$.`, 'gen:mean1,ratio1,conv1:10', '10 table, average and rate questions')}
+<h2>Reading and Writing basics</h2>
+${sec('sentences', 'Sentences and punctuation', `<p>A <b>complete sentence</b> needs a subject (who or what) and a verb (what it does), and it makes sense on its own. "The museum opened in 1990." is complete. "When the museum opened." is not: it leaves you waiting.</p>
+<ul><li><b>Period or semicolon (;)</b>: a complete sentence on <b>both</b> sides. "It rained; the game was canceled."</li>
+<li><b>Comma alone</b> can't join two complete sentences. Add a joining word: "It rained, so the game was canceled."</li>
+<li><b>Colon (:)</b>: a complete sentence before it, then a list or an explanation. "She packed one thing: a camera."</li>
+<li><b>Verbs match their subject.</b> One thing takes "is/has/runs"; more than one takes "are/have/run". Find the real subject: "The <u>box</u> of old letters <b>is</b> heavy" (the box is, not the letters).</li></ul>
+<p>The Grammar Lab has all 18 rules with examples when you're ready for more.</p>`,
+`"The bridge was old___ engineers said it was still safe." A complete sentence is on both sides, so you need a period, a semicolon, or a comma plus a joining word like "but". A comma alone is wrong.`,
+`Which is correct? "The list of names (is / are) on the door."`, `"is". The subject is "list" (one list), not "names".`, 'gym:RW:Standard English Conventions:10:check', '10 punctuation and grammar questions')}
+${sec('reading', 'Finding the main idea', `<p>Most reading questions ask what a passage is mostly about, or what it shows. Here's a way to find the main idea of any short passage:</p>
+<ol><li><b>Read the whole passage once</b>, without stopping to reread.</li>
+<li><b>Ask: who or what is it about?</b> That's the topic.</li>
+<li><b>Ask: what does it say about them?</b> Look for words like <i>but, however, actually, found that</i>: the important point often comes after them.</li>
+<li><b>Say it in 8 words or fewer,</b> in your own words, before you look at the answer choices.</li>
+<li><b>Pick the choice closest to what you said.</b> Wrong choices are often true details that are too small, or ideas the passage never says.</li></ol>`,
+`Passage: "Many people think bats are blind. In fact, most bats can see, and some see colors. They use sound to hunt in the dark, but their eyes help them travel long distances." In 8 words: "Bats aren't blind; their eyes help them travel."`,
+`A passage says: "Old maps show the river once ran a mile east of where it is today. Floods slowly moved it west." What's the main idea, in a few words?`, `Something like: "The river has moved west over time, because of floods."`, 'gym:RW:Central Ideas and Details:10:check', '10 main idea questions')}
+<h2>Want more help with the basics?</h2>
+<ul>
+<li><a href="${LINKS.khanGRMath}" target="_blank" rel="noopener">Khan Academy: Get Ready for SAT Prep: Math ↗</a> is free and made for students who find SAT math too hard right now (Khan Academy suggests it for math scores below 500). Watch a video, try its practice, take the unit quiz.</li>
+<li>On <a href="${LINKS.khan}" target="_blank" rel="noopener">Khan Academy's Digital SAT page ↗</a> there's also a <b>Get Ready for SAT Prep: Reading and Writing</b> course for the reading basics.</li>
+<li><b>Read something every day,</b> even 10 minutes: a news or science article, or a short story. Then say the main idea in 8 words. Over a few months, this is what grows Reading and Writing scores the most.</li>
+</ul>
+<p class="muted">When the practice here feels easy (8 of 10 right in most sections), move on to the <a href="#/learn/rw">Reading and Writing</a> and <a href="#/learn/math">Math</a> pages.</p>`));
+}
+
 /* ---------- the hub ---------- */
 const PAGES = [
   ['start', 'Start here', 'Pick your level and build a plan that fits your test date.', 'compass'],
   ['test', 'The Digital SAT in 5 minutes', 'Sections, timing, adaptive modules, scoring and the tools you get.', 'clock'],
   ['method', 'How to study', 'The loop that actually raises scores: test, review, rules, targeted practice.', 'loop'],
+  ['basics', 'Basics', 'Start here if the SAT feels hard: fractions, negatives, percents, equations, sentences and main ideas, slowly.', 'seed'],
   ['rw', 'Reading and Writing', 'Eight rules and a playbook for every question type, in test order.', 'book'],
   ['grammar', 'Grammar Lab', '18 rules with examples you can tap and quick drills.', 'pen'],
   ['math', 'Math', 'The checking routine, module strategy, topics to know cold, Desmos.', 'sigma'],
@@ -90,7 +178,7 @@ const PAGES = [
   ['faq', 'FAQ', 'Short answers to the questions everyone asks.', 'q']
 ];
 function hub(){
-  return `<section class="page"><h1>Learn</h1><p class="lede">Everything you need to know about the Digital SAT, in the order you'll need it. New here? Start with the first two.</p>
+  return `<section class="page"><h1>Learn</h1><p class="lede">Everything you need to know about the Digital SAT, in the order you'll need it. New here? Start with the first two. If the SAT feels hard right now, start with <a href="#/learn/basics">Basics</a>.</p>
   <div class="cards">${PAGES.map(([id, t, d, ic]) => `<a class="card link" href="#/learn/${id}"><span class="ic ic-${ic}" aria-hidden="true"></span><h3>${t}</h3><p>${d}</p></a>`).join('')}</div></section>`;
 }
 const nextLink = id => { const i = PAGES.findIndex(p => p[0] === id); const n = PAGES[i + 1]; return n ? `<a class="next" href="#/learn/${n[0]}">Next: ${n[1]} →</a>` : ''; };
@@ -432,6 +520,8 @@ function dates(){
 }
 const FAQ = [
   ['How many practice tests should I take?', 'As many as you can review properly. A test you don\'t review mostly measures you; it doesn\'t raise your score. Bluebook\'s official tests are limited, so space them out and save one for a dress rehearsal.'],
+  ['I\'m scoring under 800. Where do I start?', 'On the <a href="#/learn/basics">Basics</a> page: one section a day (fractions, negative numbers, percents, equations, sentences, main ideas), then easy practice. When you make your plan, pick "Under 800, or basic math and reading feel hard" and it will walk you through it day by day. Also: never leave a question blank on the real test. There\'s no penalty for guessing.'],
+  ['Do I need a prep book (like a math prep book)?', 'Not to start. Bluebook, the Question Bank, Khan Academy and this site are free and cover everything. A book helps most if your misses are mostly <b>"I didn\'t know how to do it"</b> (often math scores below about 600): its lessons teach the topics step by step. If your misses are mostly careless mistakes or running out of time, a book won\'t fix that; reviewing your mistakes and timed practice will. If you do get one, add it under "Anything else you\'re using?" when you make your plan: the plan gives it its own time, points you to the chapter for your weakest area, and fills the rest of your time with what the book doesn\'t cover. Save the book\'s full-length tests for after your free Bluebook tests, which match the real test best.'],
   ['Do I need to pay for SAT prep?', 'No. Bluebook, the Question Bank and Khan Academy are free and official, and so is this site.'],
   ['How much should I study each day?', 'About an hour, consistently. Short, focused sessions beat long ones you can\'t keep up.'],
   ['I\'m stuck at the same score. What now?', 'Stop taking full tests for a week. Go through your last two or three tests, tag every mistake by cause, and practice only the top cause. Most plateaus break when you change how you study, not how much.'],
@@ -461,5 +551,5 @@ function directions(section, mode){
   return `<p>Each question has one passage (or two, or a table or graph) and one best answer. Read the passage, then pick the choice that the passage supports best.</p><p>Tools: Mark for Review, the answer eliminator (the struck-out ABC button), and Highlight (select text, then tap Highlight). ${mode === 'check' ? 'Tap Check to see if you\'re right; the clock stops while you read.' : 'Your answers are checked when you submit.'}</p>`;
 }
 
-window.Content = { DATES, etDeadline, fmtLocal, localTZ, inET, BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, stopVerdict, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
+window.Content = { DATES, etDeadline, fmtLocal, localTZ, inET, BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { basics, test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, stopVerdict, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
 })();

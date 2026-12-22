@@ -31,7 +31,11 @@ Updating the site never touches it, as long as you keep these rules:
 6. **Daily lists are frozen once shown.** `state.days[ymd]` keeps each day's list as first shown (today and past), so
    ticks always line up; future days are a live preview from `Plan.tasksFor`. Study days are built by `buildDay()`
    in `js/plan.js` from blocks sized to the student's minutes (`budgetFor`: plan minutes, other-day minutes, or the
-   day's override in `state.dayMins`). Keep block keys stable (`weakrw`, `qb`, `cb`, …): ticks are keyed by them.
+   day's override in `state.dayMins`). Keep block keys stable (`weakrw`, `qb`, `cb`, `bas`, `basicm`, `read`, `khanch`,
+   `oth0`–`oth2`, …): ticks are keyed by them. Other materials (`plan.others`: a prep book, class, tutor or app) take
+   their minutes first; a math or R&W book drops the site's blocks for that section that day (`MATH_BLOCKS`/`RW_BLOCKS`).
+   **Every task needs "How to do this" steps:** add a function for any new block key to `STEPS` in `js/howto.js`
+   and pass what it needs in the task's `hp` (e.g. `{ ty: 'qb', sk, lv, n }`). run10.py fails if a task has no steps.
 5. **Editing a plan must never reset progress.** Ticked tasks are keyed `YYYY-MM-DD:taskkey`
    and the schedule is built from `plan.start`, so "Edit plan" goes through `Plan.edit()`,
    which keeps `id`, `start` and `created`, keeps full tests already taken (`pastFull`) and
@@ -77,18 +81,19 @@ Updating the site never touches it, as long as you keep these rules:
 | `index.html` | Page shell; loads every file with `?v=VERSION` |
 | `config.js` | Name, tagline, credit, GoatCounter code, feedback link, **VERSION** |
 | `css/style.css` | All styles |
-| `js/core.js` | Text/math rendering, charts, figures, the math generator (85 templates: tiers 1–2 easier, 3–4 hard) |
+| `js/core.js` | Text/math rendering, charts, figures, the math generator (91 templates: tiers 1–2 easier, 3–4 hard, plus 6 `basic:true` ones: fractions, negatives, order of operations, percents, decimals, one-step equations. Basics are only served by the Basics page and plan through the `gen:<ids>:n` launcher, never in SAT sets (`batch` skips them) and never counted in the skill model) |
 | `js/store.js` | Saving, migration, combine/replace/delete, stats, backup and share codes |
 | `js/explain.js` | The full explanation block and the plain-English glossary |
 | `js/coach.js` | "Your next best step" suggestions from the visitor's own history |
 | `js/adapt.js` | The plan's math: skill weakness model, difficulty bands (question tiers), on-track forecast, where the points are |
 | `js/search.js` | The site search (pages, Learn sections, cards, rules, FAQ, official links, word list) |
-| `js/content.js` | Learn pages, FAQ, test dates, resources |
-| `js/plan.js` | Study plan builder (and why each task is on the list) |
+| `js/content.js` | Learn pages (incl. Basics for students under 800), FAQ, test dates, resources |
+| `js/plan.js` | Study plan builder (and why each task is on the list). Levels: `basics` (under 800), `new`, `base`, `mid`, `high`, `top` |
+| `js/howto.js` | "How to do this" numbered steps for every task (exact Question Bank filters, which Khan Academy course and level, what to write down) |
 | `js/session.js` | Bluebook-style practice screen and question picking |
 | `js/app.js`, `js/app2.js` | All other pages |
 | `js/app3.js` | Log a test (tap missed question numbers), Am I on track?, share with a tutor, tutor dashboard, local-time deadlines, .ics export, `#/move` import, result form card |
-| `data/bank.json` | Reading and Writing questions, hand-written math, two practice tests |
+| `data/bank.json` | Reading and Writing questions (659: tier 1 47, tier 2 67, tier 3 259, tier 4 286), hand-written math, two practice tests |
 | `data/content.json` | Strategy cards, grammar rules, core word deck |
 | `data/words.json` | 1,117-word list with definitions written for this site, word parts |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline use and install-as-app |
@@ -96,6 +101,7 @@ Updating the site never touches it, as long as you keep these rules:
 Test dates in `js/content.js` (`DATES`) need checking against College Board each year, and so does
 `BLUEBOOK_TESTS` (the official practice test numbers, 4–11 as of Dec 2026) and the `OFFICIAL` link list.
 If you add a page, add it to the header or Menu page and to `PAGES` in `js/search.js`.
+Only link Khan Academy pages whose address you've checked (the Digital SAT hub and Get Ready for SAT Prep: Math are in `LINKS`); name other courses in words.
 
 Optional settings in `config.js`: `MOVE_TO` (a new address: shows a "Move my progress" banner that carries the data in
 the link to `#/move`), `RESULT_URL` + `RESULT_FIELDS` (the optional "Share your result" Google Form and its pre-fill

@@ -115,6 +115,15 @@ function comebacks(section, n){
 function comebacksDue(section){
   return openMisses(section).length;
 }
+/* fresh questions from named generator families (the Basics page practice) */
+function genFrom(ids, n){
+  const out = [], have = new Set(Object.keys(St.state.seen)), fams = ids.filter(id => S.GEN.byId && S.GEN.byId[id] || true);
+  for (let i = 0; out.length < n && i < n * 25; i++){
+    const g = S.GEN.make(fams[i % fams.length], 1 + Math.floor(Math.random() * 9e6)); if (!g) continue;
+    const qq = St.fromGen(g); if (have.has(qq.id)) continue; have.add(qq.id); St.byId[qq.id] = qq; out.push({ qid: qq.id });
+  }
+  return shuffle(out);
+}
 /* twins of one miss (from its row in the mistake log) */
 function twinsOf(missId, n){
   const taken = new Set(), out = [];
@@ -363,5 +372,5 @@ function finish(timeUp, quiet){
   if (!quiet || items.length) App.showResults(att, { items, timeUp, used, title, cfg });
 }
 
-window.Session = { start, pick, comebacks, comebacksDue, twinsOf, openMisses, twinFor, rwModule, mathModule, checkSPR, isRight, poolIds, genMath, mmss, shuffle, get active(){ return !!cur; } };
+window.Session = { start, pick, comebacks, comebacksDue, twinsOf, genFrom, openMisses, twinFor, rwModule, mathModule, checkSPR, isRight, poolIds, genMath, mmss, shuffle, get active(){ return !!cur; } };
 })();
