@@ -15,9 +15,9 @@ self.SITE = {
   FEEDBACK_QID_FIELD: 'entry.1895735019',
   CREDIT: 'Made by Aboud, a student who took the Digital SAT and turned what worked into a free site. Built with help from Claude, an AI model.',
   // Optional "Share your result" form (leave '' to hide it). Fields are the form's pre-fill entry ids.
-  RESULT_URL: '',
-  RESULT_FIELDS: { start: '', latest: '', latestKind: '', weeks: '', tests: '' },
+  RESULT_URL: 'https://docs.google.com/forms/d/e/1FAIpQLSfQNE8snWwWCJQvWN9wBu1ExUh8RB2ExrvYAd3Kiv0jvmIKwA/viewform',
+  RESULT_FIELDS: { start: 'entry.2074085952', latest: 'entry.887099448', latestKind: 'entry.764616499', weeks: 'entry.1793764978', tests: 'entry.1699460537' },
   // If the site ever moves: the new address (e.g. 'https://example.com/'). Shows a "Move my progress" banner here.
   MOVE_TO: '',
-  VERSION: '1.4.0'
+  VERSION: '1.4.1'
 };
