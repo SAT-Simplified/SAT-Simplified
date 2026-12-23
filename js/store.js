@@ -32,6 +32,7 @@ const blank = () => ({
   diag: null,             // the 15-minute starting check: {at, rw, math, total, lo, hi, skills:{k:p}, a: attempt id}
   lessons: {},            // lesson id -> {at, first, n, runs}
   focus: null,            // {k, until}: the skill the weekly recap picked for this week
+  lv: null,               // {cur:{skill: band}, log:[{d, k, from, to}]}: when each topic's difficulty moved up or down
   meta: { lastBackup: null, backupNag: null }
 });
 const SCHEMA = 2;
@@ -44,6 +45,7 @@ function migrate(obj){
   for (const k of ['attempts', 'manual', 'tests', 'plans']) if (!Array.isArray(out[k])) out[k] = [];
   if (out.plan && !out.plan.id) out.plan.id = 'p' + String(out.plan.created || '').replace(/-/g, '');
   out.tutor = Object.assign({ assignment: null, students: [], notes: {} }, o.tutor || {}); if (!Array.isArray(out.tutor.students)) out.tutor.students = []; if (!out.tutor.notes || typeof out.tutor.notes !== 'object') out.tutor.notes = {};
+  if (!out.lv || typeof out.lv !== 'object' || !out.lv.cur || !Array.isArray(out.lv.log)) out.lv = null;
   out.share = Object.assign({ id: null, nick: '' }, o.share || {});
   out.settings = Object.assign({ clock: 'coach' }, o.settings || {});
   out.meta = Object.assign({ lastBackup: null, backupNag: null }, o.meta || {});
@@ -105,7 +107,7 @@ function merge(obj){
 }
 /* Delete one kind of data. */
 const PARTS = {
-  practice: ['Practice history', 'every practice session, accuracy and time stats, which questions you\'ve seen, your starting check and site practice tests', s => { s.attempts = []; s.seen = {}; s.mocks = {}; s.diag = null; s.focus = null; try { localStorage.removeItem('satsimplified.live'); } catch(e){} }],
+  practice: ['Practice history', 'every practice session, accuracy and time stats, which questions you\'ve seen, your starting check and site practice tests', s => { s.attempts = []; s.seen = {}; s.mocks = {}; s.diag = null; s.focus = null; s.lv = null; try { localStorage.removeItem('satsimplified.live'); } catch(e){} }],
   mistakes: ['Mistake log', 'every logged miss, your reasons, cause tags and rules, and misses you added by hand', s => { s.miss = {}; s.manual = []; }],
   scores: ['Scores', 'every score you logged', s => { s.tests = []; }],
   words: ['Word progress', 'which words you know and your Word Match history', s => { s.words = {}; }],

@@ -63,7 +63,7 @@ GoatCounter uses no cookies and collects no personal data. The About page tells 
 | `js/plan.js` | The study plan builder |
 | `js/session.js` | The practice screen and how questions are picked |
 | `js/app.js`, `js/app2.js` | Pages: home, today, practice, practice tests, results, words, mistake log, scores, progress, tutor, my data |
-| `data/bank.json` | 527 Reading and Writing questions, 65 hand-written math questions, 2 full practice tests |
+| `data/bank.json` | 855 Reading and Writing questions, 65 hand-written math questions, 3 full practice tests |
 | `data/content.json` | Strategy cards, 18 grammar rules, a 156-word core deck |
 | `data/words.json` | A 1,117-word list with definitions written for this site, plus word parts |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline use and install-as-app |

@@ -152,6 +152,38 @@ function chart(f){
   return `<svg class="otchart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Your full test scores${f.proj ? ' and the forecast to test day' : ''}">${grid.join('')}${tgt}${band}${line}${dots}${nowMark}${testMark}<text x="${padL}" y="${Hh - 8}">${St.fmtDate(pts[0].date, { month: 'short', day: 'numeric' })}</text></svg>`;
 }
 
+/* =================== DIFFICULTY PATH: what level the plan uses now, and when it should step up =================== */
+const LV = ['Easy', 'Easy to medium', 'Medium to hard', 'Hard'];
+function pathCard(full){
+  const p = St.state.plan; if (!p) return '';
+  const left = St.daysBetween(new Date(), St.parseYmd(p.testDate)); if (left < 5) return '';
+  const log = Ad.track(), g = Ad.growth(), when = w => St.fmtDate(St.ymd(St.addDays(new Date(), Math.round(w * 7))), { month: 'short', day: 'numeric' });
+  const row = (sec, name) => { const P2 = Ad.path(sec), end = Math.max(.5, P2.end);
+    const seg = P2.steps.map((x, i) => { const to = P2.steps[i + 1] ? P2.steps[i + 1].week : end, w = 100 * (to - x.week) / end; return `<i class="lv${x.band}" style="width:${w.toFixed(1)}%" title="${LV[x.band]}">${w > 24 ? `<span>${LV[x.band]}</span>` : ''}</i>`; }).join('');
+    return `<div class="pth"><b>${name}</b><div class="pthbar">${seg}</div><p>Now: <b>${LV[P2.steps[0].band].toLowerCase()}</b>${P2.steps.slice(1).map(x => ` · around ${when(x.week)}: <b>${LV[x.band].toLowerCase()}</b>`).join('')}${P2.steps.length === 1 ? P2.steps[0].band === 3 ? ', the top level' : ' until your results go up' : ''}</p></div>`; };
+  const gain = Math.round(g.RW + g.Math), ch = log.slice(0, full ? 8 : 3), K = k => (St.SHORT[k] || k);
+  return `<section class="card pathcard"><h2>How hard your questions will be</h2>
+    ${row('RW', 'Reading and Writing')}${row('Math', 'Math')}
+    <p class="muted small">Today's level comes from your results. The later dates are a forecast: they assume you improve about ${gain} points a week${p.target ? ' toward your target' : ''}. Do better and harder questions come sooner. If a level is too hard, it steps back down.</p>
+    ${ch.length ? `<h3>What has changed so far</h3><ul class="plain-list lvlog">${ch.map(x => `<li><b>${esc(K(x.k))}</b> ${x.to > x.from ? 'moved up' : 'stepped back'}: ${LV[x.from].toLowerCase()} → <b>${LV[x.to].toLowerCase()}</b> <span class="muted small">${St.fmtDate(x.d, { month: 'short', day: 'numeric' })}</span></li>`).join('')}</ul>` : ''}
+    ${full ? '' : '<p class="small"><a href="#/learn/plan">How your plan works, and why each task is there →</a></p>'}</section>`;
+}
+/* the one-line version, for Today */
+function levelLine(){
+  const p = St.state.plan; if (!p) return '';
+  const left = St.daysBetween(new Date(), St.parseYmd(p.testDate)); if (left < 0) return '';
+  const R = Ad.path('RW').steps, M = Ad.path('Math').steps, low = b => LV[b].toLowerCase();
+  const next = [R[1] && { w: R[1].week, t: 'reading and writing' }, M[1] && { w: M[1].week, t: 'math' }].filter(Boolean).sort((a, b) => a.w - b.w)[0];
+  const last = Ad.track()[0], fresh = last && St.daysBetween(St.parseYmd(String(last.d).slice(0, 10)), new Date()) <= 3 ? `<b>${esc(St.SHORT[last.k] || last.k)}</b> just ${last.to > last.from ? 'moved up' : 'stepped back'} to ${low(last.to)}. ` : '';
+  return `<p class="levelline">${fresh}Your question level now: <b>${low(R[0].band)}</b> in Reading and Writing, <b>${low(M[0].band)}</b> in math.${next && left >= 5 ? ` Next step up: ${next.t}, around ${St.fmtDate(St.ymd(St.addDays(new Date(), Math.round(next.w * 7))), { month: 'short', day: 'numeric' })} if you keep improving.` : ''} <a href="#/learn/plan">How your plan works</a></p>`;
+}
+/* how a day's minutes split between the two sections */
+function splitLine(tasks){
+  const s = P.split(tasks); if (!s.R && !s.M) return '';
+  const share = Ad.mathShare(), lean = share >= .56 ? 'Math is your weaker section, so it gets more time each week.' : share <= .44 ? 'Reading and Writing is your weaker section, so it gets more time each week.' : 'Over a week, both sections get about the same time.';
+  return `<p class="splitline"><span class="sb" aria-hidden="true"><i class="r" style="flex:${s.R}"></i><i class="m" style="flex:${s.M}"></i></span><span>${[s.R ? `<b>${s.R} min</b> Reading and Writing` : '', s.M ? `<b>${s.M} min</b> math` : '', s.both ? `<b>${s.both} min</b> your misses` : ''].filter(Boolean).join(' · ')}</span> <span class="muted">${lean} <a href="#/learn/plan">Why?</a></span></p>`;
+}
+
 /* =================== REGISTRATION REMINDER (in local time) =================== */
 function regReminder(p){
   const row = C.DATES.find(d => d[0] === p.testDate); if (!row) return '';
@@ -411,5 +443,5 @@ document.addEventListener('input', e => {
 H.tutor = () => { const m = /[?&]add=([^&]+)/.exec(location.hash); if (m) tutorAdd({ add: decodeURIComponent(m[1]) }); };
 window.addEventListener('load', moveBanner); if (document.readyState === 'complete') setTimeout(moveBanner, 0);
 
-window.App3 = { recapCard, act, onTrack, regReminder, dashboard, weekSummary, resultCard, shareCode, guessRW, suggestFor };
+window.App3 = { pathCard, levelLine, splitLine, recapCard, act, onTrack, regReminder, dashboard, weekSummary, resultCard, shareCode, guessRW, suggestFor };
 })();

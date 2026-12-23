@@ -199,7 +199,7 @@ R.progress = () => {
   ${window.App3 ? window.App3.weekSummary() : ''}
   <h2>Last 14 days</h2><div class="spark">${days.map(([d, m]) => `<div title="${d}: ${m} min"><i style="--h:${Math.round(100 * m / maxM)}%"></i><small>${St.parseYmd(d).getDate()}</small></div>`).join('')}</div>
   <div class="two"><div><h2>Reading and Writing</h2>${St.RW_ORDER.map(row).join('')}</div><div><h2>Math</h2>${St.MATH_DOMAINS.map(row).join('')}</div></div>
-  <p class="muted">Each bar shows the share you got right, how many you've answered, and your average time per question. Green is 80% or more, amber 60–79%, red under 60%. A skill needs a handful of answers before its number means much. Practice questions here are hard-module level, so lower numbers than on official practice are normal.</p>
+  <p class="muted">Each bar shows the share you got right, how many you've answered, and your average time per question. Green is 80% or more, amber 60–79%, red under 60%. A skill needs a handful of answers before its number means much. Questions here match your level and get harder as you improve, so staying around 60–80% is normal and healthy: it means the level is right.</p>
   ${(() => { const ins = window.Coach.insights(); const pc = window.Coach.pace(); const cs = window.Coach.causes();
     return `<h2>What your data says</h2>${ins.length ? ins.slice(0, 5).map((x, i) => `<div class="coach${i === 0 ? ' big' : ''}"><div><b>${esc(x.title)}</b><p>${esc(x.body)}</p></div>${x.launch ? `<button class="btn sm pri" data-launch="${esc(x.launch)}">${esc(x.cta)}</button>` : x.href ? `<a class="btn sm pri" href="${esc(x.href)}">${esc(x.cta)}</a>` : ''}</div>`).join('') : '<p class="muted">Do a few sets and this fills in.</p>'}
     ${pc.length ? `<h3>Pace in the last 30 days</h3><div class="table-wrap"><table class="t"><thead><tr><th>Skill</th><th>Answered</th><th>Your average</th><th>Target</th><th></th></tr></thead><tbody>${pc.sort((a, b) => b.ratio - a.ratio).map(x => `<tr><td>${esc(St.SHORT[x.k] || x.k)}</td><td>${x.n}</td><td>${mmss(x.avg)}</td><td>${mmss(x.target)}</td><td>${x.ratio >= 1.3 ? '<span class="pill warn">slow</span>' : x.ratio <= 0.6 ? '<span class="pill">fast: check you\'re reading carefully</span>' : '<span class="pill good">on pace</span>'}</td></tr>`).join('')}</tbody></table></div><p class="muted small">Target = the time a question like this should take on test day. Only skills with 6+ answers are shown.</p>` : ''}
@@ -230,7 +230,7 @@ function aiText(){
   if (p) lines.push(`Test date: ${p.testDate} (${St.daysBetween(new Date(), St.parseYmd(p.testDate))} days away). Level when I started: ${(P.LEVELS.find(l => l[0] === p.level) || [])[1] || p.level}. Target: ${p.target || 'not set'}. I study about ${p.minutes} minutes a day.`);
   const tests = st.tests.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 6);
   if (tests.length){ lines.push('', 'Recent full tests:'); tests.forEach(t => lines.push(`- ${t.date} ${t.name || t.kind}: ${(+t.rw) + (+t.math)} (RW ${t.rw}, Math ${t.math})${t.rw1 != null ? `, RW misses M1/M2 ${t.rw1}/${t.rw2}` : ''}${t.m1 != null ? `, Math misses M1/M2 ${t.m1}/${t.m2}` : ''}${t.note ? `. Note: ${t.note}` : ''}`)); }
-  if (tot.n){ lines.push('', `Practice on a hard-level question bank: ${tot.n} answered, ${pct(tot.r, tot.n)}% right. By skill (accuracy, number answered):`);
+  if (tot.n){ lines.push('', `Practice on a question bank that adapts to my level: ${tot.n} answered, ${pct(tot.r, tot.n)}% right. By skill (accuracy, number answered):`);
     St.RW_ORDER.concat(St.MATH_DOMAINS).forEach(k => { const o = sk[k]; if (o && o.n) lines.push(`- ${St.SHORT[k]}: ${pct(o.r, o.n)}% of ${o.n}, ${mmss(o.sec / o.n)} per question`); }); }
   const misses = Object.entries(st.miss).filter(([, m]) => m.status === 'open').sort((a, b) => String(b[1].last).localeCompare(String(a[1].last))).slice(0, 12);
   if (misses.length){ lines.push('', 'Recent misses (skill, my cause tag, my reason):'); misses.forEach(([id, m]) => { const qq = St.q(id); lines.push(`- ${qq ? St.SHORT[St.statKey(qq)] : m.k}${m.cause ? ` [${m.cause}]` : ''}${m.pressed ? ' [pressed for time]' : ''}: ${m.reason ? m.reason : '(no reason written yet)'}${m.rule ? ` · my rule: ${m.rule}` : ''}`); }); }
@@ -496,6 +496,7 @@ R.more = () => {
     ${tile('#/today', 'Today', 'Your to-do list for today and your next best step.')}
     ${tile('#/check', '15-minute check', 'See roughly where you\'d score and which skills cost you the most points.')}
     ${tile('#/learn/lessons', 'Interactive lessons', 'Short lessons you tap through: grammar, reading and math.')}
+    ${tile('#/learn/plan', 'How your plan works', 'Why each task is there, how hard it gets and when, and free places to read.')}
     ${tile('#/learn', 'Learn', 'The guide: every part of the test and how to beat each question type.')}
     ${tile('#/practice', 'Practice', 'Practice questions, timed modules and three full practice tests.')}
     ${tile('#/words', 'Words', 'Vocabulary: Word Match, flashcards, word parts.')}</div>

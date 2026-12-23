@@ -13,9 +13,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
    Each question tier has a rough difficulty on the 200–800 section scale. The chance of a right answer rises with skill,
    and never falls below the guessing rate. Answers move a bell curve over possible scores; the middle is the estimate and
    the width is how unsure it is. Fourteen questions leave a wide range, and the page says so. */
-const TIER_B = { 1: 420, 2: 520, 3: 640, 4: 730 }, SLOPE = 62;
-const pRight = (th, b, mc) => { const c = mc ? .22 : .03; return c + (1 - c) / (1 + Math.exp(-(th - b) / SLOPE)); };
-const GRID = Array.from({ length: 61 }, (_, i) => 200 + i * 10);
+const { TIER_B, pRight, GRID } = Ad;
 function posterior(answers, mean = 520, sd = 170){
   // answers: [{b, mc, ok, dk}]
   const w = GRID.map(t => { let l = -((t - mean) ** 2) / (2 * sd * sd); for (const a of answers){ const p = pRight(t, a.b, a.mc && !a.dk); l += Math.log(a.ok ? p : 1 - p); } return l; });
@@ -48,8 +46,7 @@ const checkCfg = () => ({ next: nextCheck, total: SLOTS.length, section: 'Both',
 Ss.resumers.check = () => checkCfg();
 function startCheck(){ Ss.start(Object.assign(checkCfg(), { title: '15-minute check', kind: 'diag', mode: 'test', items: [{ qid: nextCheck([]) }] })); }
 const a0 = (ans, k) => ans.some(a => a.k === k);
-const levelOf = t => t < 800 ? 'basics' : t < 1000 ? 'new' : t < 1200 ? 'base' : t < 1400 ? 'mid' : t < 1500 ? 'high' : 'top';
-const REAL_B = 585;   // rough average difficulty of a real test question, used to turn skill into expected misses
+const { levelOf, REAL_B } = Ad;
 function checkDone(att, info){
   const ans = info.items.map(it => ansOf(it.qid, it.ok, it.dk)), out = { v: 1, at: new Date().toISOString(), a: att.id, skills: {} };
   const res = {};
@@ -112,7 +109,12 @@ const NAME = { rw1: 'Section 1, Module 1: Reading and Writing', rw2: 'Section 1,
 const LIMIT = { rw1: 32, rw2: 32, m1: 35, m2: 35 };
 const RW_EST = [800, 790, 780, 770, 760, 750, 740, 730, 720, 710, 700, 690, 680, 670, 660, 650, 640, 630, 620, 610, 600];
 const M_EST = [800, 790, 780, 770, 750, 740, 730, 720, 710, 700, 690, 680, 670, 660, 650, 640, 630, 620, 610, 600, 590];
-const est1 = (wrong, route, T) => { const b = wrong < T.length ? T[wrong] : Math.max(200, T[T.length - 1] - (wrong - T.length + 1) * 10); return route === 'lower' ? Math.min(b, 650) : b; };
+const est1 = (wrong, T) => wrong < T.length ? T[wrong] : Math.max(200, T[T.length - 1] - (wrong - T.length + 1) * 10);
+/* the easier route: estimated from how hard each question was, and it tops out around 650, like the real test's easier second module */
+function estLower(m, ks, cap){
+  const ans = []; for (const k of ks){ const a = St.state.attempts.find(x => x.id === m.res[k].attempt); if (a) a.items.forEach(it => ans.push(ansOf(it.q, it.ok, it.c == null))); }
+  return Math.min(cap, r10(posterior(ans, 480, 140).mu));
+}
 const liveFor = id => { const o = Ss.live(); return o && o.resume && o.resume.type === 'mock' && o.resume.id === id ? o : null; };
 const mockIds = () => Object.keys(St.DATA.bank.mocks);
 
@@ -124,7 +126,7 @@ R.mock = parts => {
   const row = k => `<tr><td>${NAME[k]}</td><td>${mods[k].length} questions · ${LIMIT[k]} min</td><td>${m && m.res && m.res[k] ? '✓ done' : lv && lv.resume.stage === k ? '<b>in progress</b>' : stage === k ? '<b>next</b>' : ''}</td></tr>`;
   const label = lv ? 'Continue where you left off' : !m ? 'Start the test' : stage === 'break' ? 'Go to the break' : `Start ${NAME[stage]}`;
   return `<section class="page narrow"><a class="crumb" href="#/practice">← Practice</a><h1>Full practice test ${id}</h1>
-  <p class="lede">Built like the real SAT: two Reading and Writing modules, a 10-minute break, two Math modules, all timed. You see your results at the end, not between modules.</p>
+  <p class="lede">Built like the real SAT: two Reading and Writing modules, a 10-minute break, two Math modules, all timed. The second module of each section adapts to how you did on the first, like test day. You see your results at the end, not between modules.</p>
   <div class="table-wrap"><table class="t"><tbody>${row('rw1')}${row('rw2')}<tr><td colspan="3" class="muted">10-minute break</td></tr>${row('m1')}${row('m2')}</tbody></table></div>
   <button class="btn pri big" data-mock="${id}:${m || lv ? 'next' : 'start'}">${label}</button>
   <h2>What you get at the end</h2><ul class="plain-list"><li>An estimated score with a range, for the total and each section</li><li>Which skills cost you points, and what each is worth</li><li>Your timing: where you ran slow and where you rushed</li><li>Every question with a full explanation, and each miss turned into future practice</li></ul>
@@ -134,9 +136,20 @@ function mockCfg(id, stage){
   return { extra: { mock: id, module: stage }, resume: { type: 'mock', id, stage }, onDone: (att, info) => moduleDone(id, stage, att, info) };
 }
 Ss.resumers.mock = o => { const m = St.state.mocks[o.resume.id]; return m && m.stage === o.resume.stage ? mockCfg(o.resume.id, o.resume.stage) : null; };
+/* Module 2 adapts like the real test: do well in module 1 and you get the hard one; otherwise an easier one, built from questions
+   this student hasn't seen (and remembered, so stopping and coming back shows the same questions) */
+function moduleItems(id, m, stage){
+  const sec = stage[0] === 'r' ? 'rw' : 'math';
+  if (stage.slice(-1) === '2' && m.route[sec] === 'lower'){
+    m.sets = m.sets || {};
+    if (!m.sets[stage]){ m.sets[stage] = (sec === 'rw' ? Ss.rwModule([1, 3]) : Ss.mathModule([1, 3])).map(x => x.qid); St.save(); }
+    return m.sets[stage].filter(q => St.q(q)).map(q => ({ qid: q }));
+  }
+  return St.DATA.bank.mocks[id][stage].map(q => ({ qid: q.id }));
+}
 function startModule(id){
   const m = St.state.mocks[id], stage = m.stage, isRW = stage[0] === 'r';
-  Ss.start(Object.assign({ title: NAME[stage], section: isRW ? 'RW' : 'Math', kind: 'mock', mode: 'timed', limitSec: LIMIT[stage] * 60, items: St.DATA.bank.mocks[id][stage].map(q => ({ qid: q.id })) }, mockCfg(id, stage)));
+  Ss.start(Object.assign({ title: NAME[stage], section: isRW ? 'RW' : 'Math', kind: 'mock', mode: 'timed', limitSec: LIMIT[stage] * 60, items: moduleItems(id, m, stage) }, mockCfg(id, stage)));
 }
 function mockAct(spec){
   const [id, act] = spec.split(':'), st = St.state;
@@ -164,7 +177,7 @@ function moduleDone(id, stage, att, info){
 }
 function score(id, m){
   const w = k => m.res[k].total - m.res[k].correct, rwW = w('rw1') + w('rw2'), mW = w('m1') + w('m2');
-  const rw = est1(rwW, m.route.rw, RW_EST), math = est1(mW, m.route.math, M_EST), sp = v => v >= 740 ? 30 : 40;
+  const rw = m.route.rw === 'lower' ? estLower(m, ['rw1', 'rw2'], 650) : est1(rwW, RW_EST), math = m.route.math === 'lower' ? estLower(m, ['m1', 'm2'], 650) : est1(mW, M_EST), sp = v => v >= 740 ? 30 : 40;
   const rng = v => [clamp(v - sp(v), 200, 800), clamp(v + sp(v), 200, 800)];
   m.est = { rw, math, total: rw + math, rwR: rng(rw), mR: rng(math) };
   m.est.lo = clamp(m.est.total - 50, 400, 1600); m.est.hi = clamp(m.est.total + 50, 400, 1600);
@@ -219,6 +232,7 @@ function report(id, m){
   <div class="scorecard"><div class="sc-main"><span>Estimated total score</span><b>${e.total}</b><small>likely range ${lo}–${hi}</small>${rangeBar(lo, hi, e.total, 400, 1600)}</div>
     <div class="sc-sec"><div><span>Reading and Writing</span><b>${e.rw}</b><small>range ${rwR[0]}–${rwR[1]}</small></div><div><span>Math</span><b>${e.math}</b><small>range ${mR[0]}–${mR[1]}</small></div></div></div>
   <p class="muted small">Estimated from how many you missed, using how official practice tests turn misses into scores. These questions run a little harder than the real test, so a real score is often somewhat higher. Bluebook tests predict better. This score is on your <a href="#/scores">Scores</a> page, and your plan is already using it.</p>
+  ${m.route && m.route.rw ? `<p class="routes">${[['Reading and Writing', m.route.rw], ['Math', m.route.math]].filter(x => x[1]).map(([n, r]) => `<span><b>${n}:</b> you got the ${r === 'lower' ? 'easier' : 'harder'} second module</span>`).join('')}</p>` : ''}
   ${!rows.length ? '<div class="callout">The question-by-question details for this test were deleted from your history, so only the score is left.</div>' : `
   <h2>Do these ${todo.length === 1 ? 'first' : todo.length + ' things'} next</h2><ol class="costly">${todo.slice(0, 3).map((t, i) => `<li><span class="cs-n">${i + 1}</span><div><b>${esc(t[0])}</b><p>${esc(t[1])}</p><div class="row">${t[2]}${t[3]}</div></div></li>`).join('')}</ol>
   <h2>Skill by skill</h2><div class="two"><div><h3>Reading and Writing</h3>${secBars('RW')}</div><div><h3>Math</h3>${secBars('Math')}</div></div>
@@ -238,7 +252,7 @@ function act(name, el){
     if (o){ A.modal('You have an unfinished session', `<p><b>${esc(o.title)}</b> is still open. Starting the check closes it.</p><div class="row"><button class="btn pri" data-m="yes">Start the check</button><button class="btn ghost" data-m="no">Go back</button></div>`, v => { if (v === 'yes') go(); }); return true; }
     go(); return true;
   }
-  if (name === 'checklevel'){ const p = st.plan, d = st.diag; if (p && d){ p.level = d.level; p.edited = St.ymd(); st.profile.level = d.level; St.save(); Ad.invalidate(); A.toast('Done. Your plan now fits your level. Your progress is kept.'); A.route(); } return true; }
+  if (name === 'checklevel'){ const p = st.plan, d = st.diag; if (p && d){ p.level = d.level; p.edited = p.levelAt = St.ymd(); st.profile.level = d.level; St.save(); Ad.invalidate(); A.toast('Done. Your plan now fits your level. Your progress is kept.'); A.route(); } return true; }
   if (name === 'mocktwins'){ const m = st.mocks[el.dataset.id], ids = []; for (const k of ['rw1', 'rw2', 'm1', 'm2']){ const a = st.attempts.find(x => x.id === (m.res[k] || {}).attempt); if (a) a.items.forEach(it => { if (!it.ok) ids.push(it.q); }); } A.twinsOfThese(Ss.shuffle(ids), 12); return true; }
   if (name === 'mockq'){
     const id = el.closest('[data-mockid]').dataset.mockid, k = el.dataset.mod, a = st.attempts.find(x => x.id === st.mocks[id].res[k].attempt), box = document.getElementById('mq-' + k), n = +el.dataset.n;

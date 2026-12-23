@@ -2,7 +2,7 @@ const CH_DASH = ['', '7 4', '2 3', '9 3 2 3'];
 const CH_COLORS = ['#2a78d6','#eb6834','#127a47','#6a3fb5'];
 /* Ported from the Lock-In Room (original code written with Claude): text + math renderers, charts, figures, math generator. */
 const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-const SYM = {le:'≤',leq:'≤',ge:'≥',geq:'≥',ne:'≠',neq:'≠',cdot:'·',times:'×',div:'÷',pm:'±',pi:'π',theta:'θ',alpha:'α',beta:'β',gamma:'γ',Delta:'Δ',delta:'δ',mu:'μ',sigma:'σ',lambda:'λ',infty:'∞',approx:'≈',circ:'°',degree:'°',Rightarrow:'⇒',rightarrow:'→',to:'→',angle:'∠',triangle:'△',perp:'⊥',parallel:'∥',lt:'<',gt:'>',ldots:'…',cdots:'⋯',prime:'′'};
+const SYM = {le:'≤',leq:'≤',ge:'≥',geq:'≥',ne:'≠',neq:'≠',cdot:'·',times:'×',div:'÷',pm:'±',pi:'π',theta:'θ',alpha:'α',beta:'β',gamma:'γ',Delta:'Δ',delta:'δ',mu:'μ',sigma:'σ',lambda:'λ',infty:'∞',approx:'≈',circ:'°',degree:'°',Rightarrow:'⇒',rightarrow:'→',to:'→',angle:'∠',triangle:'△',perp:'⊥',parallel:'∥',lt:'<',gt:'>',ldots:'…',ell:'ℓ',sim:'∼',cdots:'⋯',prime:'′'};
 const REL = new Set(['≤','≥','≠','≈','⇒','→','<','>','±']);
 const FN = new Set(['sin','cos','tan','log','ln','arcsin','arccos','arctan','exp']);
 function tex(src){
@@ -17,6 +17,7 @@ function tex(src){
       const n = cmd();
       if (n === 'frac' || n === 'dfrac' || n === 'tfrac'){ const a = arg(), b = arg(); return {h:`<span class="fr"><span class="fn">${a}</span><span class="fd">${b}</span></span>`, t:'atom'}; }
       if (n === 'sqrt'){ const a = arg(); return {h:`<span class="sq">√<span class="sqb">${a}</span></span>`, t:'atom'}; }
+      if (n === 'overline' || n === 'bar'){ const a = arg(); return {h:`<span class="ovl">${a}</span>`, t:'atom'}; }
       if (n === 'text' || n === 'mathrm' || n === 'textbf'){ skip(); let raw = ''; if (src[i] === '{'){ i++; let dep = 1; while (i < src.length){ if (src[i] === '{') dep++; else if (src[i] === '}'){ dep--; if (!dep){ i++; break; } } raw += src[i++]; } } return {h:`<span class="up">${raw}</span>`, t:'atom'}; }
       if (n === 'left' || n === 'right'){ skip(); let d; if (src[i] === '\\'){ const m = cmd(); d = m === '{' ? '{' : m === '}' ? '}' : m === '|' ? '‖' : ''; } else { d = src[i++]; } if (d === '.') d = ''; return {h:d, t: n === 'left' ? 'open' : 'atom'}; }
       if (n === ',' || n === ':' || n === ';') return {h:'<span class="thin"></span>', t:prev};
@@ -41,8 +42,11 @@ function tex(src){
   return seq(undefined);
 }
 const TAGS = /^(p|br|u|i|b|em|strong|ul|ol|li|table|thead|tbody|tr|th|td|sup|sub|small)$/;
+/* a fraction written outside $...$ would show its raw code, so wrap it */
+const wrapFrac = s => s.indexOf('\\frac') < 0 ? s : s.split(/(\$[^$]*\$)/).map((x, i) => i % 2 ? x : x.replace(/-?\\frac\{[^{}]+\}\{[^{}]+\}(\\pi)?/g, m => '$' + m + '$')).join('');
 function rich(s){
   if (s == null || s === '') return '';
+  s = wrapFrac(String(s));
   const charts = [];
   const figs = [];
   let h = esc(String(s).replace(/<fig>([\s\S]*?)<\/fig>/g, (m, j) => { figs.push(j); return '\u0002' + (figs.length - 1) + '\u0002'; }).replace(/<chart>([\s\S]*?)<\/chart>/g, (m, j) => { charts.push(j); return '\u0001' + (charts.length - 1) + '\u0001'; }));
@@ -1533,6 +1537,229 @@ const GEN = (() => {
       const s = ri(r, 2, 9), V = s * s * s;
       return mcOrSpr(r, String(s), [num(Math.round(V / 3 * 10) / 10), num(Math.round(Math.sqrt(V) * 10) / 10), String(s * s)], .75, `A cube has a volume of ${V} cubic centimeters. What is the length of one edge of the cube, in centimeters?`, `A cube's volume is $s^{3}$, so $s^{3} = ${V}$: you need the number that times itself three times makes ${V} (the cube root). Since $${s} \\times ${s} \\times ${s} = ${V}$, $s = ${s}$.<br><br><b>Traps:</b> ${num(Math.round(V / 3 * 10) / 10)} divides by 3 instead of taking the cube root. ${num(Math.round(Math.sqrt(V) * 10) / 10)} takes the square root.`, { _p:{ s } });
     } });
+  /* ================= v1.7 (Dec 2026): graph, table and figure families at every level, mostly multiple choice like the real test ================= */
+  const lineEq = (n, d, b) => 'y = ' + (n === 0 ? '' : (n < 0 ? '-' : '') + (d === 1 ? (Math.abs(n) === 1 ? '' : Math.abs(n)) : `\\frac{${Math.abs(n)}}{${d}}`) + 'x') + (b === 0 ? '' : (b < 0 ? ' - ' : ' + ') + Math.abs(b));
+  const mcq = (r, prompt, key, traps, expl, _p) => { const o = mc(r, key, traps); return o ? Object.assign({ prompt, explanation: expl, _p }, o) : null; };
+  const ptS = (x, y) => `$(${x}, ${y})$`;
+
+  add({ id:'graphline', domain:'Algebra', skill:'Linear equations (graph)', tier:2, t:[50,100], fig:true, trap:'Swapped the slope and the y-intercept',
+    make(r){
+      const d = pick(r, [1, 1, 2, 3]), n = pick(r, [1, 2, 3, -1, -2, -3]), b = pick(r, [-4, -3, -2, -1, 1, 2, 3, 4]); if (gcd(n, d) !== 1 || (d === 1 && n === b)) return null;
+      const m = n / d, f = x => m * x + b, p2 = [d, f(d)]; if (Math.abs(p2[1]) > 6) return null;
+      const fig = FIG({ w: 330, h: 330, box: [-6, 6, -6, 6], grid: { step: 1, label: 2 }, items: [{ t:'line', p: [[0, b], p2] }, { t:'pt', p: [0, b], r: 4 }, { t:'pt', p: p2, r: 4 }] });
+      const T4 = [lineEq(b, 1, n), lineEq(-n, d, b), d === 1 ? (Math.abs(n) === 1 ? lineEq(n, 1, -b) : lineEq(n < 0 ? -1 : 1, Math.abs(n), b)) : lineEq(n < 0 ? -d : d, Math.abs(n), b), lineEq(n, d, -b)].map(s => '$' + s + '$');
+      return mcq(r, `${fig}The graph of a line is shown in the $xy$-plane. Which equation represents the line?`, '$' + lineEq(n, d, b) + '$', T4,
+        `<b>Step 1: where does it cross the y-axis?</b> At $(0, ${b})$, so the $y$-intercept is ${b}.<br><b>Step 2: how steep is it?</b> From $(0, ${b})$ to $(${p2[0]}, ${num(p2[1])})$ the line goes ${d} to the right and ${Math.abs(n)} ${n > 0 ? 'up' : 'down'}, so the slope is $${fracTex(n, d)}$.<br><b>Step 3: put them together</b> in $y = mx + b$: $${lineEq(n, d, b)}$.<br><br><b>Check:</b> put in $x = ${p2[0]}$: you get ${num(p2[1])}, which matches the marked point ✓<br><b>Traps:</b> one choice swaps the slope and the intercept, and one ${n > 0 ? 'slopes down instead of up' : 'slopes up instead of down'}.`, { n, d, b });
+    } });
+
+  add({ id:'graphmean', domain:'Algebra', skill:'Linear functions (what the graph means)', tier:1, t:[45,90], fig:true, trap:'Mixed up the starting value and the rate',
+    make(r){
+      const m = pick(r, [1, 2]), b = pick(r, [2, 3, 4, 5]), askB = r() < .5;
+      const C = pick(r, [['the total cost, in dollars, of renting a kayak for $x$ hours', 'The cost to start renting, before any time passes, is ' + b + ' dollars.', `The cost goes up by ${m} dollar${m > 1 ? 's' : ''} for each hour.`, `The cost goes up by ${b} dollars for each hour.`, `The rental can last at most ${b} hours.`, `The cost to start renting, before any time passes, is ${m} dollar${m > 1 ? 's' : ''}.`],
+        ['the height, in centimeters, of a plant $x$ weeks after it was moved to a greenhouse', `The plant was ${b} centimeters tall when it was moved.`, `The plant grows ${m} centimeter${m > 1 ? 's' : ''} each week.`, `The plant grows ${b} centimeters each week.`, `The plant stops growing after ${b} weeks.`, `The plant was ${m} centimeter${m > 1 ? 's' : ''} tall when it was moved.`],
+        ['the depth, in feet, of water in a pool $x$ hours after a hose is turned on', `The water was ${b} feet deep when the hose was turned on.`, `The water gets ${m} ${m > 1 ? 'feet' : 'foot'} deeper each hour.`, `The water gets ${b} feet deeper each hour.`, `The pool is full after ${b} hours.`, `The water was ${m} ${m > 1 ? 'feet' : 'foot'} deep when the hose was turned on.`]]);
+      const xe = Math.min(7, (13 - b) / m), fig = FIG({ w: 300, h: 380, box: [0, 8, 0, 13], grid: { step: 1, label: 2 }, items: [{ t:'seg', p: [[0, b], [xe, b + m * xe]], w: 2.4 }, { t:'pt', p: [0, b], r: 4 }] });
+      return mcq(r, `${fig}The graph shows $y$, ${C[0]}. ${askB ? `What is the best interpretation of the $y$-intercept of the graph?` : `What is the best interpretation of the slope of the graph?`}`, askB ? C[1] : C[2], askB ? [C[3], C[4], C[5]] : [C[3], C[1].replace(String(b), String(b)), C[4]],
+        askB ? `The $y$-intercept is where the graph starts: $x = 0$, so nothing has happened yet. Here that's $(0, ${b})$. So: <b>${C[1]}</b><br><br><b>Trap:</b> “for each” and “each week” describe the <i>slope</i> (how fast it changes), and the slope here is ${m}, not ${b}.`
+          : `The slope is how much $y$ changes when $x$ goes up by 1. From $(0, ${b})$ to $(1, ${b + m})$, $y$ goes up by ${m}. So: <b>${C[2]}</b><br><br><b>Trap:</b> ${b} is where the graph starts (the $y$-intercept), not how fast it rises.`, { m, b, askB });
+    } });
+
+  add({ id:'sysgraph', domain:'Algebra', skill:'Systems of equations (graph)', tier:1, t:[35,75], fig:true, trap:'Read the coordinates in the wrong order',
+    make(r){
+      const x0 = pick(r, [-3, -2, -1, 1, 2, 3, 4]), y0 = pick(r, [-3, -2, -1, 1, 2, 3, 4]); if (x0 === y0) return null;
+      const [m1, m2] = pick(r, [[1, -1], [2, -1], [1, -2], [.5, -1], [2, .5], [-.5, 1]]), b1 = y0 - m1 * x0, b2 = y0 - m2 * x0; if (Math.abs(b1) > 7 || Math.abs(b2) > 7) return null;
+      const fig = FIG({ w: 330, h: 330, box: [-6, 6, -6, 6], grid: { step: 1, label: 2 }, items: [{ t:'line', p: [[0, b1], [1, b1 + m1]] }, { t:'line', p: [[0, b2], [1, b2 + m2]] }] });
+      return mcq(r, `${fig}The graph of a system of two linear equations is shown. What is the solution $(x, y)$ to the system?`, ptS(x0, y0), [ptS(y0, x0), ptS(0, num(b1)), ptS(0, num(b2)), ptS(-x0, y0)],
+        `The solution is the point that's on <b>both</b> lines, so it's where they cross. Go from the origin ${Math.abs(x0)} to the ${x0 > 0 ? 'right' : 'left'} and ${Math.abs(y0)} ${y0 > 0 ? 'up' : 'down'}: $(${x0}, ${y0})$.<br><br><b>Traps:</b> $(${y0}, ${x0})$ has the numbers in the wrong order ($x$ always comes first). $(0, ${num(b1)})$ and $(0, ${num(b2)})$ are where each line crosses the $y$-axis, so each is on only one line.`, { x0, y0, m1, m2 });
+    } });
+
+  add({ id:'tablelin', domain:'Algebra', skill:'Linear functions (table)', tier:2, t:[55,110], fig:true, trap:'Matched only the first row',
+    make(r){
+      const m = pick(r, [-5, -4, -3, -2, 2, 3, 4, 5, 6]), b = ri(r, -9, 14), s = pick(r, [1, 2, 3]), x0 = pick(r, [1, 2, 3]); if (b === 0 || b === m) return null;
+      const xs = [x0, x0 + s, x0 + 2 * s], f = x => m * x + b, eq = (mm, bb) => `$f(x) = ${lineEq(mm, 1, bb).slice(4)}$`;
+      const table = `<table><tr><th>$x$</th>${xs.map(x => `<td>${x}</td>`).join('')}</tr><tr><th>$f(x)$</th>${xs.map(x => `<td>${f(x)}</td>`).join('')}</tr></table>`;
+      const sm = m * s, traps = [eq(sm === m ? m + 1 : sm, f(x0) - (sm === m ? m + 1 : sm) * x0), eq(m, f(x0)), eq(b, m), eq(-m, f(x0) + m * x0)];
+      return mcq(r, `${table}For the linear function $f$, the table shows three values of $x$ and their corresponding values of $f(x)$. Which equation defines $f(x)$?`, eq(m, b), traps,
+        `<b>Slope:</b> from $x = ${xs[0]}$ to $x = ${xs[1]}$, $f(x)$ goes from ${f(xs[0])} to ${f(xs[1])}: a change of ${f(xs[1]) - f(xs[0])} over ${s}, so the slope is $${fracTex(m * s, s)}$.<br><b>Intercept:</b> $${f(xs[0])} = ${m}(${xs[0]}) + b$, so $b = ${b}$.<br><b>So</b> ${eq(m, b)}.<br><br><b>Check with a different row:</b> $x = ${xs[2]}$ gives $${m}(${xs[2]}) ${b < 0 ? '-' : '+'} ${Math.abs(b)} = ${f(xs[2])}$ ✓<br><b>Trap:</b> some choices work for the first column but not the others. Always test two columns${s > 1 ? `, and divide by the change in $x$ (${s}), not by 1` : ''}.`, { m, b, xs });
+    } });
+
+  add({ id:'linmodel', domain:'Algebra', skill:'Linear functions (in context)', tier:2, t:[45,95], trap:'Mixed up the starting value and the rate',
+    make(r){
+      const a = pick(r, [120, 150, 180, 240, 300, 360, 450]), k = pick(r, [3, 4, 5, 6, 8, 12, 15]), askK = r() < .55;
+      const C = pick(r, [[`The function $f(t) = ${a} - ${k}t$ gives the number of pages Mina has left to read $t$ days after she starts a book.`, `The number of pages Mina reads each day`, `The number of pages in the book`, `The number of days it takes Mina to finish the book`, `The number of pages Mina has left after $t$ days`],
+        [`The function $f(t) = ${a} - ${k}t$ gives the amount of water, in liters, left in a tank $t$ minutes after a valve is opened.`, `The number of liters that leave the tank each minute`, `The number of liters in the tank when the valve is opened`, `The number of minutes it takes the tank to empty`, `The number of liters left in the tank after $t$ minutes`],
+        [`The function $f(t) = ${a} + ${k}t$ gives the number of members in a club $t$ months after it opened.`, `The number of members the club gains each month`, `The number of members the club had when it opened`, `The number of months the club has been open`, `The number of members the club has after $t$ months`]]);
+      return mcq(r, `${C[0]} Which of the following is the best interpretation of ${askK ? k : a} in this context?`, askK ? C[1] : C[2], askK ? [C[2], C[3], C[4]] : [C[1], C[3], C[4]],
+        askK ? `${k} is multiplied by $t$, so the total changes by ${k} every time $t$ goes up by 1. That makes it a <b>rate</b>: ${C[1].charAt(0).toLowerCase() + C[1].slice(1)}.<br><br><b>Trap:</b> ${a} is the starting value (what you get when $t = 0$), not the rate.`
+          : `${a} stands alone, so it's the value when $t = 0$, before anything has changed. That makes it the <b>starting amount</b>: ${C[2].charAt(0).toLowerCase() + C[2].slice(1)}.<br><br><b>Trap:</b> ${k} is multiplied by $t$, so ${k} is the rate per unit of time.`, { a, k, askK });
+    } });
+
+  add({ id:'parabread', domain:'Advanced Math', skill:'Quadratic functions (graph)', tier:2, t:[45,95], fig:true, trap:'Gave the wrong point on the parabola',
+    make(r){
+      const h = pick(r, [-2, -1, 0, 1, 2]), up = r() < .6, w = pick(r, [1, 2]), k = up ? -w * w : w * w, a = up ? 1 : -1, f = x => a * (x - h) ** 2 + k, r1 = h - w, r2_ = h + w; if (h === 0 && w === 0) return null;
+      const yi = f(0); if (Math.abs(yi) > 6 || (h === 0 && yi === k && false)) return null;
+      const curve = []; for (let x = -6; x <= 6; x += .1) curve.push([+x.toFixed(2), +f(x).toFixed(3)]);
+      const fig = FIG({ w: 330, h: 330, box: [-6, 6, -6, 6], grid: { step: 1, label: 2 }, items: [{ t:'curve', p: curve }] });
+      const ask = pick(r, ['vertex', 'yint', 'roots', 'ext']); if (h === 0 && ask === 'yint') return null;
+      const S = { vertex: [`Which of the following is the vertex of the graph?`, ptS(h, k), [ptS(k, h), ptS(0, yi), ptS(r2_, 0), ptS(-h, k)], `The vertex is the turning point, the very ${up ? 'bottom' : 'top'} of the curve: $(${h}, ${k})$.<br><br><b>Trap:</b> $(${r2_}, 0)$ is an $x$-intercept, where the curve crosses the $x$-axis.`],
+        yint: [`What is the $y$-intercept of the graph?`, ptS(0, yi), [ptS(yi, 0), ptS(h, k), ptS(r1, 0), ptS(r2_, 0)], `The $y$-intercept is where the curve crosses the $y$-axis, so its $x$-coordinate is 0: $(0, ${yi})$.<br><br><b>Trap:</b> $(${h}, ${k})$ is the vertex.`],
+        roots: [`For which values of $x$ does $f(x) = 0$?`, `$x = ${r1}$ and $x = ${r2_}$`, [`$x = ${-r1}$ and $x = ${-r2_}$`, `$x = ${h}$ and $x = ${k}$`, `$x = ${r1 - 1}$ and $x = ${r2_ + 1}$`, `$x = 0$ and $x = ${yi}$`], `$f(x) = 0$ means the height of the graph is 0, so look for where the curve touches the $x$-axis: at $x = ${r1}$ and $x = ${r2_}$.`],
+        ext: [`What is the ${up ? 'minimum' : 'maximum'} value of $f(x)$?`, `$${k}$`, [`$${h}$`, `$${yi === k ? k + 1 : yi}$`, `$${r2_}$`, `$${-k}$`], `The ${up ? 'minimum' : 'maximum'} <b>value</b> of a function is a height (a $y$-value). The ${up ? 'lowest' : 'highest'} point is $(${h}, ${k})$, so the value is ${k}.<br><br><b>Trap:</b> ${h} is <i>where</i> it happens (the $x$-value), not the value itself.`] }[ask];
+      return mcq(r, `${fig}The graph of the quadratic function $y = f(x)$ is shown. ${S[0]}`, S[1], S[2], S[3], { h, k, a, ask });
+    } });
+
+  add({ id:'funcread', domain:'Advanced Math', skill:'Functions (reading a graph)', tier:1, t:[35,75], fig:true, trap:'Went to the wrong axis first',
+    make(r){
+      const ys = []; let y = ri(r, 1, 6); for (let i = 0; i <= 8; i += 2){ ys.push(y); let n = y; while (n === y) n = ri(r, 1, 8); y = n; }
+      const pts = ys.map((v, i) => [i * 2, v]), i = ri(r, 1, 4), x = i * 2, v = ys[i], back = ys.filter(z => z === v).length === 1 && r() < .4 && pts.every((p, j) => j === 0 || j === i || j === i + 1 || !((pts[j - 1][1] - v) * (p[1] - v) < 0)); if (x === v) return null;
+      const fig = FIG({ w: 330, h: 330, box: [0, 9, 0, 9], grid: { step: 1, label: 1 }, items: [{ t:'curve', p: pts }].concat(pts.map(p => ({ t:'pt', p, r: 3.5 }))) });
+      const other = ys[i === 4 ? i - 1 : i + 1], prompt = back ? `${fig}The graph of $y = f(x)$ is shown. For which marked point's $x$-value is $f(x) = ${v}$?` : `${fig}The graph of $y = f(x)$ is shown. What is the value of $f(${x})$?`;
+      return back ? mcq(r, prompt, `$${x}$`, [`$${v}$`, `$${ys[v] && v <= 4 ? ys[v] : x + 1}$`, `$${x === 2 ? 4 : x - 2}$`, `$${x === 8 ? 6 : x + 2}$`], `$f(x) = ${v}$ means the <b>height</b> is ${v}. Find ${v} on the $y$-axis, go across to the marked point, then down to the $x$-axis: $x = ${x}$.<br><br><b>Trap:</b> ${v} is the $y$-value you were given.`, { x, v, back })
+        : mcOrSpr(r, String(v), [String(x), String(other), String(ys[0] === v ? v + 1 : ys[0]), String(v + 2)], .8, prompt, `$f(${x})$ means: go to $x = ${x}$ on the horizontal axis, then up to the graph. The height there is ${v}, so $f(${x}) = ${v}$.<br><br><b>Trap:</b> don't look for ${x} on the $y$-axis. The number in the parentheses is always an $x$-value.`, { _p: { x, v, back } });
+    } });
+
+  add({ id:'expgraph', domain:'Advanced Math', skill:'Exponential functions (graph)', tier:3, t:[60,120], fig:true, trap:'Swapped the starting value and the growth factor',
+    make(r){
+      const a = pick(r, [1, 2, 3, 4]), b = pick(r, [2, 3]), grow = r() < .65; if (a === b) return null;
+      const f = x => a * Math.pow(grow ? b : 1 / b, x), bx = grow ? String(b) : `\\left(\\frac{1}{${b}}\\right)`, box = grow ? [-4, 4, 0, 12] : [-3, 5, 0, 12], curve = []; for (let x = box[0]; x <= box[1]; x += .05) curve.push([+x.toFixed(2), +f(x).toFixed(4)]);
+      const p1 = grow ? [1, a * b] : [-1, a * b], fig = FIG({ w: 300, h: 400, box, grid: { step: 1, label: 2 }, items: [{ t:'curve', p: curve }, { t:'pt', p: [0, a], r: 4 }, { t:'pt', p: p1, r: 4 }] }); if (a * b > 11) return null;
+      const E = (c, base) => `$y = ${c === 1 ? '' : c}${base === null ? '' : (c === 1 ? '' : '(') + base + (c === 1 ? '' : ')')}^{x}$`, ek = `$y = ${a === 1 ? bx : a + (grow ? `(${b})` : bx)}^{x}$`;
+      const traps = [`$y = ${b}(${a === 1 ? (grow ? 3 : 4) : a})^{x}$`, `$y = ${a === 1 ? '' : a}${grow ? `\\left(\\frac{1}{${b}}\\right)` : a === 1 ? b : `(${b})`}^{x}$`, `$y = ${b === 2 ? 3 : 2}^{x} + ${a}$`, `$y = ${a}x + ${b}$`]; void E;
+      return mcq(r, `${fig}The graph of an exponential function is shown, with two of its points marked. Which equation could define this function?`, ek, traps,
+        `<b>Start with $x = 0$.</b> Anything to the power 0 is 1, so at $x = 0$ the height is just the number in front. The graph crosses the $y$-axis at ${a}, so the number in front is ${a}.<br><b>Then use the other point.</b> At $x = ${p1[0]}$ the height is ${p1[1]}: ${grow ? `it was multiplied by ${b} for one step to the right, so the base is ${b}` : `going one step <i>right</i> from there divides the height by ${b}, so the base is $\\frac{1}{${b}}$`}.<br>So ${ek}.<br><br><b>Trap:</b> one choice puts ${b} in front and the starting value as the base. At $x = 0$ that would give ${b}, not ${a}.`, { a, b, grow });
+    } });
+
+  add({ id:'shiftgraph', domain:'Advanced Math', skill:'Functions (translations)', tier:3, t:[70,140], fig:true, trap:'Shifted the wrong way',
+    make(r){
+      const m = pick(r, [-2, -1, 1, 2]), b = pick(r, [-3, -2, -1, 1, 2, 3]), k = pick(r, [2, 3, 4, 5, -2, -3, -4, -5]), y0 = b, orig = b - k; if (Math.abs(orig) > 8 || orig === b || orig === 0) return null;
+      const fig = FIG({ w: 330, h: 330, box: [-6, 6, -6, 6], grid: { step: 1, label: 2 }, items: [{ t:'line', p: [[0, y0], [1, y0 + m]] }] }), eq = (mm, bb) => `$f(x) = ${lineEq(mm, 1, bb).slice(4)}$`;
+      return mcq(r, `${fig}The graph of $y = f(x) ${k > 0 ? '+' : '-'} ${Math.abs(k)}$ is shown. Which equation defines the function $f$?`, eq(m, orig), [eq(m, b + k), eq(m, b), eq(-m, orig), eq(m, -orig)],
+        `Careful: the picture shows $f(x) ${k > 0 ? '+' : '-'} ${Math.abs(k)}$, not $f(x)$.<br><b>Step 1:</b> read the line in the picture: slope ${m}, $y$-intercept ${b}, so $f(x) ${k > 0 ? '+' : '-'} ${Math.abs(k)} = ${lineEq(m, 1, b).slice(4)}$.<br><b>Step 2:</b> ${k > 0 ? 'subtract' : 'add'} ${Math.abs(k)} ${k > 0 ? 'from' : 'to'} both sides: ${eq(m, orig)}.<br><br><b>Traps:</b> ${eq(m, b)} is the line in the picture. ${eq(m, b + k)} moves it ${k > 0 ? 'up' : 'down'} again instead of undoing the shift.`, { m, b, k });
+    } });
+
+  const scatter = (r, m, b, n, x0, x1, noise) => { const pts = []; for (let i = 0; i < n; i++){ const x = Math.round((x0 + (x1 - x0) * i / (n - 1)) * 2) / 2, y = Math.round((m * x + b + (r() - .5) * 2 * noise) * 5) / 5; pts.push([x, y]); } return pts; };
+  add({ id:'scatterpred', domain:'Problem-Solving and Data Analysis', skill:'Scatterplots (line of best fit)', tier:2, t:[45,95], fig:true, trap:'Read a data point instead of the line',
+    make(r){
+      const up = r() < .6, m = pick(r, [.5, 1]) * (up ? 1 : -1), b = up ? pick(r, [1, 2, 3]) : pick(r, [10, 11, 12]), pts = scatter(r, m, b, 9, 1, 9, 1.3), x = pick(r, [2, 4, 6, 8]), v = m * x + b;
+      const at = pts.find(p => p[0] === x); if (!at) return null; at[1] = v + pick(r, [-1.4, 1.4]); if (pts.some(p => p[1] < .3 || p[1] > 13.5)) return null;
+      const ctx = pick(r, [['the ages, in years, of nine laptops and their values, in hundreds of dollars', 'value, in hundreds of dollars, of a laptop that is', 'years old'], ['the number of hours nine students practiced and the number of songs each learned', 'number of songs learned by a student who practices', 'hours'], ['the widths, in centimeters, and lengths, in centimeters, of nine leaves', 'length, in centimeters, of a leaf that is', 'centimeters wide']].slice(up ? 1 : 0, up ? 3 : 1));
+      const fig = FIG({ w: 320, h: 420, box: [0, 10, 0, 14], grid: { step: 1, label: 2 }, items: pts.map(p => ({ t:'pt', p, r: 4 })).concat([{ t:'seg', p: [[0, b], [10, m * 10 + b]] }]) });
+      return mcq(r, `${fig}The scatterplot shows ${ctx[0]}. A line of best fit is also shown. According to the line of best fit, what is the predicted ${ctx[1]} ${x} ${ctx[2]}?`, num(v), [num(+(at[1]).toFixed(1)), num(b), num(m * (x + 2) + b), num(x)],
+        `“According to the <b>line</b>” means use the line, not the dots. Go to $x = ${x}$, up to the line, and across: about ${num(v)}.<br><br><b>Trap:</b> the dot at $x = ${x}$ is at ${num(+at[1].toFixed(1))}. That's what was actually measured, not what the line predicts.`, { m, b, x });
+    } });
+
+  add({ id:'scatterfit', domain:'Problem-Solving and Data Analysis', skill:'Scatterplots (choosing a model)', tier:2, t:[45,95], fig:true, trap:'Got the direction of the trend backwards',
+    make(r){
+      const up = r() < .5, s = pick(r, [.6, .8, 1.1]), m = up ? s : -s, b = up ? pick(r, [1.5, 2.2, 3.1]) : pick(r, [11.4, 12.3, 12.8]), pts = scatter(r, m, b, 10, .5, 9.5, .8); if (pts.some(p => p[1] < .2 || p[1] > 13.8)) return null;
+      const fig = FIG({ w: 320, h: 420, box: [0, 10, 0, 14], grid: { step: 1, label: 2 }, items: pts.map(p => ({ t:'pt', p, r: 4 })) }), E = (mm, bb) => `$y = ${mm < 0 ? '-' : ''}${num(Math.abs(mm))}x ${bb < 0 ? '-' : '+'} ${num(Math.abs(bb))}$`;
+      return mcq(r, `${fig}The scatterplot shows the relationship between two variables, $x$ and $y$. Which equation is the most appropriate linear model for the data?`, E(m, b), [E(-m, b), E(m, up ? -b : -b), E(-m, -b)],
+        `Two quick checks settle it.<br><b>1. Direction:</b> as $x$ grows, the dots go ${up ? 'up' : 'down'}, so the slope must be ${up ? 'positive' : 'negative'}. That removes two choices.<br><b>2. Starting height:</b> follow the trend back to $x = 0$. It meets the $y$-axis a little above ${Math.floor(b)}, so the constant is ${num(b)}, not ${num(-b)}.<br><br>You never have to calculate a best-fit line by hand: the choices differ by sign.`, { m, b });
+    } });
+
+  add({ id:'bargap', domain:'Problem-Solving and Data Analysis', skill:'Reading a bar graph', tier:1, t:[35,75], fig:true, trap:'Compared the wrong pair of bars',
+    make(r){
+      const C = pick(r, [[['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], 'Books checked out', 'the number of books checked out of a school library on five days', 'books were checked out on'], [['Oak', 'Pine', 'Maple', 'Birch', 'Elm'], 'Number of trees', 'the number of trees of five types in a park', 'trees in the park are of the type'], [['Red', 'Blue', 'Green', 'White', 'Black'], 'Cars counted', 'the colors of the cars that passed a corner in one hour', 'cars were']]);
+      const v = C[0].map(() => ri(r, 2, 14) * 5); if (new Set(v).size < 5) return null; const i = ri(r, 0, 4); let j = ri(r, 0, 4); if (i === j || v[i] <= v[j]) return null; const d = v[i] - v[j], k = [0, 1, 2, 3, 4].find(x => x !== i && x !== j && v[x] < v[i] && v[i] - v[x] !== d); if (k == null) return null;
+      const chart = `<chart>${JSON.stringify({ type: 'bar', title: C[1], y: 'Number', yMin: 0, yMax: Math.ceil(Math.max(...v) / 10) * 10, yStep: 10, cats: C[0], series: [{ name: C[1], v }] })}</chart>`, nm = x => /cars were/.test(C[3]) ? C[0][x].toLowerCase() : /type/.test(C[3]) ? C[0][x].toLowerCase() : ({ Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday' })[C[0][x]];
+      const q = /type/.test(C[3]) ? `How many more ${nm(i)} trees than ${nm(j)} trees are in the park?` : /cars were/.test(C[3]) ? `How many more ${nm(i)} cars than ${nm(j)} cars passed the corner?` : `How many more books were checked out on ${nm(i)} than on ${nm(j)}?`;
+      return mcOrSpr(r, String(d), [String(v[i] + v[j]), String(v[i]), String(v[i] - v[k]), String(d + 5)], .75, `${chart}The bar graph shows ${C[2]}. ${q}`, `Read both bars: ${v[i]} and ${v[j]}. “How many more” means subtract: $${v[i]} - ${v[j]} = ${d}$.<br><br><b>Tip:</b> the gridlines go up by 10, so a bar that ends halfway between two lines is a 5.<br><b>Trap:</b> ${v[i] + v[j]} adds the two bars.`, { _p: { v, i, j } });
+    } });
+
+  add({ id:'linepct', domain:'Problem-Solving and Data Analysis', skill:'Percent change from a graph', tier:3, t:[70,140], fig:true, trap:'Divided by the new value instead of the old one',
+    make(r){
+      const p = pick(r, [20, 25, 40, 50, 60, 75]), base = pick(r, [20, 40, 60, 80]), up = r() < .6, nw = up ? base * (100 + p) / 100 : base * (100 - p) / 100; if (!Number.isInteger(nw) || nw % 5 || nw > 140 || nw < 10) return null;
+      const y0 = pick(r, [2015, 2016, 2018]), cats = [0, 1, 2, 3, 4].map(i => String(y0 + i)), i = ri(r, 0, 2), j = ri(r, i + 1, 4), v = cats.map(() => ri(r, 2, 26) * 5); v[i] = base; v[j] = nw;
+      const wrong = up ? Math.round(100 * (nw - base) / nw) : Math.round(100 * (base - nw) / nw), chart = `<chart>${JSON.stringify({ type: 'line', title: 'Visitors to a nature center', y: 'Visitors (hundreds)', yMin: 0, yMax: Math.ceil(Math.max(...v) / 20) * 20, yStep: 20, cats, series: [{ name: 'Visitors', v }] })}</chart>`;
+      return mcq(r, `${chart}The line graph shows the number of visitors to a nature center, in hundreds, each year. By what percent did the number of visitors ${up ? 'increase' : 'decrease'} from ${cats[i]} to ${cats[j]}?`, p + '%', [wrong + '%', Math.abs(nw - base) + '%', (up ? 100 + p : 100 - p) + '%', p + 10 + '%'],
+        `<b>Read the two points:</b> ${base} in ${cats[i]} and ${nw} in ${cats[j]}.<br><b>Percent change = change ÷ the starting value:</b> $\\frac{${Math.abs(nw - base)}}{${base}} = ${num(p / 100)}$, which is <b>${p}%</b>.<br><br><b>Traps:</b> ${wrong}% divides by the later value (${nw}) instead of the starting one. ${Math.abs(nw - base)}% is just the difference between the points, not a percent. ${up ? 100 + p : 100 - p}% compares the new value with the old one instead of giving the change.`, { base, nw });
+    } });
+
+  add({ id:'dotmed', domain:'Problem-Solving and Data Analysis', skill:'Dot plots (median and mean)', tier:2, t:[55,110], fig:true, trap:'Took the middle of the number line instead of the middle dot',
+    make(r){
+      const counts = Array.from({ length: 7 }, () => ri(r, 0, 4)), lo = ri(r, 0, 3), n = counts.reduce((a, b) => a + b, 0); if (n < 9 || n % 2 === 0) return null;
+      const list = counts.flatMap((c, i) => Array(c).fill(lo + i)), med = list[(n - 1) / 2], mid = lo + 3, mode = lo + counts.indexOf(Math.max(...counts)), rng = list[n - 1] - list[0]; if (med === mid) return null;
+      const fig = `<fig>${JSON.stringify({ type: 'dot', lo, hi: lo + 6, step: 1, sets: [{ name: 'Pets owned by each student', counts }], xlab: 'Number of pets' })}</fig>`;
+      return mcq(r, `${fig}The dot plot shows the number of pets owned by each of ${n} students. What is the median number of pets?`, String(med), [String(mid), String(mode === med ? med + 2 : mode), String(rng === med ? med + 1 : rng), String((n + 1) / 2)],
+        `Each dot is one student. There are ${n} students, so the median is the value of dot number $\\frac{${n} + 1}{2} = ${(n + 1) / 2}$, counting from the left.<br>Count up the columns: ${counts.map((c, i) => c ? `${lo + i} (${c} dot${c > 1 ? 's' : ''})` : '').filter(Boolean).join(', ')}. Dot ${(n + 1) / 2} is above <b>${med}</b>.<br><br><b>Traps:</b> ${mid} is the middle of the number line, which ignores where the dots are. ${(n + 1) / 2} is <i>which</i> dot to look at, not its value.`, { counts, lo });
+    } });
+
+  add({ id:'histcount', domain:'Problem-Solving and Data Analysis', skill:'Histograms and probability', tier:2, t:[55,110], fig:true, trap:'Left out a bar (or used the wrong total)',
+    make(r){
+      const c = Array.from({ length: 5 }, () => ri(r, 2, 9)), n = c.reduce((a, b) => a + b, 0), k = ri(r, 2, 3), top = c.slice(k).reduce((a, b) => a + b, 0), one = c[k], bins = [0, 1, 2, 3, 4].map(i => [i * 10, i * 10 + 10]);
+      const fig = `<fig>${JSON.stringify({ type: 'hist', bins, counts: c, xlab: 'Minutes', ylab: 'Number of students' })}</fig>`, F = (a, b) => '$' + fracTex(a, b) + '$', key = F(top, n), traps = [F(one, n), F(n - top, n), F(c.slice(k + 1).reduce((a, b) => a + b, 0), n), F(top, n + top)]; if (new Set([key].concat(traps)).size < 4) return null;
+      return mcq(r, `${fig}The histogram shows how many minutes each of ${n} students spent traveling to school. The first bar represents times of at least 0 minutes but less than 10 minutes, the second bar represents times of at least 10 but less than 20 minutes, and so on. If one of the students is selected at random, what is the probability that the student's travel time is at least ${k * 10} minutes?`, key, traps,
+        `“At least ${k * 10}” means ${k * 10} <b>or more</b>, so include every bar from ${k * 10} on: $${c.slice(k).join(' + ')} = ${top}$ students, out of ${n}. The probability is ${key}.<br><br><b>Traps:</b> ${F(one, n)} counts only the bar that starts at ${k * 10}. ${F(n - top, n)} counts the students <i>below</i> ${k * 10} minutes.`, { c, k });
+    } });
+
+  add({ id:'trifig', domain:'Geometry and Trigonometry', skill:'Angles in a triangle (figure)', tier:1, t:[40,85], fig:true, trap:'Stopped at the inside angle',
+    make(r){
+      const A = ri(r, 35, 75), B = ri(r, 35, 75), Cc = 180 - A - B; if (Cc < 30 || Cc > 100 || A === B) return null; const ext = r() < .5, L = 6, ta = Math.tan(A * Math.PI / 180), tb = Math.tan(B * Math.PI / 180), px = L * tb / (ta + tb), py = px * ta;
+      const P = [px, py], items = [{ t:'poly', p: [[0, 0], [L, 0], P] }, { t:'ang', v: [0, 0], a: [L, 0], b: P, r: .7, lab: A + '°', lr: 1.8 }];
+      if (ext) items.push({ t:'seg', p: [[L, 0], [L + 2, 0]] }, { t:'ang', v: P, a: [0, 0], b: [L, 0], r: .6, lab: Cc + '°', lr: 2 }, { t:'ang', v: [L, 0], a: [L + 2, 0], b: P, r: .6, lab: 'x°', lr: 1.9 }); else items.push({ t:'ang', v: [L, 0], a: P, b: [0, 0], r: .7, lab: B + '°', lr: 1.8 }, { t:'ang', v: P, a: [0, 0], b: [L, 0], r: .6, lab: 'x°', lr: 2 });
+      const fig = FIG({ w: 340, h: 250, box: [-.6, L + (ext ? 2.4 : .6), -.6, py + .6], items, note: 'Note: Figure not drawn to scale.' }), key = ext ? 180 - B : Cc;
+      return mcOrSpr(r, String(key), ext ? [String(B), String(180 - A), String(Math.abs(90 - B) || 45)] : [String(A + B), String(180 - A), String(90 - Math.min(A, B))], .7, `${fig}${ext ? 'In the figure, one side of the triangle is extended to form the angle marked $x°$.' : 'In the triangle shown, two of the angle measures are given.'} What is the value of $x$?`,
+        ext ? `<b>Find the third inside angle:</b> $180 - ${A} - ${Cc} = ${B}$.<br><b>Then use the straight line:</b> $x = 180 - ${B} = ${key}$.<br><br><b>Shortcut:</b> an outside angle equals the two far inside angles added together: $${A} + ${Cc} = ${key}$ ✓<br><b>Trap:</b> ${B} is the angle inside the triangle, not the one marked $x$.` : `The three angles of a triangle add up to 180°: $x = 180 - ${A} - ${B} = ${key}$.<br><br><b>Trap:</b> ${A + B} is only the sum of the two given angles.`, { _p: { A, B, ext } });
+    } });
+
+  add({ id:'parfig', domain:'Geometry and Trigonometry', skill:'Parallel lines (figure)', tier:1, t:[40,85], fig:true, trap:'Mixed up equal angles and angles that add to 180',
+    make(r){
+      const A = ri(r, 42, 78), same = r() < .5, t = Math.tan(A * Math.PI / 180), dx = 2.4 / t, L = 4, y1 = 1.2, y2 = -1.2, p1 = [y1 / t, y1], p2 = [y2 / t, y2]; if (A === 45 || Math.abs(dx) > 3) return null;
+      const far = p => [p[0] + 3, p[1]], near = p => [p[0] - 3, p[1]], upP = [2.6 / t, 2.6], dnP = [-2.6 / t, -2.6];
+      const items = [{ t:'line', p: [[-L, y1], [L, y1]], lab: 'ℓ', at: 'n' }, { t:'line', p: [[-L, y2], [L, y2]], lab: 'm', at: 'n' }, { t:'line', p: [dnP, upP] }, { t:'ang', v: p1, a: far(p1), b: upP, r: .55, lab: A + '°', lr: 2 }, same ? { t:'ang', v: p2, a: far(p2), b: p1, r: .55, lab: 'x°', lr: 2 } : { t:'ang', v: p2, a: p1, b: near(p2), r: .5, lab: 'x°', lr: 2 }];
+      const fig = FIG({ w: 340, h: 260, box: [-L - .3, L + .3, -2.8, 2.8], items, note: 'Note: Figure not drawn to scale.' }), key = same ? A : 180 - A;
+      return mcq(r, `${fig}In the figure, line $\\ell$ is parallel to line $m$. What is the value of $x$?`, String(key), [String(same ? 180 - A : A), String(90 - A > 0 ? 90 - A : A - 10), String(2 * A), String(key + 10)],
+        same ? `The two marked angles are in the same position at each crossing (above the line, to the right). When the lines are parallel, those angles are <b>equal</b>: $x = ${A}$.<br><br><b>Rule that always works:</b> when a line crosses two parallel lines, every small angle is equal, every big angle is equal, and a small one plus a big one makes 180.` : `At the lower crossing, the angle to the right of the slanted line matches the ${A}° angle. The angle marked $x$ sits next to it on a straight line, so $x = 180 - ${A} = ${key}$.<br><br><b>Rule that always works:</b> every small angle is equal, every big angle is equal, and a small one plus a big one makes 180. Here ${A}° is small and $x$ is big.`, { A, same });
+    } });
+
+  add({ id:'trigfig2', domain:'Geometry and Trigonometry', skill:'Right-triangle trigonometry (figure)', tier:2, t:[50,100], fig:true, trap:'Used the side next to the angle instead of the one across from it',
+    make(r){
+      const [a, b, c] = pick(r, [[3, 4, 5], [5, 12, 13], [8, 15, 17], [7, 24, 25], [20, 21, 29]]), flip = r() < .5, op = flip ? b : a, ad = flip ? a : b, fn = pick(r, ['sin', 'cos', 'tan']), W = 6 * Math.min(1, ad / op), Hh = W * op / ad, w = Math.max(2.2, W), h = Math.max(2.2, Hh);
+      const fig = FIG({ w: 340, h: 270, box: [-.9, w + .9, -.9, h + .7], items: [{ t:'poly', p: [[0, 0], [w, 0], [0, h]] }, { t:'ang', v: [0, 0], a: [w, 0], b: [0, h], right: true, r: .5 }, { t:'pt', p: [0, 0], r: 2, lab: 'C', at: 'sw' }, { t:'pt', p: [w, 0], r: 2, lab: 'A', at: 'e' }, { t:'pt', p: [0, h], r: 2, lab: 'B', at: 'n' }, { t:'txt', p: [w / 2, -.55], s: String(ad) }, { t:'txt', p: [-.5, h / 2], s: String(op) }, { t:'txt', p: [w / 2 + .45, h / 2 + .3], s: String(c) }], note: 'Note: Figure not drawn to scale.' });
+      const F = (x, y) => '$' + fracTex(x, y) + '$', key = fn === 'sin' ? F(op, c) : fn === 'cos' ? F(ad, c) : F(op, ad), all = [F(op, c), F(ad, c), F(op, ad), F(ad, op), F(c, op)].filter(x => x !== key);
+      return mcq(r, `${fig}In the right triangle shown, what is the value of $\\${fn} A$?`, key, all, `Stand at angle $A$ and name the sides. <b>Across from $A$ (opposite):</b> ${op}. <b>Next to $A$ (adjacent):</b> ${ad}. <b>Longest side (hypotenuse):</b> ${c}.<br>${fn === 'sin' ? 'Sine is opposite ÷ hypotenuse' : fn === 'cos' ? 'Cosine is adjacent ÷ hypotenuse' : 'Tangent is opposite ÷ adjacent'}: ${key}.<br><br><b>Remember SOH-CAH-TOA.</b> The other choices are the right idea from the wrong angle or the wrong ratio.`, { op, ad, c, fn });
+    } });
+
+  add({ id:'arcfig', domain:'Geometry and Trigonometry', skill:'Circles (arc length, figure)', tier:2, t:[55,110], fig:true, trap:'Gave the whole circumference (or the area of the slice)',
+    make(r){
+      const deg = pick(r, [60, 72, 90, 120, 45]), rad = pick(r, [3, 4, 5, 6, 8, 9, 10, 12]), full = 2 * rad, arc = full * deg / 360, sec = rad * rad * deg / 360; if (!Number.isInteger(arc)) return null;
+      const R = 3, q = a => [R * Math.cos(a * Math.PI / 180), R * Math.sin(a * Math.PI / 180)], fig = FIG({ w: 270, h: 260, box: [-3.6, 3.6, -3.5, 3.5], items: [{ t:'circle', c: [0, 0], r: R }, { t:'seg', p: [[0, 0], q(0)] }, { t:'seg', p: [[0, 0], q(deg)] }, { t:'ang', v: [0, 0], a: q(0), b: q(deg), r: .6, lab: deg + '°', lr: 2 }, { t:'pt', p: [0, 0], r: 2.5, lab: 'O', at: 'sw' }, { t:'pt', p: q(0), r: 2.5, lab: 'A', at: 'e' }, { t:'pt', p: q(deg), r: 2.5, lab: 'B', at: deg > 90 ? 'nw' : 'ne' }], note: 'Note: Figure not drawn to scale.' });
+      const pi = x => x === 1 ? '$\\pi$' : `$${num(x)}\\pi$`; return mcq(r, `${fig}The circle shown has center $O$ and a radius of ${rad}. What is the length of minor arc $AB$?`, pi(arc), [pi(full), Number.isInteger(sec) ? pi(sec) : pi(arc + 2), pi(rad), pi(arc * 2), pi(arc + 1)],
+        `The whole way around the circle is $2\\pi r = ${full}\\pi$. The angle is ${deg}° out of 360°, which is $${fracTex(deg, 360)}$ of the circle. So the arc is $${fracTex(deg, 360)} \\times ${full}\\pi = ${arc === 1 ? '' : arc}\\pi$.<br><br><b>Trap:</b> $${full}\\pi$ is the whole circumference. Arc length uses $2\\pi r$, and the area of a slice uses $\\pi r^{2}$.`, { deg, rad });
+    } });
+
+  add({ id:'lshape', domain:'Geometry and Trigonometry', skill:'Area (composite figure)', tier:2, t:[55,110], fig:true, trap:'Used the full rectangle without taking away the missing corner',
+    make(r){
+      const w = ri(r, 7, 14), h = ri(r, 6, 11), cw = ri(r, 2, w - 4), ch = ri(r, 2, h - 3), A = w * h - cw * ch, k = 6 / w, W = 6, Hh = h * k, a = cw * k, b = ch * k, per = 2 * (w + h);
+      const fig = FIG({ w: 330, h: 290, box: [-.9, W + 1, -.8, Hh + .8], items: [{ t:'poly', p: [[0, 0], [W, 0], [W, Hh - b], [W - a, Hh - b], [W - a, Hh], [0, Hh]] }, { t:'txt', p: [W / 2, -.5], s: String(w) }, { t:'txt', p: [-.45, Hh / 2], s: String(h) }, { t:'txt', p: [W - a / 2, Hh - b + .28], s: String(cw) }, { t:'txt', p: [W - a + .32, Hh - b / 2 - .1], s: String(ch) }], note: 'Note: Figure not drawn to scale. All angles are right angles.' });
+      return mcOrSpr(r, String(A), [String(w * h), String(cw * ch), String(per), String(w * h + cw * ch)], .75, `${fig}The figure shows the floor of a room, with all lengths in feet. What is the area of the floor, in square feet?`,
+        `Imagine the full rectangle, then take away the missing corner.<br><b>Full rectangle:</b> $${w} \\times ${h} = ${w * h}$.<br><b>Missing corner:</b> $${cw} \\times ${ch} = ${cw * ch}$.<br><b>Floor:</b> $${w * h} - ${cw * ch} = ${A}$ square feet.<br><br><b>Traps:</b> ${w * h} forgets the missing corner. ${per} is the distance around the floor, not its area.`, { _p: { w, h, cw, ch } });
+    } });
+
+  add({ id:'simfig', domain:'Geometry and Trigonometry', skill:'Similar triangles (figure)', tier:2, t:[55,110], fig:true, trap:'Added the difference instead of multiplying by the ratio',
+    make(r){
+      const a = ri(r, 3, 9), b = ri(r, 4, 12), k = pick(r, [2, 3, 1.5, 2.5]), A = a * k, x = b * k; if (a === b || !Number.isInteger(A) || !Number.isInteger(x)) return null;
+      const tri = (ox, s) => [[ox, 0], [ox + 2.6 * s, 0], [ox + .8 * s, 1.9 * s]], S = tri(0, 1), Lg = tri(4, 1.6), at = (p, q, dx, dy, s) => ({ t:'txt', p: [(p[0] + q[0]) / 2 + dx, (p[1] + q[1]) / 2 + dy], s: String(s) }), P = (p, l, w) => ({ t:'pt', p, r: 2, lab: l, at: w });
+      const fig = FIG({ w: 400, h: 220, box: [-.7, 9, -.8, 3.7], items: [{ t:'poly', p: S }, { t:'poly', p: Lg }, P(S[0], 'A', 'w'), P(S[1], 'C', 'e'), P(S[2], 'B', 'n'), P(Lg[0], 'D', 'w'), P(Lg[1], 'F', 'e'), P(Lg[2], 'E', 'n'), at(S[0], S[2], -.35, .1, a), at(S[0], S[1], 0, -.42, b), at(Lg[0], Lg[2], -.42, .1, A), at(Lg[0], Lg[1], 0, -.42, 'x')], note: 'Note: Figures not drawn to scale.' });
+      return mcOrSpr(r, String(x), [String(b + A - a), num(b / k), String(A + b), num(x + k)], .7, `${fig}Triangle $ABC$ is similar to triangle $DEF$, where $A$, $B$ and $C$ correspond to $D$, $E$ and $F$, respectively. What is the value of $x$?`,
+        `Similar triangles have the same shape, so every side is multiplied by the same number.<br>$AB$ matches $DE$: $\\frac{${A}}{${a}} = ${num(k)}$, so every side of the big triangle is ${num(k)} times as long.<br>$AC$ matches $DF$: $x = ${num(k)} \\times ${b} = ${x}$.<br><br><b>Trap:</b> ${b + A - a} <i>adds</i> the difference ($${A} - ${a} = ${A - a}$). Similar figures scale by multiplying, never by adding.`, { _p: { a, b, k } });
+    } });
+
+  add({ id:'paramexp', domain:'Advanced Math', skill:'Equivalent expressions', tier:3, t:[60,120], trap:'Lost a sign when multiplying',
+    make(r){
+      const a = ri(r, 2, 5), b = pick(r, [-7, -5, -4, -3, -2, 2, 3, 4, 5, 7]), c = ri(r, 1, 4), d = pick(r, [-6, -5, -3, -1, 1, 2, 4, 6]), A = a * c, B = a * d + b * c, D = b * d, P = (x, y, z) => '$' + poly([[x, 2], [y, 1], [z, 0]], 'x') + '$'; if (B === 0 || a * d - b * c === 0) return null;
+      const br = (m, n) => `(${m === 1 ? '' : m}x ${n < 0 ? '-' : '+'} ${Math.abs(n)})`;
+      return mcq(r, `Which expression is equivalent to $${br(a, b)}${br(c, d)}$?`, P(A, B, D), [P(A, 0, D), P(A, a * d - b * c, D), P(A, B, -D), P(A, b + d, D)],
+        `Multiply every term in the first bracket by every term in the second:<br>$${a === 1 ? '' : a}x \\cdot ${c === 1 ? '' : c}x = ${A}x^{2}$<br>$${a}x \\cdot (${d}) = ${a * d}x$ and $${b} \\cdot ${c === 1 ? '' : c}x = ${b * c}x$, which add to $${B}x$<br>$${b} \\cdot (${d}) = ${D}$<br>So the answer is ${P(A, B, D)}.<br><br><b>Fast check:</b> put in $x = 1$. The question gives $${a + b} \\cdot ${c + d < 0 ? '(' + (c + d) + ')' : c + d} = ${(a + b) * (c + d)}$, and the answer gives $${A} ${B < 0 ? '-' : '+'} ${Math.abs(B)} ${D < 0 ? '-' : '+'} ${Math.abs(D)} = ${A + B + D}$ ✓<br><b>Trap:</b> one choice multiplies only the first and last terms and leaves out the middle.`, { a, b, c, d });
+    } });
+
+  add({ id:'solcount', domain:'Algebra', skill:'Linear equations (number of solutions)', tier:3, t:[60,120], trap:'Mixed up "no solution" and "infinitely many"',
+    make(r){
+      const a = ri(r, 2, 6), b = ri(r, 1, 9), c = a * b, kind = pick(r, ['none', 'inf', 'one']), k = kind === 'inf' ? c : c + pick(r, [-3, -2, 2, 4, 5]), m = kind === 'one' ? a + pick(r, [-1, 1, 2]) : a; if (m === 0) return null;
+      const names = { none: 'Zero', inf: 'Infinitely many', one: 'Exactly one' };
+      return mcq(r, `$${a}(x + ${b}) = ${m === 1 ? '' : m}x ${k < 0 ? '-' : '+'} ${Math.abs(k)}$<br><br>How many solutions does the given equation have?`, names[kind], ['Exactly one', 'Exactly two', 'Infinitely many', 'Zero'].filter(x => x !== names[kind]),
+        `Clean up the left side first: $${a}(x + ${b}) = ${a}x + ${c}$. Now compare it with the right side, $${m === 1 ? '' : m}x ${k < 0 ? '-' : '+'} ${Math.abs(k)}$.<br>${kind === 'inf' ? `They're exactly the same, so <b>every</b> number works: infinitely many solutions.` : kind === 'none' ? `The $x$ parts match (${a}$x$ on both sides) but the numbers don't (${c} and ${k}). Take away $${a}x$ and you get $${c} = ${k}$, which is never true: <b>zero</b> solutions.` : `The $x$ parts are different (${a} and ${m}), so the lines cross once: <b>exactly one</b> solution.`}<br><br><b>Rule:</b> different $x$ → one solution. Same $x$, different number → none. Same $x$, same number → infinitely many. A linear equation can never have exactly two.`, { a, b, m, k, kind });
+    } });
+
   /* ---------- Basics (tier 1, basic:true): skills the SAT builds on. Only used by the Basics page practice, never mixed into SAT sets ---------- */
   const lcm = (a, b) => a / gcd(a, b) * b;
   const dec = x => num(Math.round(x * 1e6) / 1e6);
@@ -1680,15 +1907,21 @@ const GEN = (() => {
   function batch(n, opts){
     opts = opts || {};
     let pool = T.filter(t => (!t.basic || opts.basic) && (!opts.domain || t.domain === opts.domain) && (!opts.maxTier || t.tier <= opts.maxTier) && (!opts.minTier || t.tier >= opts.minTier) && (!opts.fig || t.fig));
-    if (!pool.length) pool = T.filter(t => !t.basic);
+    if (!pool.length) pool = T.filter(t => !t.basic && (!opts.domain || t.domain === opts.domain));
     const out = [], used = new Set(opts.avoid || []);
+    // about 1 in 4 real math questions has a typed answer, so sets keep to that; and about 1 in 4 comes with a graph, table or figure
+    let typed = Math.floor(n * .26 + Math.random()), figs = opts.fig ? 0 : Math.floor(n * .28 + Math.random());
     let guard = 0;
     // round-robin over shuffled templates so a batch has variety
     let order = [];
-    while (out.length < n && guard++ < n * 20){
+    while (out.length < n && guard++ < n * 30){
       if (!order.length) order = pool.slice().sort(() => Math.random() - .5);
-      const t = order.pop(); const seed = 1 + Math.floor(Math.random() * 2e9);
-      const q = make(t.id, seed); if (q && !used.has(q.id)){ used.add(q.id); out.push(q); }
+      const t = order.pop(); if (t.fig && !opts.fig && figs <= 0 && guard < n * 18) continue;
+      const seed = 1 + Math.floor(Math.random() * 2e9);
+      const q = make(t.id, seed); if (!q || used.has(q.id)) continue;
+      if (!q.choices && typed <= 0 && guard < n * 18) continue;
+      if (!q.choices) typed--; if (t.fig) figs--;
+      used.add(q.id); out.push(q);
     }
     return out;
   }

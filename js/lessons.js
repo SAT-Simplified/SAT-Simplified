@@ -18,7 +18,8 @@ function pick(rw, m, away, skip = 0){
   const q = []; for (const k of ks) for (const l of all()) if (l.sk.includes(k) && !done(l.id) && !q.includes(l)) q.push(l);
   // one lesson per weak skill first, then the second ones, then everything else
   const first = [], rest = []; for (const l of q) (first.some(x => x.sk[0] === l.sk[0]) ? rest : first).push(l);
-  const line = first.concat(rest, all().filter(l => !done(l.id) && !q.includes(l)));
+  const mine = l => away === 'Math' ? l.g !== 'math' : away === 'RW' ? l.g === 'math' : true;      // only this section's lessons when the other one is off the table
+  const line = first.concat(rest, all().filter(l => !done(l.id) && !q.includes(l))).filter(mine);
   return line[skip] || null;
 }
 /* ---- the list (inside Learn) ---- */

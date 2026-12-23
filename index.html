@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>The SAT: Simplified · Free Digital SAT prep</title>
 <meta name="claude:search" content="A free Digital SAT study site with a full strategy guide, original practice questions on a Bluebook-style timed screen, generated math practice, two adaptive practice tests, a study plan, a mistake log, score tracking, vocabulary drills and tutor tools. Navy and blue, clean cards, progress saved in the browser.">
-<meta name="description" content="Free Digital SAT prep: a full guide, hundreds of original hard practice questions, Bluebook-style timed modules, a study plan and progress tracking. Everything saves on your device.">
+<meta name="description" content="Free Digital SAT prep: a full guide, hundreds of original practice questions that adapt to your level, Bluebook-style timed modules, a study plan and progress tracking. Everything saves on your device.">
 <meta name="theme-color" content="#18225a">
 <link rel="canonical" href="https://sat-simplified.github.io/SAT-Simplified/">
 <!-- link previews (WhatsApp, iMessage, Discord, Instagram, X, Slack...) -->
@@ -45,19 +45,24 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + encodeURICompon
       <a href="#/progress" data-nav="progress">Progress</a>
       <div class="navmore"><button type="button" id="moreBtn" data-nav="more" aria-expanded="false" aria-controls="moreMenu">More <span aria-hidden="true">▾</span></button>
         <div class="moremenu" id="moreMenu" hidden>
-          <a href="#/check"><b>15-minute check</b><span>Your rough score and weakest skills</span></a>
-          <a href="#/learn/lessons"><b>Interactive lessons</b><span>One idea at a time, tap through</span></a>
-          <a href="#/start"><b>My plan</b><span>Edit your plan or make a new one</span></a>
-          <a href="#/calendar"><b>My calendar</b><span>Every day of your plan up to test day</span></a>
-          <a href="#/log"><b>Log a test</b><span>Scores + tap the questions you missed</span></a>
-          <a href="#/share"><b>Share with your tutor</b><span>Send your tutor a progress link</span></a>
-          <a href="#/links"><b>Official SAT links</b><span>Bluebook, My Practice, real scores, registration</span></a>
-          <a href="#/me"><b>My data</b><span>Back up, move to another device, delete</span></a>
-          <a href="#/tutor"><b>Tutor tools</b><span>Plan links and progress codes</span></a>
-          <a href="#/learn/dates"><b>Test dates</b><span>Upcoming SATs and deadlines</span></a>
-          <a href="#/learn/faq"><b>FAQ</b><span>Common questions</span></a>
-          <a href="#/about"><b>About</b><span>Who made this, privacy</span></a>
-          <a href="#/more"><b>See everything</b><span>Every page in one list</span></a>
+          <div class="mm-cols">
+            <div role="group" aria-labelledby="mm1"><p class="mm-h" id="mm1">Your plan</p>
+              <a href="#/check"><b>15-minute check</b><span>Rough score, weakest skills</span></a>
+              <a href="#/start"><b>My plan</b><span>Edit it or make a new one</span></a>
+              <a href="#/calendar"><b>My calendar</b><span>Every day up to test day</span></a>
+              <a href="#/log"><b>Log a test</b><span>Scores and missed questions</span></a></div>
+            <div role="group" aria-labelledby="mm2"><p class="mm-h" id="mm2">Learn</p>
+              <a href="#/learn/lessons"><b>Interactive lessons</b><span>One idea at a time</span></a>
+              <a href="#/learn/plan"><b>How your plan works</b><span>Why each task is there</span></a>
+              <a href="#/learn/dates"><b>Test dates</b><span>SAT dates and deadlines</span></a>
+              <a href="#/links"><b>Official SAT links</b><span>Bluebook, scores, sign-up</span></a></div>
+            <div role="group" aria-labelledby="mm3"><p class="mm-h" id="mm3">You and the site</p>
+              <a href="#/me"><b>My data</b><span>Back up, move, delete</span></a>
+              <a href="#/share"><b>Share with a tutor</b><span>Send a progress link</span></a>
+              <a href="#/tutor"><b>Tutor tools</b><span>For tutors and teachers</span></a>
+              <a href="#/learn/faq"><b>FAQ</b><span>Common questions</span></a></div>
+          </div>
+          <a class="mm-all" href="#/more"><b>See every page</b></a>
         </div></div>
     </nav>
     <button type="button" class="searchbtn" data-search="" aria-label="Search the site (press /)"><span class="si" aria-hidden="true"></span><span class="sl">Search</span><kbd aria-hidden="true">/</kbd></button>

@@ -121,14 +121,25 @@ let pageTitle = '';
 const afterHooks = {};
 function afterRender(name){ if (afterHooks[name]) afterHooks[name](); }
 
-/* the desktop "More" menu */
-function closeMore(){ const m = document.getElementById('moreMenu'), b = document.getElementById('moreBtn'); if (m) m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false'); }
+/* the desktop "More" menu: click or tap opens it; on a keyboard, Enter or the down arrow opens it, arrows move, Esc closes */
+const moreEls = () => ({ m: document.getElementById('moreMenu'), b: document.getElementById('moreBtn') });
+function closeMore(back){ const { m, b } = moreEls(); if (!m || m.hidden) return; m.hidden = true; b.setAttribute('aria-expanded', 'false'); if (back) b.focus({ preventScroll: true }); }
+function openMore(focus){ const { m, b } = moreEls(); m.hidden = false; m.scrollTop = 0; b.setAttribute('aria-expanded', 'true'); if (focus){ const as = m.querySelectorAll('a'); (focus === 'last' ? as[as.length - 1] : as[0]).focus(); } }
 document.addEventListener('click', e => {
-  const b = e.target.closest('#moreBtn');
-  if (b){ const m = document.getElementById('moreMenu'); const show = m.hidden; m.hidden = !show; b.setAttribute('aria-expanded', String(show)); return; }
-  if (!e.target.closest('#moreMenu')) closeMore();
+  if (e.target.closest('#moreBtn')){ if (moreEls().m.hidden) openMore(); else closeMore(); return; }
+  if (!e.target.closest('#moreMenu') || e.target.closest('#moreMenu a')) closeMore();      // a link to the page you're already on closes it too
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMore(); });
+document.addEventListener('keydown', e => {
+  const { m, b } = moreEls(); if (!m) return;
+  if (e.target === b && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){ e.preventDefault(); openMore(e.key === 'ArrowUp' ? 'last' : 'first'); return; }
+  if (m.hidden) return;
+  if (e.key === 'Escape'){ closeMore(true); return; }
+  if (!m.contains(e.target)) return;
+  const as = Array.from(m.querySelectorAll('a')), i = as.indexOf(document.activeElement), go = { ArrowDown: i + 1, ArrowUp: i - 1, ArrowRight: i + 4, ArrowLeft: i - 4, Home: 0, End: as.length - 1 }[e.key];
+  if (go == null) return;
+  e.preventDefault(); (e.key === 'ArrowUp' && i === 0 ? b : as[Math.max(0, Math.min(as.length - 1, go))]).focus();
+});
+document.addEventListener('focusin', e => { const { m, b } = moreEls(); if (m && !m.hidden && e.target !== b && !m.contains(e.target)) closeMore(); });
 ROUTES.links = () => { pageTitle = 'Official SAT links'; return C.officialPage(); };
 
 /* ============ HOME ============ */
@@ -357,21 +368,22 @@ ROUTES.calendar = (parts, params) => {
     <p class="muted">${!selIn ? '' : sel === p.testDate ? 'Test day. Good luck!' : `${P.PHASE_NAMES[ph] || ''}${P.PHASE_GOALS[ph] ? ' · ' + P.PHASE_GOALS[ph] : ''}`}</p>
     ${ts.length ? `<ul class="tasks">${ts.map(taskRow).join('')}</ul>` : selIn ? '<p>A rest day: nothing planned.</p>' : `<p>This day is outside your plan (it runs ${St.fmtDate(p.start, { month:'short', day:'numeric' })} to ${St.fmtDate(p.testDate, { month:'short', day:'numeric' })}).</p>`}
     ${extra.length ? `<h4>Also done that day (from an earlier version of your plan)</h4><ul class="plain-list">${extra.map(v => `<li>✓ ${esc(v.t || 'A task')}</li>`).join('')}</ul>` : ''}
-    ${sel > today ? '<p class="muted small">This day is in the future. You can still start a task early or tick it off if you finish it ahead of time.</p>' : ''}
+    ${sel > today ? `<p class="muted small">This day is a preview. ${ts.some(t => t.sec) ? 'Its question levels are a forecast that assumes you keep improving, and the topics shift toward whatever you miss. ' : ''}You can still start a task early or tick it off.</p>` : ''}
     <div class="row"><a class="btn ghost sm" href="#/calendar?d=${St.ymd(St.addDays(St.parseYmd(sel), -1))}">← Previous day</a><a class="btn ghost sm" href="#/calendar?d=${St.ymd(St.addDays(St.parseYmd(sel), 1))}">Next day →</a>${sel !== today ? '<a class="btn ghost sm" href="#/calendar">Back to today</a>' : ''}</div></section>`;
   return `<section class="page"><h1>Your calendar</h1><p class="lede">Every day of your plan, from the start to test day. Tap any day to see its tasks.</p>
   ${planProgressLine(p, true)}
   <div class="calwrap"><div class="cal">${grids}<p class="legend"><span><span class="cd all mini"></span> all done</span><span><span class="cd some mini"></span> some done</span><span><span class="cd missed mini"></span> not done</span><span><span class="cd rest mini"></span> rest day</span><span><i class="mk full">T</i> full practice test</span><span><i class="mk full">D</i> dress rehearsal</span><span><i class="mk test">★</i> test day</span></p></div>${dayPanel}</div>
   <div class="row"><button class="btn sm" data-act="ics">Add test dates to my calendar app (.ics)</button><a class="btn sm ghost" href="#/start">Edit your plan</a></div>
-  <p class="muted small">Past days and today keep the list you were shown. Future days are a preview: they adjust as you practice, so they always target your weakest skills.</p></section>`;
+  ${window.App3 ? window.App3.pathCard(false) : ''}
+  <p class="muted small">Past days and today keep the list you were shown. Future days are a preview: they change as you practice.</p></section>`;
 };
 afterHooks.calendar = () => { if (/[?&]d=/.test(location.hash) && innerWidth < 900){ const el = document.getElementById('dayPanel'); if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); } };
 
 /* ============ TODAY ============ */
 /* numbered steps for a task, folded away until asked for (steps hold trusted markup written in howto.js) */
 function howBlock(t){
-  const st = window.HowTo && window.HowTo.steps(t), has = st && st.length; if (!has && !t.why) return '';
-  return `<details class="how"><summary>Why and how</summary>${t.why ? `<p class="why">${esc(t.why)}</p>` : ''}${has ? `<ol>${st.map(x => `<li>${x}</li>`).join('')}</ol>` : ''}</details>`;
+  const st = window.HowTo && window.HowTo.steps(t), has = st && st.length, rs = window.HowTo ? window.HowTo.reasons(t) : []; if (!has && !t.why) return '';
+  return `<details class="how"><summary>Why and how</summary>${t.why ? `<p class="why">${esc(t.why)}</p>` : ''}${has ? `<b class="how-h">What to do</b><ol>${st.map(x => `<li>${x}</li>`).join('')}</ol>` : ''}${rs.length ? `<b class="how-h">Why it's done this way</b><dl class="whys">${rs.map(([q, a]) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join('')}</dl>` : ''}</details>`;
 }
 function taskRow(t){
   const done = !!St.state.done[t.key];
@@ -418,8 +430,8 @@ ROUTES.today = () => {
     const sum = core.length ? `<div class="daysum"><span><b>${doneN} of ${core.length}</b> done · about <b>${total} min</b></span>${chips}</div>` : '';
     const tomorrow = St.ymd(St.addDays(new Date(), 1));
     const doneBox = core.length && doneN === core.length ? `<div class="donebox"><b>✓ Done for today.</b> That's about ${total} minutes of focused work, and it counts. Come back tomorrow for the next list.<div class="row"><button class="btn sm" data-act="keepgoing">Keep going: add one more task</button><a class="btn sm ghost" href="#/calendar?d=${tomorrow}">See tomorrow's list</a></div></div>` : '';
-    list = tasks.length ? `${sum}${doneBox}<ul class="tasks">${tasks.map(taskRow).join('')}</ul>` : `<div class="empty"><h2>Rest day</h2><p>Nothing to do. Rest is part of the plan.</p>${Ss.comebacksDue() ? '<button class="btn sm" data-launch="comebacks:all:5">Feel like something light? 5 comebacks</button>' : ''}</div>`;
-    lower = `${planProgressLine(p)}${window.App3 ? window.App3.onTrack(true) : ''}<p class="muted small"><b>${P.PHASE_NAMES[ph]}:</b> ${P.PHASE_GOALS[ph]}</p>`;
+    list = tasks.length ? `${sum}${studyDay && window.App3 ? window.App3.splitLine(tasks) : ''}${doneBox}<ul class="tasks">${tasks.map(taskRow).join('')}</ul>` : `<div class="empty"><h2>Rest day</h2><p>Nothing to do. Rest is part of the plan.</p>${Ss.comebacksDue() ? '<button class="btn sm" data-launch="comebacks:all:5">Feel like something light? 5 comebacks</button>' : ''}</div>`;
+    lower = `${planProgressLine(p)}${window.App3 ? window.App3.onTrack(true) : ''}${window.App3 ? window.App3.levelLine() : ''}<p class="muted small"><b>${P.PHASE_NAMES[ph]}:</b> ${P.PHASE_GOALS[ph]}</p>`;
   }
   const asBlock = as ? `<section class="assign"><h2>From your tutor: ${esc(as.title || 'Assignment')}</h2>${as.note ? `<p>${esc(as.note)}</p>` : ''}
     ${asToday.length ? `<ul class="tasks">${asToday.map(taskRow).join('')}</ul>` : upcomingAssign(as, today)}
@@ -503,7 +515,7 @@ ROUTES.practice = (parts, params) => {
     <button class="qb" data-launch="module:Math"><b>Timed Math module</b><small>22 questions · 35 min</small></button>
     ${Object.keys(B.mocks).map(id => { const m = St.state.mocks[id]; const s = m ? (m.stage === 'done' ? `done · est. ${m.est ? m.est.total : ''}` : 'in progress') : '98 questions · about 2 h 15 min · full score report'; return `<a class="qb" href="#/mock/${id}"><b>Full practice test ${id}</b><small>${s}</small></a>`; }).join('')}
   </div>
-  <p class="muted">The hardest questions here are at least as hard as the hardest real module, so 70% on those is a good sign. Mix in official questions from the <a href="${C.LINKS.qb}" target="_blank" rel="noopener">Question Bank</a> too.</p>
+  <p class="muted">Questions start at your level and get harder as you improve. The hardest ones are at least as hard as the hardest real module, so 70% on those is a good sign. Mix in official questions from the <a href="${C.LINKS.qb}" target="_blank" rel="noopener">Question Bank</a> too.</p>
   </section>`;
 };
 

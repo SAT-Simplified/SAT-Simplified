@@ -164,6 +164,7 @@ const PAGES = [
   ['test', 'The Digital SAT in 5 minutes', 'Sections, timing, adaptive modules, scoring and the tools you get.', 'clock'],
   ['lessons', 'Interactive lessons', 'Tap through one idea at a time: find the verb, fix the comma, solve the equation, move the graph.', 'spark'],
   ['method', 'How to study', 'The loop that actually raises scores: test, review, rules, targeted practice.', 'loop'],
+  ['plan', 'How your plan works', 'Why each task is there, how it picks the difficulty, how it splits math and reading, and where to read for free.', 'compass'],
   ['basics', 'Basics', 'Start here if the SAT feels hard: fractions, negatives, percents, equations, sentences and main ideas, slowly.', 'seed'],
   ['rw', 'Reading and Writing', 'Eight rules and a playbook for every question type, in test order.', 'book'],
   ['grammar', 'Grammar Lab', '18 rules with examples you can tap and quick drills.', 'pen'],
@@ -230,6 +231,38 @@ function method(){
 <h2>When to take it</h2>
 <p>If you can, take your first SAT in the fall or spring of junior year. That leaves backup dates without touching senior year. Avoid your busiest weeks (exams, AP season). Decide your "stop score" before you test, not after (see Retakes and when to stop).</p>
 <div class="callout">This site does the bookkeeping for you: misses from Practice go into <a href="#/mistakes">your mistake log</a> automatically, with a box for your reason and a cause tag, and they come back as twins in Practice → Comebacks.</div>`);
+}
+/* how the plan decides everything, in plain words, with the reasons for every kind of task */
+const TASK_GROUPS = [
+  ['Practice on this site', [['weakrw', 'Reading and Writing practice'], ['weakm', 'Math practice'], ['skill', 'One question type at a time'], ['sec', 'Grammar set'], ['trn', 'Transitions and notes'], ['wic', 'Words in context'], ['weak', 'Timed Reading and Writing set'], ['m', 'Timed math set'], ['modrw', 'Timed Reading and Writing module'], ['modm', 'Timed math module']]],
+  ['Fixing your mistakes', [['cb', 'Comebacks (twins of your misses)'], ['log', 'Mistake log']]],
+  ['Official and outside practice', [['qb', 'Question Bank'], ['khan', 'Khan Academy: math'], ['khan2', 'Khan Academy: Reading and Writing'], ['khanch', 'Khan Academy: Challenge units']]],
+  ['Learning the method', [['lesson', 'Interactive lessons'], ['gl', 'Grammar Lab'], ['bas', 'Basics page'], ['basicm', 'Basics practice'], ['chk', 'Math checking routine']]],
+  ['Slow builders', [['read', 'Reading habit (main idea in 8 words)'], ['vocab', 'Word Match']]],
+  ['Full tests', [['full', 'Full practice test'], ['review', 'Reviewing the test'], ['score', 'Logging the test'], ['dress', 'Dress rehearsal']]]];
+function planPage(){
+  const W = window.HowTo ? window.HowTo.WHY_THIS : {}, A3 = window.App3, READS = (window.Plan && window.Plan.READS) || [], has = !!window.Store.state.plan;
+  return wrap('plan', 'How your plan works', `
+<p class="lede">You shouldn't have to wonder why something is on your list. Here's how the plan decides, and the reason behind every task.</p>
+${has && A3 ? A3.pathCard(true) : '<div class="callout">You don\'t have a plan yet. <a href="#/check">Take the 15-minute check</a> or <a href="#/start">build one from your score</a>.</div>'}
+<h2>How it picks the difficulty</h2>
+<p>There are four levels: easy, easy to medium, medium to hard, and hard. Every topic has its own level, so you can be on hard punctuation and easy geometry at the same time.</p>
+<ul><li><b>It starts</b> from the 15-minute check, or the level you picked.</li>
+<li><b>It moves up</b> when you get most questions right at your level, or when you log a higher test score. Hard questions you get right count for more than easy ones.</li>
+<li><b>It steps back</b> if a level turns out to be too much. That's normal, and it goes up again when you're ready.</li>
+<li><b>Future days are a forecast.</b> The calendar shows harder questions later on because it assumes you'll improve. Each day's real list is made on that day, from your latest results.</li></ul>
+<h2>How it splits your time</h2>
+<p>Math and Reading and Writing are worth the same 800 points, so they get about the same time each week, and every study day has some of both. If one section is clearly weaker, it gets more, up to about 65%.</p>
+<p>Inside each section, your weakest skills come up most, but every question type gets a regular turn.</p>
+<h2>Why each task is there</h2>
+<p>Tap one to see the reasons. On your Today page, the same answers are under <b>Why and how</b>.</p>
+${TASK_GROUPS.map(([g, items]) => `<h3>${g}</h3>${items.filter(([k]) => W[k]).map(([k, t]) => `<details class="faq whyfaq" id="why-${k}"><summary>${t}</summary><dl class="whys">${W[k].map(([q, a]) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join('')}</dl></details>`).join('')}`).join('')}
+<h2 id="reads">Where to read for free</h2>
+<p>These all publish the kind of writing the SAT uses, and all of them are free without a subscription (last checked December 2026). Some show ads or ask for donations; you can ignore those. If one ever asks you to pay, pick another.</p>
+<div class="table-wrap"><table class="t"><thead><tr><th>Site</th><th>Good for</th><th>What to pick</th></tr></thead><tbody>${READS.map(r => `<tr><td class="nowrap"><a href="${r[1]}" target="_blank" rel="noopener">${esc(r[0])} ↗</a></td><td>${esc(r[3])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table></div>
+<p class="muted">Does your school or library pay for The New York Times or The Economist? Use them too, they're excellent. They're not on the list because most people would have to pay. Reuters now charges as well.</p>
+<h2>What it can't do</h2>
+<p>It works from your answers here and the scores you log, so it can only be as good as those. It can't see your Bluebook tests by itself: <a href="#/log">log each one</a>, and the plan gets much sharper.</p>`);
 }
 function playbookCard(c){
   return `<details class="pb" id="pb-${c.id}"><summary><span class="pb-t">${esc(c.title)}</span>${c.where ? `<span class="pb-w">${esc(c.where)}</span>` : ''}</summary>
@@ -308,7 +341,7 @@ function math(){
 <h2>The math playbook</h2>
 ${pb.map(playbookCard).join('')}
 <h2>Starting from the basics?</h2>
-<p>If algebra still feels shaky, spend a few weeks on ${ext(LINKS.khanAlg, 'Khan Academy Algebra 1')} and the Easy and Medium questions in the ${ext(LINKS.qb, 'Question Bank')} before the hard practice here. This site's math questions are written at hard-module level.</p>
+<p>If algebra still feels shaky, spend a few weeks on ${ext(LINKS.khanAlg, 'Khan Academy Algebra 1')} and the Easy and Medium questions in the ${ext(LINKS.qb, 'Question Bank')} alongside the practice here. If fractions, negatives or percents slow you down, start with <a href="#/learn/basics">Basics</a>. This site's math starts at your level and gets harder as you improve.</p>
 <div class="callout"><button class="btn sm" data-launch="gym:Math:all:10:check">10 mixed math questions</button> <button class="btn sm" data-launch="module:Math">A timed math module (22 · 35 min)</button></div>`);
 }
 function timing(){
@@ -525,13 +558,15 @@ const FAQ = [
   ['I\'m scoring under 800. Where do I start?', 'On the <a href="#/learn/basics">Basics</a> page: one section a day (fractions, negative numbers, percents, equations, sentences, main ideas), then easy practice. When you make your plan, pick "Under 800, or basic math and reading feel hard" and it will walk you through it day by day. Also: never leave a question blank on the real test. There\'s no penalty for guessing.'],
   ['Do I need a prep book (like a math prep book)?', 'Not to start. Bluebook, the Question Bank, Khan Academy and this site are free and cover everything. A book helps most if your misses are mostly <b>"I didn\'t know how to do it"</b> (often math scores below about 600): its lessons teach the topics step by step. If your misses are mostly careless mistakes or running out of time, a book won\'t fix that; reviewing your mistakes and timed practice will. If you do get one, add it under "Anything else you\'re using?" when you make your plan: the plan gives it its own time, points you to the chapter for your weakest area, and fills the rest of your time with what the book doesn\'t cover. Save the book\'s full-length tests for after your free Bluebook tests, which match the real test best.'],
   ['Do I need to pay for SAT prep?', 'No. Bluebook, the Question Bank and Khan Academy are free and official, and so is this site.'],
+  ['Will my questions get harder?', 'Yes, when your results show you\'re ready. Every topic has its own level. Get most questions right, or log a higher test score, and it steps up. If a level is too hard, it steps back. On the calendar, future days show the level the site <b>expects</b> you to be at by then. See <a href="#/learn/plan">How your plan works</a>.'],
+  ['Why do I have to do a certain task a certain way?', 'Every task has a <b>Why and how</b> button with the steps and the reason for each one. They\'re all listed on <a href="#/learn/plan">How your plan works</a>.'],
   ['How much should I study each day?', 'About an hour, consistently. Short, focused sessions beat long ones you can\'t keep up.'],
   ['I\'m stuck at the same score. What now?', 'Stop taking full tests for a week. Go through your last two or three tests, tag every mistake by cause, and practice only the top cause. Most plateaus break when you change how you study, not how much.'],
   ['Should I jump around in a module?', 'You can move freely inside a module. Some people do better going in order and using the bail rule (1:30 in reading, 2:30 in math) so one question can\'t eat their time.'],
   ['Is the PSAT worth preparing for?', 'In junior year, yes, if you might qualify for National Merit. It\'s also good SAT practice: the format is the same.'],
   ['How do I get better at vocabulary?', 'Less memorizing, more reading the clue in the text, splitting unknown words into parts, and never picking a word you know doesn\'t fit. See the Vocabulary page.'],
   ['Is using AI to study cheating?', 'No, as long as you do the thinking first. Using it during the test is cheating. See Studying with AI.'],
-  ['Are this site\'s questions like the real test?', 'They follow the real format and question types but are written to be at least as hard as the hardest module. Scoring 70% here is a good sign. For a real prediction, use Bluebook.'],
+  ['Are this site\'s questions like the real test?', 'They follow the real format, question types, passage lengths and mix of graphs and tables. They come in four levels, and the site picks the one that fits you; the hardest are at least as hard as the hardest real module. They\'re original, not copied from the test. For a real score prediction, use Bluebook.'],
   ['Where is my data stored?', 'Only in this browser on this device. Nothing is sent to a server, and nobody else can see it. Each browser keeps its own copy, so Chrome and Safari (or your phone and laptop) don\'t share progress unless you move it with a backup.'],
   ['How do I use the site on two devices?', 'On the first device, go to My data and copy a backup code (or download a backup file). On the second, open My data, paste the code and choose Combine. Combining keeps everything from both. Do it again whenever you switch.'],
   ['Will an update delete my progress?', 'No. Updates change the site\'s questions and pages, never your saved progress. What does delete it: clearing your browser data, a private or incognito window, or Safari erasing site data after 7 days without a visit (adding the site to your Home Screen prevents that). Keep a backup.'],
@@ -553,5 +588,5 @@ function directions(section, mode){
   return `<p>Each question has one passage (or two, or a table or graph) and one best answer. Read the passage, then pick the choice that the passage supports best.</p><p>Tools: Mark for Review, the answer eliminator (the struck-out ABC button), and Highlight (turn it on, then select words). ${mode === 'check' ? 'Tap Check to see if you\'re right; the clock stops while you read.' : 'Your answers are checked when you submit.'}</p>`;
 }
 
-window.Content = { DATES, etDeadline, fmtLocal, localTZ, inET, BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { lessons: () => window.Lessons ? window.Lessons.page() : '', basics, test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, stopVerdict, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
+window.Content = { DATES, etDeadline, fmtLocal, localTZ, inET, BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { lessons: () => window.Lessons ? window.Lessons.page() : '', plan: planPage, basics, test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, stopVerdict, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
 })();

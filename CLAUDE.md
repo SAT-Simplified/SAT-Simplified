@@ -34,7 +34,7 @@ Updating the site never touches it, as long as you keep these rules:
    day's override in `state.dayMins`). Keep block keys stable (`weakrw`, `qb`, `cb`, `bas`, `basicm`, `read`, `khanch`,
    `oth0`–`oth2`, …): ticks are keyed by them. Other materials (`plan.others`: a prep book, class, tutor or app) take
    their minutes first; a math or R&W book drops the site's blocks for that section that day (`MATH_BLOCKS`/`RW_BLOCKS`).
-   **Every task needs "How to do this" steps:** add a function for any new block key to `STEPS` in `js/howto.js`
+   **Every task needs "How to do this" steps:** add a function for any new block key to `STEPS` in `js/howto.js`, a reason to `WHY_THIS`,
    and pass what it needs in the task's `hp` (e.g. `{ ty: 'qb', sk, lv, n }`). run10.py fails if a task has no steps.
 7. **Work in progress is saved too.** An unfinished session lives under a second key, `satsimplified.live` (`LIVE` in
    `js/session.js`), saved after every answer. Special sessions (a mock module, the starting check) register how to
@@ -55,13 +55,16 @@ Updating the site never touches it, as long as you keep these rules:
    `file?v=VERSION` and the service worker's cache is keyed to it, so this is what makes
    phones and installed apps pick up the update. Forgetting it = some people keep the old site.
 4. Check: `for f in js/*.js config.js sw.js; do node --check $f; done`.
-5. Look at it: `python3 -m http.server 8000` in the repo, open
+5. Look at it on short and small windows too (390×844, 320×568, 1280×420): every menu, panel and question must be
+   reachable by scrolling. Never center a column that can be taller than the screen (`justify-content:center` cuts off
+   its top with no way to scroll there); use `safe center` or start from the top.
+6. Look at the whole thing: `python3 -m http.server 8000` in the repo, open
    `http://localhost:8000/#/` at desktop width and at 390 px, and click through what you
    changed (a practice session, Today, My data). No console errors, no sideways scrolling.
-6. Commit with a plain message, push to `main`, wait about a minute for the
+7. Commit with a plain message, push to `main`, wait about a minute for the
    "pages build and deployment" run in the Actions tab, then confirm the live site shows
    the change (fetch `config.js` and check the new VERSION).
-7. Tell them in a few lines what changed and that it's live.
+8. Tell them in a few lines what changed and that it's live.
 
 ## Content rules
 
@@ -84,21 +87,21 @@ Updating the site never touches it, as long as you keep these rules:
 | `index.html` | Page shell; loads every file with `?v=VERSION` |
 | `config.js` | Name, tagline, credit, GoatCounter code, feedback link, **VERSION** |
 | `css/style.css` | All styles |
-| `js/core.js` | Text/math rendering, charts, figures, the math generator (91 templates: tiers 1–2 easier, 3–4 hard, plus 6 `basic:true` ones: fractions, negatives, order of operations, percents, decimals, one-step equations. Basics are only served by the Basics page and plan through the `gen:<ids>:n` launcher, never in SAT sets (`batch` skips them) and never counted in the skill model) |
+| `js/core.js` | Text/math rendering, charts, figures, the math generator (114 templates, 30-odd of them with a graph, table or figure: tiers 1–2 easier, 3–4 hard, plus 6 `basic:true` ones: fractions, negatives, order of operations, percents, decimals, one-step equations. Basics are only served by the Basics page and plan through the `gen:<ids>:n` launcher, never in SAT sets (`batch` skips them) and never counted in the skill model. `batch` also keeps typed answers near the real test's 25% and figures near 28%) |
 | `js/store.js` | Saving, migration, combine/replace/delete, stats, backup and share codes |
 | `js/explain.js` | The full explanation block and the plain-English glossary |
 | `js/coach.js` | "Your next best step" suggestions from the visitor's own history |
-| `js/adapt.js` | The plan's math: skill weakness model, difficulty bands (question tiers), on-track forecast, where the points are |
+| `js/adapt.js` | The plan's math. One ability estimate (200–800) per section and per skill, from the plan's starting level (fades with time), the 15-minute check, logged tests and practice weighted by how hard each question was (recent work counts most, half-life 16 days). From it: `bandName`/`qbLevel(skill, weeksAhead)` (difficulty now, or forecast for a future day), `mathShare()` (50/50, up to 65% to the weaker section), `turn(section, day)` (which skill's turn it is), `path(section)` (forecast steps), `track()` (level changes, logged in `state.lv`) |
 | `js/search.js` | The site search (pages, Learn sections, cards, rules, FAQ, official links, word list) |
-| `js/content.js` | Learn pages (incl. Basics for students under 800), FAQ, test dates, resources |
-| `js/plan.js` | Study plan builder (and why each task is on the list). Levels: `basics` (under 800), `new`, `base`, `mid`, `high`, `top` |
-| `js/howto.js` | "How to do this" numbered steps for every task (exact Question Bank filters, which Khan Academy course and level, what to write down) |
+| `js/content.js` | Learn pages (incl. Basics for students under 800, and "How your plan works" at `#/learn/plan`), FAQ, test dates, resources |
+| `js/plan.js` | Study plan builder. `DAYS` holds six kinds of day per phase; `buildDay` splits the minutes between the sections with `Adapt.mathShare()`, every task carries `sec: 'R'` or `'M'`, and no study day is one section only. Today uses the level from results; future days use the forecast. `READS` = the free article sites (check they are still free and open worldwide before adding one). Levels: `basics` (under 800), `new`, `base`, `mid`, `high`, `top` |
+| `js/howto.js` | "Why and how" for every task: `WHY_THIS` (why the task exists and why it's shaped that way) and `STEPS` (numbered steps: exact Question Bank filters, which Khan Academy course and level, what to write down) |
 | `js/session.js` | The practice screen (built to behave like the real test: review page in every mode, grid with "Go to Review Page", clock that keeps running when the tab is hidden in timed work, Desmos College Board calculator in a panel, highlighter), saving/resuming, question picking, comeback spacing (`St.twinInfo`: first twin next day, second right twin at least 3 days later), `stock()` |
-| `js/tests.js` | The 15-minute check (`#/check`, adaptive, saved in `state.diag`) and the full practice tests: no answers between modules, break screen, score report (`#/mock/A`…) |
+| `js/tests.js` | The 15-minute check (`#/check`, adaptive, saved in `state.diag`) and the full practice tests: module 2 comes from module 1's result (the harder one is the test's own, the easier one is built from unseen tier 1–3 questions and saved in `m.sets`; its score is capped like the real test's), no answers between modules, break screen, score report (`#/mock/A`…) |
 | `js/lessons.js` | Interactive lessons (`#/lesson/<id>`, list inside Learn), and which lesson fits a skill |
 | `js/app.js`, `js/app2.js` | All other pages |
 | `js/app3.js` | Log a test (tap missed question numbers), Am I on track?, share with a tutor, tutor dashboard, local-time deadlines, .ics export, `#/move` import, result form card |
-| `data/bank.json` | Reading and Writing questions (784: tier 1 73, tier 2 100, tier 3 292, tier 4 319; new ones have ids `n6-…`), hand-written math, three practice tests (`mocks.A/B/C`, 98 questions each) |
+| `data/bank.json` | Reading and Writing questions (855: tier 1 80, tier 2 121, tier 3 323, tier 4 331; the newest have ids `n7-…`), hand-written math, three practice tests (`mocks.A/B/C`, 98 questions each) |
 | `data/lessons.json` | The interactive lessons. Step types: `say`; `pick` (first choice is the right one, shown shuffled; `y` = why for each choice; `bd`/`then` = lines on the board); `tap` (`word{note}`, `word{!note}` = right answer, `_` joins words); `graph` (`line`, `parab`, `circle` with sliders, `to` = the goal) |
 | `data/content.json` | Strategy cards, grammar rules, core word deck |
 | `data/words.json` | 1,117-word list with definitions written for this site, word parts |

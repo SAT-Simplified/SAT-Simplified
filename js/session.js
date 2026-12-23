@@ -55,15 +55,16 @@ function pick(section, key, n, opts = {}){
   if (key === 'comebacks') return comebacks(section, n);
   if (key === 'saved') return Object.keys(St.state.saved).filter(id => { const qq = St.q(id); return qq && qq.s === section; }).slice(0, n).map(id => ({ qid: id }));
   if (key === 'weak'){
-    const w = (window.Adapt ? window.Adapt.top(section, 2) : St.weakest(section, 2)).map(x => x.k);
-    const half = Math.ceil(n / 2);
-    return pick(section, w[0], half, opts).concat(pick(section, w[1] || w[0], n - half, opts));
+    const w = (window.Adapt ? window.Adapt.turn(section, 0) : St.weakest(section, 2)).map(x => x.k);
+    return pick(section, [...new Set(w)].join('+') + (w.length < 2 ? '+' : ''), n, opts);
   }
+  // a mixed set mixes topics the way the real test does, each at the student's level for that topic
+  if (!key || key === 'all') return mixed(section, n, opts);
   let ids = poolIds(section, key);
   if (section === 'Math'){
     const band = opts.anyTier || key === 'hand' || key === 'fig' ? null : bandOf(St.MATH_DOMAINS.includes(key) ? key : (window.Adapt ? window.Adapt.top('Math', 1)[0].k : 'Algebra'));
     const hand = shuffle(ids.filter(unseen).filter(id => !band || ((St.q(id).t || 3) >= band[0] && (St.q(id).t || 3) <= band[1])));
-    const wantHand = key === 'hand' ? n : Math.min(hand.length, Math.round(n * 0.35));
+    const wantHand = key === 'hand' ? n : Math.min(hand.length, Math.round(n * 0.3));
     const picked = hand.slice(0, wantHand);
     const fill = key === 'hand' ? [] : genMath(n - picked.length, key, key === 'fig', band);
     return shuffle(picked.concat(fill)).slice(0, n).map(id => ({ qid: id }));
@@ -80,6 +81,15 @@ function pick(section, key, n, opts = {}){
   // keep College Board order within a set: by skill order, then difficulty
   picked.sort((a, b) => { const A = St.q(a), B = St.q(b); return St.RW_ORDER.indexOf(St.statKey(A)) - St.RW_ORDER.indexOf(St.statKey(B)) || (A.t || 3) - (B.t || 3); });
   return picked.map(id => reps.has(id) ? { qid: id, rep: true } : { qid: id });
+}
+function mixed(section, n, opts){
+  const ks = section === 'Math' ? St.MATH_DOMAINS : St.RW_ORDER, SH = window.Adapt ? window.Adapt.SHARE : {}, tot = ks.reduce((a, k) => a + (SH[k] || 1), 0);
+  const cnt = {}; let x = Math.random(), acc = 0; const order = shuffle(ks);
+  for (const k of order){ acc += n * (SH[k] || 1) / tot; cnt[k] = 0; while (x < acc - 1e-9){ cnt[k]++; x++; } }       // each topic gets its share of the real test, rounded fairly
+  const got = Object.values(cnt).reduce((a, b) => a + b, 0); if (got < n) cnt[order[0]] += n - got;
+  const out = []; for (const k of ks) if (cnt[k]) out.push(...pick(section, k, cnt[k], opts));
+  if (section === 'Math') out.sort((a, b) => (St.q(a.qid).t || 3) - (St.q(b.qid).t || 3));                              // easier first, like a real math module
+  return out;
 }
 /* questions that fit the student first, then the next closest difficulty, and so on */
 function byBand(ids){
@@ -142,21 +152,24 @@ function twinsOf(missId, n){
 /* A full timed module in College Board order. */
 const RW_SLOTS = [['Words in Context',4],['Text Structure and Purpose',3],['Cross-Text Connections',1],['Central Ideas and Details',2],['Command of Evidence',2],['Command of Evidence (Quantitative)',2],['Inferences',2],['Boundaries',4],['Form, Structure, and Sense',3],['Transitions',2],['Rhetorical Synthesis',2]];
 /* Module 1 of a real test mixes difficulties; these mix the band that fits the student, so a beginner isn't handed a wall of hard ones. */
-function rwModule(){
+/* tiers: fixed question tiers instead of the student's own band (the easier second module of a practice test) */
+function rwModule(tiers){
   const out = [];
   for (const [k, n] of RW_SLOTS){
     const all = St.DATA.bank.rw.filter(q => St.statKey(q) === k).map(q => q.id);
-    const un = byBand(shuffle(all.filter(unseen))), old = all.filter(id => !unseen(id)).sort((a, b) => String(St.state.seen[a].last).localeCompare(String(St.state.seen[b].last)));
+    // an easier second module still mixes: some easy, mostly medium, a few hard
+    const mix = ids => { const pool = ids.slice(), got = []; for (let j = 0; j < n && pool.length; j++){ const want = [2, 1, 2, 3][(out.length + j) % 4]; pool.sort((a, b) => Math.abs((St.q(a).t || 3) - want) - Math.abs((St.q(b).t || 3) - want)); got.push(pool.shift()); } return got; };
+    const un = tiers ? mix(shuffle(all.filter(unseen))) : byBand(shuffle(all.filter(unseen))), old = all.filter(id => !unseen(id)).sort((a, b) => String(St.state.seen[a].last).localeCompare(String(St.state.seen[b].last)));
     out.push(...un.slice(0, n).map(id => ({ qid: id })).concat(old.slice(0, Math.max(0, n - un.length)).map(id => ({ qid: id, rep: true }))).sort((a, b) => (St.q(a.qid).t || 3) - (St.q(b.qid).t || 3)));
   }
   return out;
 }
-function mathModule(){
+function mathModule(tiers){
   const slots = [['Algebra',8],['Advanced Math',7],['Problem-Solving and Data Analysis',4],['Geometry and Trigonometry',3]];
   let all = [];
   for (const [d, n] of slots){
-    const band = bandOf(d);
-    const hand = shuffle(St.DATA.bank.math.filter(q => St.statKey(q) === d && unseen(q.id) && inBand(q.id))).slice(0, Math.floor(n / 2)).map(q => q.id);
+    const band = tiers || bandOf(d), fits = q => (q.t || 3) >= band[0] && (q.t || 3) <= band[1];
+    const hand = shuffle(St.DATA.bank.math.filter(q => St.statKey(q) === d && unseen(q.id) && fits(q))).slice(0, Math.floor(n * .35)).map(q => q.id);
     all = all.concat(hand, genMath(n - hand.length, d, false, band));
   }
   all.sort((a, b) => (St.q(a).t || 3) - (St.q(b).t || 3));
