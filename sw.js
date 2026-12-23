@@ -5,8 +5,8 @@ importScripts('config.js');
 const VER = (self.SITE && self.SITE.VERSION) || '1';
 const CACHE = 'sat-simplified-' + VER;
 const V = '?v=' + encodeURIComponent(VER);
-const ASSETS = ['css/style.css', 'js/core.js', 'js/store.js', 'js/content.js', 'js/plan.js', 'js/howto.js', 'js/explain.js', 'js/session.js', 'js/coach.js', 'js/adapt.js', 'js/search.js', 'js/app.js', 'js/app2.js', 'js/app3.js',
-  'data/bank.json', 'data/content.json', 'data/words.json'].map(f => f + V);
+const ASSETS = ['css/style.css', 'js/core.js', 'js/store.js', 'js/content.js', 'js/plan.js', 'js/howto.js', 'js/explain.js', 'js/session.js', 'js/coach.js', 'js/adapt.js', 'js/search.js', 'js/app.js', 'js/app2.js', 'js/lessons.js', 'js/app3.js', 'js/tests.js',
+  'data/bank.json', 'data/content.json', 'data/lessons.json', 'data/words.json'].map(f => f + V);
 const FILES = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'].concat(ASSETS);
 self.addEventListener('install', e => {
   // cache: 'reload' skips the browser's HTTP cache, so a new version never stores old copies

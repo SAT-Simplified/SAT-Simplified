@@ -48,12 +48,12 @@ function insights(){
   const p = st.plan;
   const daysLeft = p ? St.daysBetween(new Date(), St.parseYmd(p.testDate)) : null;
   if (p && daysLeft >= 0 && daysLeft <= 3) out.push({ prio: 100, title: daysLeft === 0 ? 'Test day' : 'Test week: rest beats cramming', body: 'No new hard sets now. Reread your rules, pack your bag, finish Bluebook\'s exam setup and sleep. Last-minute cramming usually costs more than it gains.', href: '#/learn/testday', cta: 'Test-day checklist' });
-  if (!tests.length && tot.n < 15) out.push({ prio: 90, title: 'Start with a baseline', body: p ? 'Your plan includes full Bluebook practice tests. If you haven\'t taken one yet, take one soon: that first score shows where you really are. Log it on the Scores page and the suggestions here get sharper.' : 'Take one official Bluebook practice test, timed, before anything else. It shows where you really are, and the plan and practice here work best once you know that. Then log the score on the Scores page.', href: '#/learn/resources', cta: 'Get Bluebook' });
+  if (!tests.length && tot.n < 15) out.push({ prio: 90, title: st.diag || p ? 'Take a full test when you can' : 'Start with the 15-minute check', body: st.diag ? 'Your check gave a rough starting point. A full Bluebook practice test, timed, gives you a real one. Log it here and everything gets sharper.' : p ? 'Your plan includes full Bluebook practice tests. If you haven\'t taken one yet, take one soon: that first score shows where you really are. Log it on the Scores page and the suggestions here get sharper.' : '14 questions that show roughly where you\'d score and which three skills cost you the most points. Then the site builds your plan from them.', href: st.diag || p ? '#/learn/resources' : '#/check', cta: st.diag || p ? 'Get Bluebook' : 'Start the check' });
   // a Bluebook test on the plan in the last few days that hasn't been logged yet
   if (p && window.Plan){ const today = St.ymd(); const pend = window.Plan.info(p).fullTests.filter(f => f.src === 'bluebook' && f.ymd <= today && St.daysBetween(St.parseYmd(f.ymd), new Date()) <= 5 && !(st.tests || []).some(t => t.bb === f.bb) && !(st.manual || []).some(m => m.test === 'bb' + f.bb)).pop();
     if (pend) out.push({ prio: 88, title: `Log Practice Test ${pend.bb}`, body: 'Type your two section scores, then tap the numbers of the questions you missed (they\'re marked in My Practice → Score Details). It takes about two minutes, and every miss turns into practice.', href: `#/log?t=bb${pend.bb}`, cta: 'Log it' }); }
   if (untagged >= 3) out.push({ prio: 85, title: `Tag ${untagged} misses`, body: 'For each open miss, write why you picked your answer and choose a cause. It takes about a minute each, and it\'s the step that actually changes your score: the site uses the tags to point you at what\'s really costing you points.', href: '#/mistakes', cta: 'Open mistake log' });
-  if (due >= 3) out.push({ prio: 80, title: `${due} comebacks ready`, body: 'These are new questions built to test the same thing you missed. Get two twins right in a row and that miss is retired for good.', launch: 'comebacks:all:' + Math.min(due, 12), cta: 'Start comebacks' });
+  if (due >= 3) out.push({ prio: 80, title: `${due} comebacks ready`, body: 'These are new questions built to test the same thing you missed. Get one right today and another a few days later, and that miss is fixed for good.', launch: 'comebacks:all:' + Math.min(due, 12), cta: 'Start comebacks' });
   const stats = St.skillStats();
   const weak = [];
   for (const sec of ['RW', 'Math']) for (const w of St.weakest(sec, 3)) if (w.n >= 6 && w.acc < 0.7) weak.push(Object.assign({ sec }, w));
@@ -78,5 +78,5 @@ function block(max = 3){
   const list = insights(); if (!list.length) return '';
   return `<section class="coachbox"><h2>Your next best step</h2>${card(list[0], true)}${list.length > 1 && max > 1 ? `<details class="more-ins"><summary>${list.length - 1} more suggestion${list.length > 2 ? 's' : ''}</summary>${list.slice(1, max).map(x => card(x)).join('')}</details>` : ''}<p class="muted small">Worked out from your own practice history on this device.</p></section>`;
 }
-window.Coach = { insights, block, pace, causes };
+window.Coach = { card, insights, block, pace, causes };
 })();

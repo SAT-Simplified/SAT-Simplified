@@ -2,7 +2,7 @@
 
 A free, public Digital SAT study site: a full guide, original practice questions on a
 Bluebook-style screen, endlessly generated math with every key checked by code, timed
-modules, two adaptive practice tests, a study plan, a mistake log, scores, progress,
+modules, a 15-minute starting check, interactive lessons, three full practice tests with score reports, a study plan, a mistake log, scores, progress,
 words and tutor tools. Plain HTML, CSS and JavaScript. No framework, no build step, no server.
 
 **Live site:** https://sat-simplified.github.io/SAT-Simplified/
@@ -36,6 +36,9 @@ Updating the site never touches it, as long as you keep these rules:
    their minutes first; a math or R&W book drops the site's blocks for that section that day (`MATH_BLOCKS`/`RW_BLOCKS`).
    **Every task needs "How to do this" steps:** add a function for any new block key to `STEPS` in `js/howto.js`
    and pass what it needs in the task's `hp` (e.g. `{ ty: 'qb', sk, lv, n }`). run10.py fails if a task has no steps.
+7. **Work in progress is saved too.** An unfinished session lives under a second key, `satsimplified.live` (`LIVE` in
+   `js/session.js`), saved after every answer. Special sessions (a mock module, the starting check) register how to
+   rebuild themselves in `Session.resumers`. Don't rename the key or break `restore()`: a refresh must never lose answers.
 5. **Editing a plan must never reset progress.** Ticked tasks are keyed `YYYY-MM-DD:taskkey`
    and the schedule is built from `plan.start`, so "Edit plan" goes through `Plan.edit()`,
    which keeps `id`, `start` and `created`, keeps full tests already taken (`pastFull`) and
@@ -90,16 +93,21 @@ Updating the site never touches it, as long as you keep these rules:
 | `js/content.js` | Learn pages (incl. Basics for students under 800), FAQ, test dates, resources |
 | `js/plan.js` | Study plan builder (and why each task is on the list). Levels: `basics` (under 800), `new`, `base`, `mid`, `high`, `top` |
 | `js/howto.js` | "How to do this" numbered steps for every task (exact Question Bank filters, which Khan Academy course and level, what to write down) |
-| `js/session.js` | Bluebook-style practice screen and question picking |
+| `js/session.js` | The practice screen (built to behave like the real test: review page in every mode, grid with "Go to Review Page", clock that keeps running when the tab is hidden in timed work, Desmos College Board calculator in a panel, highlighter), saving/resuming, question picking, comeback spacing (`St.twinInfo`: first twin next day, second right twin at least 3 days later), `stock()` |
+| `js/tests.js` | The 15-minute check (`#/check`, adaptive, saved in `state.diag`) and the full practice tests: no answers between modules, break screen, score report (`#/mock/A`…) |
+| `js/lessons.js` | Interactive lessons (`#/lesson/<id>`, list inside Learn), and which lesson fits a skill |
 | `js/app.js`, `js/app2.js` | All other pages |
 | `js/app3.js` | Log a test (tap missed question numbers), Am I on track?, share with a tutor, tutor dashboard, local-time deadlines, .ics export, `#/move` import, result form card |
-| `data/bank.json` | Reading and Writing questions (659: tier 1 47, tier 2 67, tier 3 259, tier 4 286), hand-written math, two practice tests |
+| `data/bank.json` | Reading and Writing questions (784: tier 1 73, tier 2 100, tier 3 292, tier 4 319; new ones have ids `n6-…`), hand-written math, three practice tests (`mocks.A/B/C`, 98 questions each) |
+| `data/lessons.json` | The interactive lessons. Step types: `say`; `pick` (first choice is the right one, shown shuffled; `y` = why for each choice; `bd`/`then` = lines on the board); `tap` (`word{note}`, `word{!note}` = right answer, `_` joins words); `graph` (`line`, `parab`, `circle` with sliders, `to` = the goal) |
 | `data/content.json` | Strategy cards, grammar rules, core word deck |
 | `data/words.json` | 1,117-word list with definitions written for this site, word parts |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline use and install-as-app |
 
 Test dates in `js/content.js` (`DATES`) need checking against College Board each year, and so does
 `BLUEBOOK_TESTS` (the official practice test numbers, 4–11 as of Dec 2026) and the `OFFICIAL` link list.
+**The plan rations this site's own Reading and Writing questions** (`rwCap` in `js/plan.js`) so new ones last until test day, and fills the rest with
+official Question Bank and Khan tasks. When a topic runs out, repeats are served oldest first and the student is told.
 If you add a page, add it to the header or Menu page and to `PAGES` in `js/search.js`.
 Only link Khan Academy pages whose address you've checked (the Digital SAT hub and Get Ready for SAT Prep: Math are in `LINKS`); name other courses in words.
 

@@ -28,12 +28,14 @@ function model(){
   if (memo && Date.now() - memoAt < 1000) return memo;
   const st = St.state, lvl = planLevel(), prior = PRIOR[lvl] ?? .6;
   const out = {};
+  const dg = st.diag && st.diag.skills || {};
   for (const k of St.RW_ORDER.concat(St.MATH_DOMAINS)) out[k] = { k, sec: secOf(k), n: 0, eff: 0, okW: 0, off: 0, offN: 0, sec2: 0, tgt: 0, tn: 0 };
   // site practice: recent answers count more (half-life 3 weeks)
   for (const a of st.attempts){
+    if (a.kind === 'diag') continue;           // the starting check sets the starting point (below) instead of counting twice
     const w = Math.pow(.5, ageDays(a.at) / 21);
     for (const it of a.items){
-      if (it.c == null || !it.k || !out[it.k] || isBasic(it.q)) continue;
+      if ((it.c == null && !it.b) || !it.k || !out[it.k] || isBasic(it.q)) continue;
       const o = out[it.k]; o.n++; o.eff += w; if (it.ok) o.okW += w;
       if (ageDays(a.at) <= 30 && it.s){ const qq = St.q(it.q); if (qq){ o.sec2 += it.s; o.tgt += St.timing(qq)[0]; o.tn++; } }
     }
@@ -44,10 +46,11 @@ function model(){
     out[m.k].off += Math.pow(.5, ageDays(m.last || m.date) / 30); out[m.k].offN++;
   }
   for (const o of Object.values(out)){
-    o.acc = (o.okW + 3 * prior) / (o.eff + 3);
+    o.start = dg[o.k] != null ? dg[o.k] : null;
+    o.acc = (o.okW + 3 * (o.start ?? prior)) / (o.eff + 3);
     o.rawAcc = o.eff ? o.okW / o.eff : null;
     o.pace = o.tn >= 6 ? o.sec2 / o.tgt : null;
-    o.weak = SHARE[o.k] * (1 - o.acc) * (1 + .35 * o.off) * (o.pace && o.pace > 1.25 ? 1.15 : 1) * (o.eff < 3 ? 1.1 : 1);
+    o.weak = SHARE[o.k] * (1 - o.acc) * (1 + .35 * o.off) * (o.pace && o.pace > 1.25 ? 1.15 : 1) * (o.eff < 3 ? 1.1 : 1) * (st.focus && st.focus.k === o.k && st.focus.until >= St.ymd() ? 1.35 : 1);
     let b = BASE_BAND[lvl] ?? 2;
     if (o.eff >= 6){ if (o.acc < .5) b--; else if (o.acc >= .8) b++; }
     o.band = Math.max(0, Math.min(3, b));
@@ -74,10 +77,13 @@ function why(keys){
     if (o.eff >= 3) parts.push(`${Math.round(o.rawAcc * 100)}% right lately`);
     if (o.offN) parts.push(`${o.offN} official miss${o.offN > 1 ? 'es' : ''} logged`);
     if (o.pace && o.pace > 1.25) parts.push('slow');
-    return parts.length ? `${name} (${parts.join(', ')})` : name;
-  });
+    if (!parts.length && o.start != null) parts.push('from your starting check');
+    return parts.length ? `${name} (${parts.join(', ')})` : null;
+  }).filter(Boolean);
   return bits.length ? 'Picked from your numbers: ' + bits.join(' and ') + '.' : '';
 }
+/* has this student given the site anything to go on yet? */
+function hasData(section){ return Object.values(model()).some(o => (!section || o.sec === section) && (o.eff > 0 || o.offN || o.start != null)); }
 /* the open official misses, for twins */
 function officialOpen(section){
   return St.state.manual.filter(m => m.status !== 'retired' && m.k && (!section || m.s === section));
@@ -94,7 +100,7 @@ function forecast(){
   const daysLeft = testDate ? St.daysBetween(new Date(), St.parseYmd(testDate)) : null;
   const weeksLeft = daysLeft != null ? Math.max(0, daysLeft / 7) : null;
   const res = { tests, target, testDate, daysLeft, weeksLeft, now: null, proj: null, lo: null, hi: null, slope: null, verdict: 'none', need: null };
-  if (!tests.length) return res;
+  if (!tests.length){ if (st.diag) res.diag = st.diag; return res; }
   // "now": weighted average of the last three full tests (the plain average predicted real scores better than the best one)
   const strong = tests.filter(t => t.w >= .9), base = (strong.length ? strong : tests).slice(-3);
   const ws = base.map((t, i) => t.w * (1 + i * .25));
@@ -146,5 +152,5 @@ function pointsBySkill(){
   return out.sort((a, b) => b.pts - a.pts);
 }
 
-window.Adapt = { SHARE, model, invalidate, top, band, tiers, bandName, qbLevel, why, officialOpen, forecast, pointsBySkill, PTS };
+window.Adapt = { SHARE, PER_TEST, hasData, model, invalidate, top, band, tiers, bandName, qbLevel, why, officialOpen, forecast, pointsBySkill, PTS };
 })();

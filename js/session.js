@@ -69,16 +69,25 @@ function pick(section, key, n, opts = {}){
     return shuffle(picked.concat(fill)).slice(0, n).map(id => ({ qid: id }));
   }
   const un = shuffle(ids.filter(unseen));
-  let fresh = opts.anyTier ? un : un.filter(inBand).concat(un.filter(id => !inBand(id)));
+  let fresh = opts.anyTier ? un : byBand(un);
+  const reps = new Set();
   if (fresh.length < n && opts.allowSeen !== false){
-    const seen = shuffle(ids.filter(id => !unseen(id)).filter(id => !St.state.miss[id] || St.state.miss[id].status !== 'open'));
-    fresh = fresh.concat(seen);
+    // out of new ones: repeat the ones you did longest ago (never a miss that's still open: those come back as twins)
+    const seen = ids.filter(id => !unseen(id)).filter(id => !St.state.miss[id] || St.state.miss[id].status !== 'open').sort((a, b) => String(St.state.seen[a].last).localeCompare(String(St.state.seen[b].last))).slice(0, n - fresh.length);
+    seen.forEach(id => reps.add(id)); fresh = fresh.concat(seen);
   }
   const picked = fresh.slice(0, n);
   // keep College Board order within a set: by skill order, then difficulty
   picked.sort((a, b) => { const A = St.q(a), B = St.q(b); return St.RW_ORDER.indexOf(St.statKey(A)) - St.RW_ORDER.indexOf(St.statKey(B)) || (A.t || 3) - (B.t || 3); });
-  return picked.map(id => ({ qid: id }));
+  return picked.map(id => reps.has(id) ? { qid: id, rep: true } : { qid: id });
 }
+/* questions that fit the student first, then the next closest difficulty, and so on */
+function byBand(ids){
+  const gap = id => { const qq = St.q(id), [lo, hi] = bandOf(St.statKey(qq)), t = qq.t || 3; return t < lo ? lo - t : t > hi ? t - hi : 0; };
+  return ids.map(id => [gap(id), id]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+}
+/* how many new questions are left for a skill (or a whole section) at the student's level */
+function stock(section, key){ const ids = poolIds(section, key).filter(unseen); return { all: ids.length, fit: ids.filter(inBand).length }; }
 /* A twin: a NEW question with the same skill (and trap family when we know it). Never the same question. */
 function twinFor(missId, taken){
   if (String(missId).startsWith('man:')){
@@ -104,17 +113,17 @@ function openMisses(section){
   return Object.entries(St.state.miss).filter(([id, m]) => m.status === 'open' && (!section || m.s === section))
     .concat(St.state.manual.filter(m => m.status !== 'retired' && m.k && (!section || m.s === section)).map(m => ['man:' + m.id, Object.assign({ last: m.last || m.date }, m)]));
 }
-function comebacks(section, n){
-  const due = openMisses(section)
-    .filter(([id, m]) => !m.lastTwin || St.daysBetween(new Date(m.lastTwin), new Date()) >= (m.twins ? 3 : 1) || St.daysBetween(new Date(m.last), new Date()) >= 1)
-    .sort((a, b) => String(b[1].last).localeCompare(String(a[1].last)));
+/* Spacing: the first twin comes the day after the miss, the second at least 3 days after the first one you get right.
+   opts.now: include misses that aren't due yet (when a student asks for twins right away). */
+function comebacks(section, n, opts = {}){
+  const open = openMisses(section), byDate = (a, b) => String(b[1].last).localeCompare(String(a[1].last));
+  const due = open.filter(([, m]) => St.twinInfo(m).due).sort(byDate);
+  const early = opts.now ? open.filter(([, m]) => !St.twinInfo(m).due).sort(byDate) : [];
   const taken = new Set(), out = [];
-  for (const [id] of due){ if (out.length >= n) break; const t = twinFor(id, taken); if (t){ taken.add(t); out.push({ qid: t, twinOf: id }); } }
+  for (const [id] of (opts.recent ? open.slice().sort(byDate) : due.concat(early))){ if (out.length >= n) break; const t = twinFor(id, taken); if (t){ taken.add(t); out.push({ qid: t, twinOf: id }); } }
   return out;
 }
-function comebacksDue(section){
-  return openMisses(section).length;
-}
+function comebacksDue(section){ return openMisses(section).filter(([, m]) => St.twinInfo(m).due).length; }
 /* fresh questions from named generator families (the Basics page practice) */
 function genFrom(ids, n){
   const out = [], have = new Set(Object.keys(St.state.seen)), fams = ids.filter(id => S.GEN.byId && S.GEN.byId[id] || true);
@@ -132,21 +141,23 @@ function twinsOf(missId, n){
 }
 /* A full timed module in College Board order. */
 const RW_SLOTS = [['Words in Context',4],['Text Structure and Purpose',3],['Cross-Text Connections',1],['Central Ideas and Details',2],['Command of Evidence',2],['Command of Evidence (Quantitative)',2],['Inferences',2],['Boundaries',4],['Form, Structure, and Sense',3],['Transitions',2],['Rhetorical Synthesis',2]];
+/* Module 1 of a real test mixes difficulties; these mix the band that fits the student, so a beginner isn't handed a wall of hard ones. */
 function rwModule(){
   const out = [];
   for (const [k, n] of RW_SLOTS){
-    let c = shuffle(St.DATA.bank.rw.filter(q => St.statKey(q) === k && unseen(q.id)));
-    if (c.length < n) c = c.concat(shuffle(St.DATA.bank.rw.filter(q => St.statKey(q) === k && !unseen(q.id))));
-    out.push(...c.slice(0, n).sort((a, b) => (a.t || 3) - (b.t || 3)));
+    const all = St.DATA.bank.rw.filter(q => St.statKey(q) === k).map(q => q.id);
+    const un = byBand(shuffle(all.filter(unseen))), old = all.filter(id => !unseen(id)).sort((a, b) => String(St.state.seen[a].last).localeCompare(String(St.state.seen[b].last)));
+    out.push(...un.slice(0, n).map(id => ({ qid: id })).concat(old.slice(0, Math.max(0, n - un.length)).map(id => ({ qid: id, rep: true }))).sort((a, b) => (St.q(a.qid).t || 3) - (St.q(b.qid).t || 3)));
   }
-  return out.map(q => ({ qid: q.id }));
+  return out;
 }
 function mathModule(){
   const slots = [['Algebra',8],['Advanced Math',7],['Problem-Solving and Data Analysis',4],['Geometry and Trigonometry',3]];
   let all = [];
   for (const [d, n] of slots){
-    const hand = shuffle(St.DATA.bank.math.filter(q => St.statKey(q) === d && unseen(q.id))).slice(0, Math.floor(n / 2)).map(q => q.id);
-    all = all.concat(hand, genMath(n - hand.length, d));
+    const band = bandOf(d);
+    const hand = shuffle(St.DATA.bank.math.filter(q => St.statKey(q) === d && unseen(q.id) && inBand(q.id))).slice(0, Math.floor(n / 2)).map(q => q.id);
+    all = all.concat(hand, genMath(n - hand.length, d, false, band));
   }
   all.sort((a, b) => (St.q(a).t || 3) - (St.q(b).t || 3));
   return all.map(id => ({ qid: id }));
@@ -171,113 +182,185 @@ function checkSPR(input, keys){
 const isRight = (qq, choice) => qq.c ? choice === qq.a : checkSPR(choice, qq.a);
 
 /* ============ the session screen ============ */
+/* A session in progress is saved in this browser after every answer (key LIVE), so a refresh, a crash or a closed
+   tab never loses work. App registers how to rebuild special sessions (mock modules, the starting check). */
+const LIVE = 'satsimplified.live';
+const resumers = {};
 let cur = null, tick = null;
 
+function newItem(x){ const qq = St.q(x.qid); return { qid: x.qid, twinOf: x.twinOf, rep: x.rep || undefined, choice: null, ok: null, sec: 0, marked: false, struck: {}, checked: false, statKey: St.statKey(qq) }; }
 function start(cfg){
   const items = (cfg.items || []).map(x => typeof x === 'string' ? { qid: x } : x).filter(x => St.q(x.qid));
   if (!items.length){ window.App && App.toast('No questions left in that pool. Try another topic or allow seen questions.'); return; }
   cur = {
     cfg, title: cfg.title || 'Practice', section: cfg.section || St.q(items[0].qid).s, kind: cfg.kind || 'gym',
-    mode: cfg.mode || 'check', i: 0, startedAt: Date.now(), paused: false, reading: false, hideClock: false, elim: false,
-    items: items.map(x => { const qq = St.q(x.qid); return { qid: x.qid, twinOf: x.twinOf, choice: null, ok: null, sec: 0, marked: false, struck: {}, checked: false, statKey: St.statKey(qq) }; }),
-    limit: cfg.limitSec || null, used: 0, last: Date.now()
+    mode: cfg.mode || 'check', i: 0, paused: false, reading: false, hideClock: false, elim: false, hlOn: false,
+    items: items.map(newItem), limit: cfg.limitSec || null, used: 0, last: Date.now(), away: 0, hash: location.hash
   };
   if (cur.mode === 'timed' && !cur.limit) cur.limit = cur.items.reduce((s, it) => s + St.timing(St.q(it.qid))[0], 0);
+  open();
+  const reps = cur.items.filter(it => it.rep).length;
+  if (reps && window.App) App.toast(reps === cur.items.length ? 'You\'ve done every new question in this topic, so these are repeats, oldest first.' : `${reps} of these ${reps === 1 ? 'is a repeat' : 'are repeats'}: you\'ve used up the new questions in this topic.`);
+}
+function open(){
   const el = $('#session'); el.hidden = false; document.body.classList.add('in-session');
-  el.innerHTML = shell();
-  bind();
-  draw();
+  el.innerHTML = shell(); cur._drawn = null; cur._sec = null;
+  bind(); draw(); saveLive();
   clearInterval(tick); tick = setInterval(onTick, 250);
 }
-function shell(){
+/* ---- saving and resuming ---- */
+function saveLive(){
+  if (!cur || cur.review === 'done') return;
+  const c = cur.cfg;
+  try { localStorage.setItem(LIVE, JSON.stringify({ v: 1, at: new Date().toISOString(), title: cur.title, section: cur.section, kind: cur.kind, mode: cur.mode, limit: cur.limit, used: Math.round(cur.used * 10) / 10, i: cur.i, review: !!cur.review,
+    extra: c.extra, resume: c.resume, total: c.total, task: window.App && App.peekTask ? App.peekTask() : null, items: cur.items })); } catch(e){}
+  cur._saved = Date.now();
+}
+function live(){
+  try { const o = JSON.parse(localStorage.getItem(LIVE) || 'null');
+    if (!o || o.v !== 1 || !Array.isArray(o.items) || !o.items.length) return null;
+    if (Date.now() - new Date(o.at).getTime() > 14 * 864e5 || (o.resume && !resumers[o.resume.type])) return null;
+    if (!o.items.some(it => (it.choice != null && it.choice !== '') || it.dk) && !o.resume) return null;   // nothing answered yet: nothing to save
+    return o.items.every(it => St.q(it.qid)) ? o : null;
+  } catch(e){ return null; }
+}
+function dropLive(){ try { localStorage.removeItem(LIVE); } catch(e){} }
+function restore(o){
+  const extraCfg = o.resume ? resumers[o.resume.type](o) : {};
+  if (!extraCfg) { dropLive(); return false; }
+  const cfg = Object.assign({ title: o.title, section: o.section, kind: o.kind, mode: o.mode, limitSec: o.limit, extra: o.extra, resume: o.resume, total: o.total }, extraCfg);
+  cur = { cfg, title: o.title, section: o.section, kind: o.kind, mode: o.mode, i: Math.min(o.i || 0, o.items.length - 1), paused: false, reading: false, hideClock: false, elim: false, hlOn: false,
+    items: o.items, limit: o.limit, used: o.used || 0, last: Date.now(), away: 0, hash: location.hash, review: !!o.review && !cfg.next };
+  if (o.task && window.App && App.setTask) App.setTask(o.task);
+  return true;
+}
+function resume(){ const o = live(); if (!o || !restore(o)) return false; open(); return true; }
+function finishLive(){ const o = live(); if (!o || !restore(o)) return false; endNow(); return true; }
+
+const plainSec = s => s === 'Math' ? 'Math' : 'Reading and Writing';
+const realTest = () => cur.kind === 'mock' || cur.kind === 'module';      // screens that should behave exactly like test day
+function tools(){
   const isM = cur.section === 'Math';
+  return `${isM ? '<button class="ss-tool" data-act="calc" aria-expanded="false"><span aria-hidden="true">▦</span> Calculator</button><button class="ss-tool" data-act="ref"><span aria-hidden="true">𝑥²</span> Reference</button>' : `<button class="ss-tool${cur.hlOn ? ' on' : ''}" data-act="hl" aria-pressed="${cur.hlOn}" title="Turn on, then select words in the passage"><span aria-hidden="true">✎</span> Highlight</button>`}
+      <button class="ss-tool" data-act="pause">Pause</button>
+      <button class="ss-tool ss-exit" data-act="exit">Exit</button>`;
+}
+function shell(){
   return `<div class="ss" role="dialog" aria-label="${esc(cur.title)}">
   <header class="ss-top">
-    <div class="ss-l"><div class="ss-title">${esc(cur.title)}</div><button class="ss-link" data-act="dir">Directions</button></div>
+    <div class="ss-l"><div class="ss-title">${esc(cur.title)}</div><button class="ss-link" data-act="dir">Directions ▾</button></div>
     <div class="ss-c"><div class="ss-clock" id="ssClock" aria-live="off">0:00</div><button class="ss-hide" data-act="hideclock">Hide</button></div>
-    <div class="ss-r">
-      ${isM ? '<a class="ss-tool" href="https://www.desmos.com/calculator" target="_blank" rel="noopener" title="Opens the Desmos graphing calculator in a new tab">Desmos ↗</a><button class="ss-tool" data-act="ref">Reference</button>' : '<button class="ss-tool" data-act="hl" title="Select text in the passage, then tap Highlight">Highlight</button>'}
-      <button class="ss-tool" data-act="pause">Pause</button>
-      <button class="ss-tool ss-exit" data-act="exit">Exit</button>
-    </div>
+    <div class="ss-r" id="ssTools"></div>
   </header>
   <div class="ss-dash" aria-hidden="true"></div>
   <div class="ss-body" id="ssBody"></div>
   <footer class="ss-foot">
-    <div class="ss-who"><span class="ss-mode">${cur.mode === 'check' ? 'Check each answer' : cur.mode === 'timed' ? 'Timed' : 'Test mode'}</span></div>
-    <button class="ss-nav" data-act="grid" id="ssNav">Question 1 of ${cur.items.length} ▴</button>
-    <div class="ss-btns"><button class="btn ghost" data-act="back" id="ssBack">Back</button><button class="btn pri" data-act="next" id="ssNext">Next</button></div>
+    <div class="ss-who"><span class="ss-mode">${cur.cfg.next ? 'Starting check' : cur.kind === 'mock' ? 'Practice test' : cur.mode === 'check' ? 'Check each answer' : cur.mode === 'timed' ? 'Timed' : 'Test mode'}</span></div>
+    <button class="ss-nav" data-act="grid" id="ssNav" aria-expanded="false">Question 1 of ${cur.cfg.total || cur.items.length} ▴</button>
+    <div class="ss-btns"><button class="btn ghost" data-act="dk" id="ssDk" hidden>I don't know</button><button class="btn ghost" data-act="back" id="ssBack">Back</button><button class="btn pri" data-act="next" id="ssNext">Next</button></div>
   </footer>
   <div class="ss-grid" id="ssGrid" hidden></div>
-  <div class="ss-pause" id="ssPause" hidden><div><h2>Paused</h2><p>The clock is stopped and the question is hidden.</p><button class="btn pri" data-act="resume">Resume</button></div></div>
+  <div class="ss-calc" id="ssCalc" hidden></div>
+  <div class="ss-pause" id="ssPause" hidden><div><h2>Paused</h2><p>The clock is stopped and the question is hidden. Your answers are saved.</p><button class="btn pri" data-act="resume">Resume</button></div></div>
 </div>`;
 }
 function curItem(){ return cur.items[cur.i]; }
 function draw(){
   if (!cur) return;
   if (cur.review) return drawReview();
-  const it = curItem(), qq = St.q(it.qid);
-  const body = $('#ssBody');
-  const hasPass = !!(qq.p && qq.p.trim());
-  const tgt = St.timing(qq);
-  const choicesHTML = qq.c ? `<div class="choices" role="radiogroup">${qq.c.map((c, k) => {
+  const it = curItem(), qq = St.q(it.qid), body = $('#ssBody');
+  if (cur._sec !== qq.s){ cur._sec = cur.section = qq.s; $('#ssTools').innerHTML = tools(); if (qq.s !== 'Math'){ $('#ssCalc').hidden = true; $('.ss').classList.remove('calc-on'); } }
+  const key = cur.i + '|' + it.qid;
+  if (cur._drawn !== key){
+    // a new question: build the passage once, so highlights and scroll position survive every tap on an answer
+    const hasPass = !!(qq.p && qq.p.trim());
+    body.className = 'ss-body' + (hasPass ? ' split' : ' single');
+    body.innerHTML = `${hasPass ? `<section class="ss-pass${cur.hlOn ? ' hl-on' : ''}" id="ssPass"><div class="psg">${it.hl || S.rich(qq.p)}</div></section>` : ''}<section class="ss-q" id="ssQ"></section>`;
+    body.scrollTop = 0; cur._drawn = key; cur._fb = false;
+  }
+  drawQ(it, qq);
+}
+function drawQ(it, qq){
+  const box = $('#ssQ'), a = document.activeElement, keep = a && box.contains(a) ? (a.dataset.ch ? `[data-ch="${a.dataset.ch}"]` : a.dataset.x ? `[data-x="${a.dataset.x}"]` : a.dataset.act ? `[data-act="${a.dataset.act}"]` : null) : null;
+  const choicesHTML = qq.c ? `<div class="choices" role="radiogroup" aria-label="Answer choices">${qq.c.map((c, k) => {
       const L = 'ABCD'[k], sel = it.choice === L, struck = it.struck[L];
       let cls = 'ch' + (sel ? ' sel' : '') + (struck ? ' struck' : '');
       if (it.checked){ if (L === qq.a) cls += ' right'; else if (sel) cls += ' wrong'; }
       return `<div class="ch-row"><button class="${cls}" data-ch="${L}" role="radio" aria-checked="${sel}" ${it.checked ? 'disabled' : ''}><span class="ch-l">${L}</span><span class="ch-t">${S.rich(c)}</span></button>${cur.elim && !it.checked ? `<button class="ch-x${struck ? ' on' : ''}" data-x="${L}" aria-label="${struck ? 'Undo strike' : 'Strike out'} ${L}">${struck ? 'Undo' : `<s>${L}</s>`}</button>` : ''}</div>`;
     }).join('')}</div>`
-    : `<div class="spr"><label for="sprIn">Your answer</label><input id="sprIn" inputmode="decimal" autocomplete="off" maxlength="7" value="${esc(it.choice || '')}" ${it.checked ? 'disabled' : ''}><div class="spr-prev" id="sprPrev">${it.choice ? 'Answer preview: ' + esc(it.choice) : ''}</div><p class="spr-help">Type a number, fraction (like 3/4) or decimal. Negative: start with −.</p></div>`;
-  const fb = it.checked ? `<div class="fb ${it.ok ? 'ok' : 'no'}"><div class="fb-h">${it.ok ? 'Correct.' : 'Not quite.'}${it.twinOf ? ' <span class="pill">twin of an earlier miss</span>' : ''}</div>${Explain.block(qq, {choice: it.choice, ok: it.ok, inSession: true})}</div>` : '';
-  body.className = 'ss-body' + (hasPass ? ' split' : ' single');
-  body.innerHTML = `${hasPass ? `<section class="ss-pass" id="ssPass"><div class="psg">${S.rich(qq.p)}</div></section>` : ''}
-  <section class="ss-q">
-    <div class="ss-qhead"><span class="qnum">${cur.i + 1}</span>
-      <button class="mark${it.marked ? ' on' : ''}" data-act="mark" aria-pressed="${it.marked}"><span class="bm" aria-hidden="true"></span>Mark for Review</button>
-      ${qq.c ? `<button class="elim${cur.elim ? ' on' : ''}" data-act="elim" aria-pressed="${cur.elim}" title="Answer eliminator"><s>ABC</s></button>` : ''}
-      <span class="qtimer" id="qTimer" title="Time on this question (target ${mmss(tgt[0])})"></span>
+    : `<div class="spr"><label for="sprIn">Your answer</label><input id="sprIn" inputmode="text" autocomplete="off" maxlength="7" value="${esc(it.choice || '')}" ${it.checked ? 'disabled' : ''}><div class="spr-prev" id="sprPrev">${it.choice ? 'Answer preview: ' + esc(it.choice) : ''}</div><p class="spr-help">Type a number, fraction (like 3/4) or decimal. Negative: start with −.</p></div>`;
+  const fb = it.checked ? `<div class="fb ${it.ok ? 'ok' : 'no'}"><div class="fb-h">${it.ok ? 'Correct.' : 'Not quite.'}${it.twinOf ? ' <span class="pill">twin of an earlier miss</span>' : ''}${it.rep ? ' <span class="pill">you\'ve seen this one before</span>' : ''}</div>${Explain.block(qq, {choice: it.choice, ok: it.ok, inSession: true})}</div>` : '';
+  const tgt = St.timing(qq);
+  box.innerHTML = `<div class="ss-qhead"><span class="qnum">${cur.i + 1}</span>
+      ${cur.cfg.next ? '' : `<button class="mark${it.marked ? ' on' : ''}" data-act="mark" aria-pressed="${it.marked}"><span class="bm" aria-hidden="true"></span>Mark for Review</button>`}
+      ${qq.c ? `<button class="elim${cur.elim ? ' on' : ''}" data-act="elim" aria-pressed="${cur.elim}" title="Cross out answers you think are wrong" aria-label="Answer eliminator"><s>ABC</s></button>` : ''}
+      ${realTest() || cur.cfg.next ? '' : `<span class="qtimer" id="qTimer" title="Time on this question (target ${mmss(tgt[0])})"></span>`}
     </div>
     <div class="prompt">${S.promptHTML(qq.q)}</div>
     ${choicesHTML}
     ${fb}
-    ${it.checked ? `<div class="after"><button class="lnk" data-act="save">${St.state.saved[it.qid] ? '★ Saved' : '☆ Save this question'}</button>${window.SITE.FEEDBACK_URL ? `<a class="lnk" target="_blank" rel="noopener" href="${esc(reportLink(it.qid))}">Report a problem with this question</a>` : ''}</div>` : ''}
-  </section>`;
-  $('#ssNav').textContent = `Question ${cur.i + 1} of ${cur.items.length} ▴`;
-  $('#ssBack').disabled = cur.i === 0;
-  const next = $('#ssNext');
-  if (cur.mode === 'check' && !it.checked) { next.textContent = 'Check'; next.disabled = it.choice == null || it.choice === ''; }
-  else next.textContent = cur.i === cur.items.length - 1 ? (cur.mode === 'check' ? 'Finish' : 'Review') : 'Next';
-  if (cur.mode !== 'check' || it.checked) next.disabled = false;
+    ${it.checked ? `<div class="after"><button class="lnk" data-act="save">${St.state.saved[it.qid] ? '★ Saved' : '☆ Save this question'}</button>${window.SITE.FEEDBACK_URL ? `<a class="lnk" target="_blank" rel="noopener" href="${esc(reportLink(it.qid))}">Report a problem with this question</a>` : ''}</div>` : ''}`;
+  if (keep){ const f = $(keep, box); if (f && !f.disabled) f.focus({ preventScroll: true }); }
+  $('#ssNav').textContent = `Question ${cur.i + 1} of ${cur.cfg.total || cur.items.length}${cur.cfg.next ? '' : ' ▴'}`;
+  $('#ssNav').disabled = !!cur.cfg.next;
+  $('#ssBack').hidden = !!cur.cfg.next; $('#ssBack').disabled = cur.i === 0;
+  $('#ssDk').hidden = !cur.cfg.next;
   const inp = $('#sprIn');
-  if (inp && !it.checked){ inp.addEventListener('input', () => { it.choice = inp.value.trim() || null; $('#sprPrev').textContent = it.choice ? 'Answer preview: ' + it.choice : ''; if (cur.mode === 'check') $('#ssNext').disabled = !it.choice; }); }
+  if (inp && !it.checked) inp.addEventListener('input', () => { it.choice = inp.value.trim() || null; $('#sprPrev').textContent = it.choice ? 'Answer preview: ' + it.choice : ''; nextState(); saveLive(); });
+  nextState();
   cur.reading = it.checked;
   updateClock();
-  if (cur._drawn !== cur.i){ body.scrollTop = 0; const pass = $('#ssPass'); if (pass) pass.scrollTop = 0; cur._drawn = cur.i; }
-  else if (it.checked){ const fbEl = $('.fb', body); if (fbEl) fbEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  if (it.checked && !cur._fb){ cur._fb = true; const el = $('.fb', box); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 }
+function nextState(){
+  const it = curItem(), next = $('#ssNext'), empty = it.choice == null || it.choice === '';
+  if (cur.cfg.next){ next.textContent = 'Next'; next.disabled = empty; return; }
+  if (cur.mode === 'check' && !it.checked && !empty){ next.textContent = 'Check'; next.disabled = false; }
+  else if (cur.mode === 'check' && !it.checked){ next.textContent = 'Skip'; next.disabled = false; }
+  else { next.textContent = 'Next'; next.disabled = false; }
+}
+/* ---- the review page at the end of every set, like the one at the end of a real module ---- */
+function gridHTML(){
+  return `<div class="rgrid">${cur.items.map((it, k) => { const has = it.choice != null && it.choice !== '';
+    return `<button class="rg${has ? ' ans' : ''}${it.marked ? ' mkd' : ''}${!cur.review && k === cur.i ? ' cur' : ''}${it.checked ? (it.ok ? ' okc' : ' noc') : ''}" data-go="${k}" aria-label="Question ${k + 1}, ${has ? 'answered' : 'unanswered'}${it.marked ? ', marked for review' : ''}">${k + 1}</button>`; }).join('')}</div>`;
+}
+const legend = () => `<p class="rlegend">${cur.review ? '' : '<span><i class="lg-cur" aria-hidden="true"></i>Current</span>'}<span><i class="lg-un" aria-hidden="true"></i>Unanswered</span><span><i class="lg-mk" aria-hidden="true"></i>For Review</span>${cur.mode === 'check' ? '<span><i class="lg-ok" aria-hidden="true"></i>Right</span><span><i class="lg-no" aria-hidden="true"></i>Missed</span>' : ''}</p>`;
 function drawReview(){
-  const body = $('#ssBody'); body.className = 'ss-body single';
-  const left = cur.items.filter(it => it.choice == null || it.choice === '').length;
-  body.innerHTML = `<section class="ss-q ss-review"><h2>Check your work</h2>
-    <p>${left ? `<b>${left}</b> unanswered. ` : 'Every question has an answer. '}Tap a number to go back to it. When you're ready, submit.</p>
-    <div class="rgrid">${cur.items.map((it, k) => `<button class="rg${it.choice ? ' ans' : ''}${it.marked ? ' mk' : ''}" data-go="${k}">${k + 1}</button>`).join('')}</div>
-    <p class="legend"><span class="rg ans sm"></span> answered <span class="rg sm"></span> unanswered <span class="rg mk sm"></span> marked</p>
-    <button class="btn pri big" data-act="submit">Submit answers</button></section>`;
-  $('#ssNav').textContent = 'Review';
-  $('#ssBack').disabled = false; $('#ssNext').textContent = 'Submit'; $('#ssNext').disabled = false;
+  const body = $('#ssBody'); body.className = 'ss-body single'; cur._drawn = null;
+  const left = cur.items.filter(it => it.choice == null || it.choice === '').length, mk = cur.items.filter(it => it.marked).length;
+  const timed = cur.mode === 'timed';
+  body.innerHTML = `<section class="ss-review"><h2 tabindex="-1" id="rvH">Check Your Work</h2>
+    <p>${realTest() ? 'On test day, you can\'t move on until this module\'s time runs out, so use every minute to check.' : 'Tap any question number to go back to it.'}<br>${realTest() ? `Here, press <b>Next</b> when you're ready.` : `Press <b>${cur.mode === 'check' ? 'Finish' : 'Submit'}</b> when you're done.`}</p>
+    <div class="rcard"><div class="rcard-h"><b>${esc(cur.kind === 'mock' ? cur.title : plainSec(cur.section) + ' questions')}</b>${legend()}</div>${gridHTML()}</div>
+    <p class="rsum">${left ? `<b class="bad">${left} unanswered.</b> ${timed || cur.mode === 'test' ? 'There\'s no penalty for guessing, so never leave a blank.' : ''}` : 'Every question has an answer.'}${mk ? ` <b>${mk}</b> marked for review.` : ''}</p></section>`;
+  $('#ssNav').textContent = 'Review page'; $('#ssNav').disabled = true;
+  $('#ssBack').hidden = false; $('#ssBack').disabled = false; $('#ssDk').hidden = true;
+  const n = $('#ssNext'); n.disabled = false; n.textContent = realTest() ? 'Next' : cur.mode === 'check' ? 'Finish' : 'Submit';
+  const h = $('#rvH'); if (h) h.focus({ preventScroll: true });
+  updateClock();
 }
 function drawGrid(){
-  const g = $('#ssGrid');
-  g.innerHTML = `<div class="gr-in"><div class="gr-h"><b>${esc(cur.title)}</b><button class="x" data-act="grid">✕</button></div>
-    <div class="rgrid">${cur.items.map((it, k) => `<button class="rg${it.choice ? ' ans' : ''}${it.marked ? ' mk' : ''}${k === cur.i ? ' cur' : ''}${it.checked ? (it.ok ? ' okc' : ' noc') : ''}" data-go="${k}">${k + 1}</button>`).join('')}</div>
-    ${cur.mode !== 'check' ? '<button class="btn ghost" data-act="toreview">Go to review page</button>' : ''}</div>`;
+  $('#ssGrid').innerHTML = `<div class="gr-in"><div class="gr-h"><b>${esc(cur.kind === 'mock' ? cur.title : plainSec(cur.section) + ' questions')}</b><button class="x" data-act="grid" aria-label="Close">✕</button></div>${legend()}${gridHTML()}
+    <div class="center"><button class="btn" data-act="toreview">Go to Review Page</button></div></div>`;
 }
+function toggleGrid(show){ const g = $('#ssGrid'); if (show){ drawGrid(); g.hidden = false; } else g.hidden = true; $('#ssNav').setAttribute('aria-expanded', String(!!show)); }
+
+/* ---- the clock ----
+   Timed work: the clock keeps running when you switch tabs, exactly like test day (Pause stops it).
+   Untimed work: time away counts for up to 3 minutes (enough for a calculator), so a forgotten tab doesn't ruin your stats. */
 function onTick(){
   if (!cur || cur.review === 'done') return;
-  const now = Date.now(), dt = (now - cur.last) / 1000; cur.last = now;
-  if (cur.paused || document.hidden) return;
-  if (!cur.review){ const it = curItem(); if (!cur.reading) it.sec += dt; }
+  const now = Date.now(); let dt = (now - cur.last) / 1000; cur.last = now;
+  if (cur.paused) return;
+  if (cur.mode !== 'timed'){
+    if (document.hidden || dt > 5){ const room = Math.max(0, 180 - cur.away); cur.away += dt; dt = Math.min(dt, room); }
+    else cur.away = 0;
+  }
+  if (!cur.review && !cur.reading) curItem().sec += dt;
   if (!cur.reading || cur.mode !== 'check') cur.used += dt;
   if (cur.limit && cur.used >= cur.limit){ finish(true); return; }
+  if (cur.limit && !cur._five && cur.limit > 900 && cur.limit - cur.used <= 300){ cur._five = true; cur.hideClock = false; const b = $('.ss-hide'); if (b) b.textContent = 'Hide'; if (window.App) App.toast('5 minutes left in this module.'); }
+  if (now - (cur._saved || 0) > 5000) saveLive();
   updateClock();
 }
 function updateClock(){
@@ -287,90 +370,163 @@ function updateClock(){
   else { c.textContent = mmss(cur.used); c.className = 'ss-clock'; }
   const qt = $('#qTimer');
   if (qt && !cur.review){
-    const it = curItem(), [tg, bail] = St.timing(St.q(it.qid));
-    const s = it.sec;
+    const it = curItem(), [tg, bail] = St.timing(St.q(it.qid)), s = it.sec;
     qt.textContent = mmss(s);
     qt.className = 'qtimer' + (s > bail ? ' over' : s > tg ? ' warn' : '');
     if (cur.section === 'RW' && s > bail && !it.checked && !it._nudged){ it._nudged = true; window.App && App.toast('That\'s 1:30+. Bail rule: best guess, Mark for Review, move on.'); }
   }
 }
-function go(k){ if (!cur) return; cur.review = false; cur.i = Math.max(0, Math.min(cur.items.length - 1, k)); $('#ssGrid').hidden = true; draw(); }
+function go(k){ if (!cur) return; cur.review = false; cur.i = Math.max(0, Math.min(cur.items.length - 1, k)); toggleGrid(false); draw(); saveLive(); }
+const DESMOS = 'https://www.desmos.com/testing/cb-digital-sat/graphing';
+/* the calculator: Desmos's College Board version, in a panel you can move, so you never leave the question */
+function calc(){
+  const el = $('#ssCalc'), show = el.hidden, btn = $('[data-act=calc]');
+  if (show && !el.innerHTML) el.innerHTML = `<div class="calc-h" id="calcH"><b>Calculator</b><span><a href="${DESMOS}" target="_blank" rel="noopener">Open in a tab ↗</a><button data-act="calcbig" aria-label="Make the calculator bigger or smaller">⤢</button><button data-act="calc" aria-label="Close the calculator">✕</button></span></div>${navigator.onLine === false ? `<p class="calc-off">The calculator needs an internet connection. Everything else here works offline.</p>` : `<iframe src="${DESMOS}" title="Desmos graphing calculator"></iframe>`}`;
+  el.hidden = !show; $('.ss').classList.toggle('calc-on', show); if (btn) btn.setAttribute('aria-expanded', String(show));
+  const h = $('#calcH');
+  if (h && !h._b){ h._b = true; h.addEventListener('pointerdown', e => {
+    if (e.target.closest('a,button') || innerWidth <= 820) return; const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top; h.setPointerCapture(e.pointerId); el.classList.add('drag');
+    const mv = m => { el.style.left = Math.max(0, Math.min(innerWidth - 120, m.clientX - dx)) + 'px'; el.style.top = Math.max(0, Math.min(innerHeight - 60, m.clientY - dy)) + 'px'; el.style.right = 'auto'; el.style.bottom = 'auto'; };
+    const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); el.classList.remove('drag'); };
+    h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); }); }
+}
+function select(L){ const it = curItem(); if (it.checked) return; it.choice = L; it.struck[L] = false; draw(); saveLive(); }
 function bind(){
   const root = $('#session');
   root.onclick = e => {
-    const t = e.target.closest('[data-act],[data-ch],[data-x],[data-go]'); if (!t || !cur) return;
+    const t = e.target.closest('[data-act],[data-ch],[data-x],[data-go]');
+    if (!t && e.target.closest('mark') && cur && cur.hlOn){ unmark(e.target.closest('mark')); return; }
+    if (!t || !cur) { if (cur && !e.target.closest('#ssGrid')) toggleGrid(false); return; }
     if (t.dataset.go != null) return go(+t.dataset.go);
-    if (t.dataset.x){ const it = curItem(); const L = t.dataset.x; it.struck[L] = !it.struck[L]; if (it.struck[L] && it.choice === L) it.choice = null; return draw(); }
-    if (t.dataset.ch){ const it = curItem(); if (it.checked) return; it.choice = t.dataset.ch; it.struck[t.dataset.ch] = false; return draw(); }
+    if (t.dataset.x){ const it = curItem(), L = t.dataset.x; it.struck[L] = !it.struck[L]; if (it.struck[L] && it.choice === L) it.choice = null; draw(); return saveLive(); }
+    if (t.dataset.ch) return select(t.dataset.ch);
     const a = t.dataset.act;
     if (a === 'next') return next();
+    if (a === 'dk'){ const it = curItem(); it.choice = null; it.dk = true; return next(); }
     if (a === 'back') return cur.review ? go(cur.items.length - 1) : go(cur.i - 1);
-    if (a === 'mark'){ const it = curItem(); it.marked = !it.marked; return draw(); }
+    if (a === 'mark'){ const it = curItem(); it.marked = !it.marked; draw(); return saveLive(); }
     if (a === 'elim'){ cur.elim = !cur.elim; return draw(); }
-    if (a === 'grid'){ const g = $('#ssGrid'); if (g.hidden){ drawGrid(); g.hidden = false; } else g.hidden = true; return; }
-    if (a === 'toreview'){ $('#ssGrid').hidden = true; cur.review = true; return draw(); }
-    if (a === 'submit') return finish(false);
-    if (a === 'pause'){ cur.paused = true; $('#ssPause').hidden = false; return; }
+    if (a === 'grid') return toggleGrid($('#ssGrid').hidden);
+    if (a === 'toreview'){ toggleGrid(false); cur.review = true; saveLive(); return draw(); }
+    if (a === 'pause'){ cur.paused = true; saveLive(); $('#ssPause').hidden = false; return; }
     if (a === 'resume'){ cur.paused = false; cur.last = Date.now(); $('#ssPause').hidden = true; return; }
     if (a === 'hideclock'){ cur.hideClock = !cur.hideClock; t.textContent = cur.hideClock ? 'Show' : 'Hide'; return updateClock(); }
-    if (a === 'calc'){ const w = window.open('https://www.desmos.com/calculator', 'desmos', 'width=520,height=700'); if (!w) window.open('https://www.desmos.com/calculator', '_blank'); return; }
+    if (a === 'calc') return calc();
+    if (a === 'calcbig') return $('#ssCalc').classList.toggle('big');
     if (a === 'ref') return App.modal('Math reference', window.Content.referenceSheet());
     if (a === 'dir') return App.modal('Directions', window.Content.directions(cur.section, cur.mode));
-    if (a === 'hl') return highlight();
+    if (a === 'hl') return toggleHL();
     if (a === 'save'){ const it = curItem(); if (St.state.saved[it.qid]) delete St.state.saved[it.qid]; else St.state.saved[it.qid] = new Date().toISOString(); St.save(); return draw(); }
     if (a === 'exit') return askExit();
   };
+  root.onpointerup = () => setTimeout(() => { if (cur && cur.hlOn) highlight(true); }, 10);
   document.onkeydown = e => {
-    if (!cur || cur.review === 'done' || $('#modal') && !$('#modal').hidden) return;
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA'){ if (e.key === 'Enter') next(); return; }
-    const it = curItem && !cur.review ? curItem() : null;
-    if (it && /^[a-d]$/i.test(e.key) && St.q(it.qid).c && !it.checked){ it.choice = e.key.toUpperCase(); draw(); }
-    else if (e.key === 'Enter') next();
-    else if (e.key === 'ArrowRight' && !cur.review) go(cur.i + 1);
-    else if (e.key === 'ArrowLeft') cur.review ? go(cur.items.length - 1) : go(cur.i - 1);
+    if (!cur || cur.review === 'done' || ($('#modal') && !$('#modal').hidden) || cur.paused) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tg = e.target, el = tg.closest ? tg.closest('button,a,summary') : null;
+    if (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT'){ if (e.key === 'Enter' && tg.id === 'sprIn') next(); return; }
+    if (e.key === 'Enter'){
+      if (el && el.dataset.ch && el.getAttribute('aria-checked') === 'true'){ e.preventDefault(); return next(); }   // Enter again on the picked answer moves on
+      if (el) return;                                                                                                // any other focused button does its own job, and only that
+      return next();
+    }
+    if (e.key === 'Escape') return toggleGrid(false);
+    if (cur.review){ if (e.key === 'ArrowLeft') go(cur.items.length - 1); return; }
+    const it = curItem();
+    if (/^[a-d]$/i.test(e.key) && St.q(it.qid).c && !it.checked) select(e.key.toUpperCase());
+    else if (cur.cfg.next) return;
+    else if (e.key === 'ArrowRight' && cur.i < cur.items.length - 1) go(cur.i + 1);
+    else if (e.key === 'ArrowLeft' && cur.i > 0) go(cur.i - 1);
   };
 }
-function highlight(){
-  const sel = window.getSelection(); const pass = $('#ssPass');
-  if (!sel || sel.isCollapsed || !pass || !pass.contains(sel.anchorNode)){ App.toast('Select some text in the passage first.'); return; }
-  try { const r = sel.getRangeAt(0); const m = document.createElement('mark'); r.surroundContents(m); sel.removeAllRanges(); }
-  catch(e){ App.toast('Highlight one sentence or phrase at a time.'); }
+/* ---- highlighting: turn it on, select words, tap a highlight to remove it. Saved with the question. ---- */
+function toggleHL(){
+  if (highlight(false)) { cur.hlOn = true; }
+  else cur.hlOn = !cur.hlOn;
+  const b = $('[data-act=hl]'); if (b){ b.classList.toggle('on', cur.hlOn); b.setAttribute('aria-pressed', String(cur.hlOn)); }
+  const p = $('#ssPass'); if (p) p.classList.toggle('hl-on', cur.hlOn);
+  App.toast(cur.hlOn ? 'Highlighter on. Select words in the passage; tap a highlight to remove it.' : 'Highlighter off.');
 }
+function highlight(quiet){
+  const sel = window.getSelection(), psg = $('#ssPass .psg');
+  if (!sel || sel.isCollapsed || !sel.rangeCount || !psg) return false;
+  const r = sel.getRangeAt(0); if (!psg.contains(r.commonAncestorContainer)) return false;
+  // wrap each piece of text in the selection, so it works across lines, italics and paragraphs
+  const w = document.createTreeWalker(psg, NodeFilter.SHOW_TEXT), nodes = []; let n;
+  while ((n = w.nextNode())) if (r.intersectsNode(n) && n.data.trim() && !n.parentElement.closest('mark,svg')) nodes.push(n);
+  let did = false;
+  for (const nd of nodes){
+    let node = nd; const a = nd === r.startContainer ? r.startOffset : 0, b = nd === r.endContainer ? r.endOffset : nd.length;
+    if (b <= a) continue;
+    if (b < node.length) node.splitText(b); if (a > 0) node = node.splitText(a);
+    const m = document.createElement('mark'); node.parentNode.insertBefore(m, node); m.appendChild(node); did = true;
+  }
+  sel.removeAllRanges();
+  if (did){ curItem().hl = psg.innerHTML; saveLive(); }
+  return did;
+}
+function unmark(m){ const p = m.parentNode; while (m.firstChild) p.insertBefore(m.firstChild, m); m.remove(); p.normalize(); const psg = $('#ssPass .psg'); if (psg){ curItem().hl = psg.innerHTML; saveLive(); } }
+
 function next(){
   const it = curItem();
   if (cur.review) return finish(false);
-  if (cur.mode === 'check' && !it.checked){
-    if (it.choice == null || it.choice === '') return;
-    it.checked = true; it.ok = isRight(St.q(it.qid), it.choice); cur.reading = true;
-    return draw();
+  if (cur.cfg.next){
+    if ((it.choice == null || it.choice === '') && !it.dk) return;
+    it.ok = !it.dk && isRight(St.q(it.qid), it.choice);
+    const nx = cur.items.length < cur.cfg.total ? cur.cfg.next(cur.items) : null;
+    if (!nx) return finish(false);
+    cur.items.push(newItem({ qid: nx })); return go(cur.items.length - 1);
+  }
+  if (cur.mode === 'check' && !it.checked && it.choice != null && it.choice !== ''){
+    it.checked = true; it.ok = isRight(St.q(it.qid), it.choice); cur.reading = true; cur._fb = false;
+    draw(); saveLive(); const n = $('#ssNext'); if (n) n.focus({ preventScroll: true }); return;
   }
   if (cur.i < cur.items.length - 1) return go(cur.i + 1);
-  if (cur.mode === 'check') return finish(false);
-  cur.review = true; draw();
+  cur.review = true; draw(); saveLive();
 }
 function askExit(){
-  const answered = cur.items.filter(it => it.choice != null && it.choice !== '').length;
-  App.modal('Leave this session?', `<p>${answered ? `You've answered ${answered}. Those answers will be saved to your progress.` : 'Nothing will be saved.'}</p>
-    <div class="row"><button class="btn pri" data-m="stay">Keep going</button><button class="btn ghost" data-m="leave">Leave</button></div>`, m => {
-      if (m === 'leave'){ if (answered){ cur.items = cur.items.filter(it => it.choice != null && it.choice !== ''); finish(false, true); } else close(); }
+  if (!cur) return;
+  const answered = cur.items.filter(it => (it.choice != null && it.choice !== '') || it.dk).length, test = !!cur.cfg.resume;
+  App.modal('Leave this session?', `<p>${answered ? `You've answered <b>${answered}</b>. ${cur.limit ? 'Your answers and the clock are saved.' : 'Your answers are saved.'}` : 'You haven\'t answered anything yet.'}</p>
+    <div class="choice-cards"><button class="cc" data-m="stay"><b>Keep going</b></button>
+    ${answered || test ? `<button class="cc" data-m="later"><b>Finish later</b><small>Closes this now. A "Continue" button waits for you at the top of the site.</small></button>` : ''}
+    ${answered && !test ? `<button class="cc" data-m="end"><b>End now and see results</b><small>Only the questions you answered count.</small></button>` : ''}
+    ${!answered && !test ? '<button class="cc" data-m="quit"><b>Leave</b><small>Nothing will be saved.</small></button>' : ''}</div>`, m => {
+      if (!cur) return;
+      if (m === 'later'){ saveLive(); close(true); App.route(); App.toast('Saved. Press Continue when you\'re ready.'); }
+      else if (m === 'end') endNow();
+      else if (m === 'quit') { close(); App.route(); }
     });
 }
-function close(){
+/* stop here: only answered questions count */
+function endNow(){
+  cur.items = cur.items.filter(it => (it.choice != null && it.choice !== '') || it.dk);
+  if (!cur.items.length){ close(); return App.route(); }
+  finish(false, true);
+}
+function close(keep){
   clearInterval(tick); tick = null; document.onkeydown = null;
   const el = $('#session'); el.hidden = true; el.innerHTML = ''; document.body.classList.remove('in-session');
-  cur = null;
+  cur = null; if (!keep) dropLive();
 }
-function finish(timeUp, quiet){
+function finish(timeUp){
   if (!cur || cur.review === 'done') return;
-  for (const it of cur.items){ if (it.ok == null) it.ok = it.choice != null && it.choice !== '' ? isRight(St.q(it.qid), it.choice) : false; if (it.choice === '') it.choice = null; }
-  const done = { kind: cur.kind, title: cur.title, section: cur.section, mode: cur.mode, items: cur.items, totalSec: cur.used, extra: cur.cfg.extra };
-  const att = St.record(done);
+  for (const it of cur.items){ if (it.choice === '') it.choice = null; if (it.ok == null) it.ok = it.choice != null ? isRight(St.q(it.qid), it.choice) : false; delete it.hl; delete it._nudged; }
+  const att = St.record({ kind: cur.kind, title: cur.title, section: cur.cfg.section === 'Both' ? 'Both' : cur.section, mode: cur.mode, items: cur.items, totalSec: cur.used, extra: cur.cfg.extra, timeUp: !!timeUp });
   cur.review = 'done';
   const cfg = cur.cfg, items = cur.items, used = cur.used, title = cur.title;
   close();
   if (cfg.onDone){ cfg.onDone(att, { items, timeUp, used }); return; }
-  if (!quiet || items.length) App.showResults(att, { items, timeUp, used, title, cfg });
+  App.showResults(att, { items, timeUp, used, title, cfg });
+}
+window.addEventListener('pagehide', () => saveLive());
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveLive(); });
+/* the browser's Back button during a session: stay on the question and ask what to do */
+function guardBack(){
+  if (!cur) return false;
+  if (location.hash !== cur.hash){ history.pushState(null, '', cur.hash || '#/'); if ($('#modal').hidden) askExit(); }
+  return true;
 }
 
-window.Session = { start, pick, comebacks, comebacksDue, twinsOf, genFrom, openMisses, twinFor, rwModule, mathModule, checkSPR, isRight, poolIds, genMath, mmss, shuffle, get active(){ return !!cur; } };
+window.Session = { start, live, resume, finishLive, dropLive, resumers, guardBack, DESMOS, pick, comebacks, comebacksDue, twinsOf, genFrom, openMisses, twinFor, rwModule, mathModule, checkSPR, isRight, poolIds, genMath, stock, mmss, shuffle, get active(){ return !!cur; } };
 })();

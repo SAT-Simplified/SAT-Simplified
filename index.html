@@ -45,6 +45,8 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + encodeURICompon
       <a href="#/progress" data-nav="progress">Progress</a>
       <div class="navmore"><button type="button" id="moreBtn" data-nav="more" aria-expanded="false" aria-controls="moreMenu">More <span aria-hidden="true">▾</span></button>
         <div class="moremenu" id="moreMenu" hidden>
+          <a href="#/check"><b>15-minute check</b><span>Your rough score and weakest skills</span></a>
+          <a href="#/learn/lessons"><b>Interactive lessons</b><span>One idea at a time, tap through</span></a>
           <a href="#/start"><b>My plan</b><span>Edit your plan or make a new one</span></a>
           <a href="#/calendar"><b>My calendar</b><span>Every day of your plan up to test day</span></a>
           <a href="#/log"><b>Log a test</b><span>Scores + tap the questions you missed</span></a>
@@ -74,7 +76,7 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + encodeURICompon
 <div id="modal" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript><p style="padding:20px">This site needs JavaScript to run.</p></noscript>
-<script>['js/core.js', 'js/store.js', 'js/content.js', 'js/plan.js', 'js/howto.js', 'js/explain.js', 'js/session.js', 'js/coach.js', 'js/adapt.js', 'js/search.js', 'js/app.js', 'js/app2.js', 'js/app3.js']
+<script>['js/core.js', 'js/store.js', 'js/content.js', 'js/plan.js', 'js/howto.js', 'js/explain.js', 'js/session.js', 'js/coach.js', 'js/adapt.js', 'js/search.js', 'js/app.js', 'js/app2.js', 'js/lessons.js', 'js/app3.js', 'js/tests.js']
   .forEach(function(f){ document.write('<script src="' + f + '?v=' + encodeURIComponent(SITE.VERSION) + '"><\/script>'); });</script>
 </body>
 </html>

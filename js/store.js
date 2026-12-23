@@ -29,6 +29,9 @@ const blank = () => ({
   dayMins: {},            // ymd -> minutes, when the student changes one day's time
   share: { id: null, nick: '' },   // sharing with a tutor: a random id so updates replace the old snapshot
   settings: { clock: 'coach' },
+  diag: null,             // the 15-minute starting check: {at, rw, math, total, lo, hi, skills:{k:p}, a: attempt id}
+  lessons: {},            // lesson id -> {at, first, n, runs}
+  focus: null,            // {k, until}: the skill the weekly recap picked for this week
   meta: { lastBackup: null, backupNag: null }
 });
 const SCHEMA = 2;
@@ -37,7 +40,7 @@ const SCHEMA = 2;
 function migrate(obj){
   const b = blank(), o = (obj && typeof obj === 'object') ? obj : {};
   const out = Object.assign(b, o);
-  for (const k of ['profile', 'done', 'seen', 'miss', 'words', 'saved', 'grammar', 'checklist', 'stop', 'mocks', 'days', 'dayMins']) if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
+  for (const k of ['profile', 'done', 'seen', 'miss', 'words', 'saved', 'grammar', 'checklist', 'stop', 'mocks', 'days', 'dayMins', 'lessons']) if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
   for (const k of ['attempts', 'manual', 'tests', 'plans']) if (!Array.isArray(out[k])) out[k] = [];
   if (out.plan && !out.plan.id) out.plan.id = 'p' + String(out.plan.created || '').replace(/-/g, '');
   out.tutor = Object.assign({ assignment: null, students: [], notes: {} }, o.tutor || {}); if (!Array.isArray(out.tutor.students)) out.tutor.students = []; if (!out.tutor.notes || typeof out.tutor.notes !== 'object') out.tutor.notes = {};
@@ -53,6 +56,8 @@ let state;
 try { state = migrate(JSON.parse(localStorage.getItem(KEY) || 'null')); }
 catch(e){ state = blank(); }
 let saveTimer = null, storageOk = true;
+/* a save that's still waiting (60 ms) is written before the page goes away, so closing or refreshing right after an answer loses nothing */
+window.addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
 try { localStorage.setItem(KEY + '.test', '1'); localStorage.removeItem(KEY + '.test'); } catch(e){ storageOk = false; }
 /* If the site is open in two tabs, keep them in step instead of one overwriting the other. */
 window.addEventListener('storage', e => {
@@ -62,12 +67,13 @@ window.addEventListener('storage', e => {
 function save(){
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
+    saveTimer = null;
     try { localStorage.setItem(KEY, JSON.stringify(state)); storageOk = true; }
     catch(e){ storageOk = false; console.warn('Could not save', e); }
   }, 60);
 }
-function saveNow(){ clearTimeout(saveTimer); try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){ storageOk = false; } }
-function reset(){ state = blank(); saveNow(); }
+function saveNow(){ clearTimeout(saveTimer); saveTimer = null; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){ storageOk = false; } }
+function reset(){ state = blank(); saveNow(); try { localStorage.removeItem('satsimplified.live'); } catch(e){} }
 function replace(obj){ state = migrate(JSON.parse(JSON.stringify(obj))); saveNow(); }
 /* Merge a backup into what's here: nothing already here is lost. */
 function merge(obj){
@@ -83,6 +89,8 @@ function merge(obj){
   for (const [k, v] of Object.entries(o.words)) s.words[k] = s.words[k] ? newer(s.words[k], v) : v;
   for (const [k, v] of Object.entries(o.grammar)){ const a = s.grammar[k]; s.grammar[k] = a ? Object.assign({}, a, v, { best: Math.max(a.best || 0, v.best || 0), runs: Math.max(a.runs || 0, v.runs || 0) }) : v; }
   for (const k of ['done', 'saved', 'checklist', 'dayMins']) Object.assign(s[k], o[k]);
+  for (const [k, v] of Object.entries(o.lessons || {})) if (!s.lessons[k]) s.lessons[k] = v;
+  if (o.diag && (!s.diag || String(o.diag.at) > String(s.diag.at))) s.diag = o.diag;
   for (const [d, v] of Object.entries(o.days || {})) if (!s.days[d]) s.days[d] = v;
   if (!s.share.id && o.share && o.share.id) s.share = o.share;
   Object.assign(s.tutor.notes, (o.tutor && o.tutor.notes) || {});
@@ -97,19 +105,19 @@ function merge(obj){
 }
 /* Delete one kind of data. */
 const PARTS = {
-  practice: ['Practice history', 'every practice session, accuracy and time stats, which questions you\'ve seen, and site practice tests', s => { s.attempts = []; s.seen = {}; s.mocks = {}; }],
+  practice: ['Practice history', 'every practice session, accuracy and time stats, which questions you\'ve seen, your starting check and site practice tests', s => { s.attempts = []; s.seen = {}; s.mocks = {}; s.diag = null; s.focus = null; try { localStorage.removeItem('satsimplified.live'); } catch(e){} }],
   mistakes: ['Mistake log', 'every logged miss, your reasons, cause tags and rules, and misses you added by hand', s => { s.miss = {}; s.manual = []; }],
   scores: ['Scores', 'every score you logged', s => { s.tests = []; }],
   words: ['Word progress', 'which words you know and your Word Match history', s => { s.words = {}; }],
   plan: ['Study plan', 'your plan, past plans, test date and ticked tasks', s => { s.plan = null; s.plans = []; s.profile = {}; s.done = {}; s.days = {}; s.dayMins = {}; }],
   saved: ['Saved questions', 'your bookmarked questions', s => { s.saved = {}; }],
   tutor: ['Tutor data', 'an assignment from your tutor, and (for tutors) saved students and your notes on them', s => { s.tutor = { assignment: null, students: [], notes: {} }; }],
-  extras: ['Tools', 'Grammar Lab scores, test-day checklist ticks and your retake-guide answers', s => { s.grammar = {}; s.checklist = {}; s.stop = {}; }]
+  extras: ['Tools', 'lesson and Grammar Lab results, test-day checklist ticks and your retake-guide answers', s => { s.grammar = {}; s.lessons = {}; s.checklist = {}; s.stop = {}; }]
 };
 function clearParts(keys){ for (const k of keys) if (PARTS[k]) PARTS[k][2](state); saveNow(); }
 function counts(o = state){
   return { practice: o.attempts.length, mistakes: Object.keys(o.miss).length + o.manual.length, scores: o.tests.length, words: Object.keys(o.words).length,
-    plan: (o.plan ? 1 : 0) + (o.plans || []).length, ticks: Object.keys(o.done || {}).length, saved: Object.keys(o.saved).length, tutor: (o.tutor.assignment ? 1 : 0) + o.tutor.students.length, extras: Object.keys(o.grammar).length + Object.keys(o.checklist).length + Object.keys(o.stop).length };
+    plan: (o.plan ? 1 : 0) + (o.plans || []).length, ticks: Object.keys(o.done || {}).length, saved: Object.keys(o.saved).length, tutor: (o.tutor.assignment ? 1 : 0) + o.tutor.students.length, extras: Object.keys(o.grammar).length + Object.keys(o.lessons || {}).length + Object.keys(o.checklist).length + Object.keys(o.stop).length };
 }
 function markBackup(){ state.meta.lastBackup = new Date().toISOString(); saveNow(); }
 
@@ -122,7 +130,7 @@ const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); r
 const fmtDate = (s, opts) => parseYmd(s).toLocaleDateString(undefined, opts || { weekday:'short', month:'short', day:'numeric' });
 
 /* ---------- static data ---------- */
-const DATA = { bank: null, words: null, content: null };
+const DATA = { bank: null, words: null, content: null, lessons: null };
 const byId = {};
 async function getJSON(path){
   const r = await fetch(path + '?v=' + encodeURIComponent((self.SITE && self.SITE.VERSION) || '1'));
@@ -130,8 +138,8 @@ async function getJSON(path){
   return r.json();
 }
 async function loadAll(){
-  const [bank, content] = await Promise.all([getJSON('data/bank.json'), getJSON('data/content.json')]);
-  DATA.bank = bank; DATA.content = content;
+  const [bank, content, lessons] = await Promise.all([getJSON('data/bank.json'), getJSON('data/content.json'), getJSON('data/lessons.json')]);
+  DATA.bank = bank; DATA.content = content; DATA.lessons = lessons;
   for (const q of bank.rw) { q.s = 'RW'; byId[q.id] = q; }
   for (const q of bank.math) { q.s = 'Math'; byId[q.id] = q; }
   for (const [mid, mods] of Object.entries(bank.mocks)) for (const [mod, qs] of Object.entries(mods)) for (const q of qs){ q.s = /^rw/.test(mod) ? 'RW' : 'Math'; q.mock = mid; byId[q.id] = q; }
@@ -173,19 +181,30 @@ function timing(qq){
 }
 
 /* ---------- recording answers ---------- */
+/* a question left blank in a test (or "I don't know") counts as a miss if the student actually looked at it */
+const blankMiss = (session, it) => it.choice == null && !it.ok && (it.dk || (session.mode !== 'check' && (it.sec || 0) >= 3));
+const TWIN_WAIT = 3;   // days between the first and the second right twin
+/* when an open miss should come back: {due, on: 'YYYY-MM-DD', n: right twins so far} */
+function twinInfo(m){
+  const from = m.lastTwin || m.last || m.date, wait = m.lastTwin && m.twins ? TWIN_WAIT : 1;
+  if (!from) return { due: true, on: ymd(), n: 0 };
+  const on = ymd(addDays(new Date(from.length === 10 ? from + 'T12:00' : from), wait));
+  return { due: on <= ymd(), on, n: m.twins || 0 };
+}
 function record(session){
   // session: {kind, title, section, mode, startedAt, items:[{qid, choice, ok, sec}], totalSec}
   const items = session.items.filter(x => x.choice != null || x.ok != null);
   const correct = items.filter(x => x.ok).length;
   const att = { id: 'a' + Date.now().toString(36), at: new Date().toISOString(), kind: session.kind, title: session.title, section: session.section,
     mode: session.mode, n: session.items.length, answered: items.length, correct, sec: Math.round(session.totalSec || 0),
-    items: session.items.map(x => ({ q: x.qid, c: x.choice, ok: !!x.ok, s: Math.round(x.sec || 0), k: x.statKey, tw: x.twinOf || undefined })) };
+    items: session.items.map(x => ({ q: x.qid, c: x.choice, ok: !!x.ok, s: Math.round(x.sec || 0), k: x.statKey, tw: x.twinOf || undefined, b: blankMiss(session, x) ? 1 : undefined })) };
   if (session.extra) att.extra = session.extra;
+  if (session.timeUp) att.up = 1;
   state.attempts.unshift(att);
   if (state.attempts.length > 400) state.attempts.length = 400;
   const now = att.at;
   for (const it of session.items){
-    if (it.choice == null) continue;
+    if (it.choice == null && !blankMiss(session, it)) continue;
     const s = state.seen[it.qid] || (state.seen[it.qid] = { r: 0, w: 0 });
     if (it.ok) s.r++; else s.w++;
     s.last = now;
@@ -193,12 +212,14 @@ function record(session){
     if (!it.ok){
       const m = state.miss[it.qid] || (state.miss[it.qid] = { first: now, count: 0, status: 'open', twins: 0, reason: '', cause: '' });
       m.count++; m.last = now; m.choice = it.choice; m.status = 'open'; m.k = qq ? statKey(qq) : it.statKey; m.s = qq ? qq.s : session.section;
+      if (it.choice == null && session.timeUp && !m.cause) m.cause = 'Guessed / ran out of time';
     }
     // a right answer on a twin counts toward retiring the original miss (site misses, or logged official ones: "man:<id>")
     const tm = it.twinOf ? (String(it.twinOf).startsWith('man:') ? state.manual.find(x => 'man:' + x.id === it.twinOf) : state.miss[it.twinOf]) : null;
     if (tm){
       const m = tm;
-      if (it.ok){ m.twins = (m.twins || 0) + 1; m.lastTwin = now; if (m.twins >= 2){ m.status = 'retired'; m.retiredAt = now; } }
+      // two right, at least 3 days apart: extra twins in between are good practice but don't count twice
+      if (it.ok){ if (!m.twins){ m.twins = 1; m.lastTwin = now; } else if (daysBetween(new Date(m.lastTwin), new Date(now)) >= TWIN_WAIT){ m.twins = 2; m.lastTwin = now; m.status = 'retired'; m.retiredAt = now; } }
       else { m.twins = 0; m.lastTwin = now; }
     }
   }
@@ -272,7 +293,7 @@ window.Store = {
   get state(){ return state; }, save, saveNow, reset, replace, merge, migrate, clearParts, counts, PARTS, markBackup, KEY, get storageOk(){ return storageOk; },
   DATA, loadAll, loadWords, q, fromGen, byId,
   RW_ORDER, RW_DOMAIN, MATH_DOMAINS, SHORT, statKey, timing,
-  record, skillStats, totals, weakest, streak, minutesOn,
+  record, twinInfo, TWIN_WAIT, skillStats, totals, weakest, streak, minutesOn,
   ymd, parseYmd, daysBetween, addDays, fmtDate,
   pack, unpack
 };

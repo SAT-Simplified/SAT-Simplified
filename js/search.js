@@ -16,7 +16,8 @@ const PAGES = [
   ['#/start', 'My plan (build or edit)', 'Pick your test date, level, study days and how often to take practice tests.', 'plan study plan schedule test date edit plan practice test frequency every week weeks bluebook tests'],
   ['#/learn', 'Learn: the guide', 'Every part of the Digital SAT explained, with strategies for each question type.', 'learn guide lessons strategy how to study tips'],
   ['#/practice', 'Practice questions', 'Original practice questions on a Bluebook-style screen, timed modules and full practice tests.', 'practice questions drill quiz gym module timed full test mock practice test bluebook style'],
-  ['#/practice', 'Full practice tests on this site', 'Two full adaptive practice tests (A and B), harder than the real test.', 'mock full length practice test adaptive a b'],
+  ['#/practice', 'Full practice tests on this site', 'Three full timed practice tests (A, B and C) with an estimated score, a range and a full report.', 'mock full length practice test adaptive a b c score report diagnostic'],
+  ['#/check', 'The 15-minute check', '14 questions that show roughly where you would score and which three skills cost you the most points.', 'diagnostic quick check placement level test where am i starting point baseline'],
   ['#/words', 'Words (vocabulary)', 'Word Match, flashcards and word parts for Words in Context questions.', 'words vocabulary vocab flashcards word match definitions dictionary'],
   ['#/mistakes', 'Mistake log', 'Every question you missed, why, and twins to fix it.', 'mistakes mistake log errors misses wrong answers review comebacks error log'],
   ['#/scores', 'Scores', 'Log your practice test and real SAT scores and see your trend.', 'scores score log add score results practice test score real score chart trend my scores'],
@@ -59,6 +60,7 @@ function build(){
       addSection(out, id, title, title2, text.replace(/\s+/g, ' ').trim(), h.tagName === 'SUMMARY' ? h.parentElement : h);
     });
   }
+  for (const l of (window.Lessons ? window.Lessons.all() : [])) out.push({ t: l.t, where: 'Interactive lesson · ' + l.m + ' min', d: l.goal, href: '#/lesson/' + l.id, kw: norm('lesson interactive ' + l.g + ' ' + l.sk.join(' ')), tn: norm(l.t), text: norm(l.goal), w: 4 });
   // FAQ
   for (const [q, a] of (C.FAQ || [])) out.push({ t: q, where: 'FAQ', d: S.plain(a), href: '#/learn/faq?find=' + encodeURIComponent(q.slice(0, 60)), kw: 'faq question', tn: norm(q), text: norm(S.plain(a)), w: 3 });
   // strategy cards and grammar rules

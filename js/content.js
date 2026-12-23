@@ -26,7 +26,7 @@ const LINKS = {
   accommodations: 'https://satsuite.collegeboard.org/sat/accommodations',
   register: 'https://satsuite.collegeboard.org/sat/registration',
   scores: 'https://satsuite.collegeboard.org/scores',
-  desmos: 'https://www.desmos.com/calculator',
+  desmos: 'https://www.desmos.com/testing/cb-digital-sat/graphing',
   princeton: 'https://www.princetonreview.com/college/free-sat-practice-test',
   aniko: 'https://aniko.ai',
   ti: 'https://testinnovators.com/sat/',
@@ -162,6 +162,7 @@ ${sec('reading', 'Finding the main idea', `<p>Most reading questions ask what a 
 const PAGES = [
   ['start', 'Start here', 'Pick your level and build a plan that fits your test date.', 'compass'],
   ['test', 'The Digital SAT in 5 minutes', 'Sections, timing, adaptive modules, scoring and the tools you get.', 'clock'],
+  ['lessons', 'Interactive lessons', 'Tap through one idea at a time: find the verb, fix the comma, solve the equation, move the graph.', 'spark'],
   ['method', 'How to study', 'The loop that actually raises scores: test, review, rules, targeted practice.', 'loop'],
   ['basics', 'Basics', 'Start here if the SAT feels hard: fractions, negatives, percents, equations, sentences and main ideas, slowly.', 'seed'],
   ['rw', 'Reading and Writing', 'Eight rules and a playbook for every question type, in test order.', 'book'],
@@ -222,7 +223,7 @@ function method(){
 <li><b>Tag the cause.</b> Every mistake gets one tag: didn't know the word, didn't get the text, picked something the text doesn't say, got the logic or direction backwards, grammar rule, math careless or misread, math method. Add a flag if you were pressed for time.</li>
 <li><b>Practice your top cause, not everything.</b> Short timed sets on that one skill: the College Board Question Bank and this site's Practice tab.</li>
 <li><b>Repeated mistakes become rules.</b> If the same trap gets you twice, write it as a rule and check it every time. (Example: "a semicolon needs a full sentence on both sides.")</li>
-<li><b>Redo misses as new questions, not the same ones.</b> Redoing the same question mostly tests your memory. This site brings misses back as <i>twins</i>: a new question with the same skill and trap.</li>
+<li><b>Redo misses as new questions, not the same ones.</b> Redoing the same question mostly tests your memory. This site brings misses back as <i>twins</i>: a new question with the same skill and trap, the next day and again a few days later.</li>
 <li><b>Ration your full tests.</b> Bluebook has a limited number of full SAT practice tests (eight as of late 2026). Take one every two weeks while learning and one a week in the last month. Save one unseen test for a dress rehearsal 3–4 days before the real thing.</li></ol>
 <h2>How much, and for how long</h2>
 <p>About an hour a day is enough for most people if it's consistent. Three months of reviewed practice is a comfortable runway. Short focused sessions beat long ones you can't keep up.</p>
@@ -236,7 +237,7 @@ function playbookCard(c){
   <h4>How to attack it</h4><ol>${c.steps.map(s => `<li>${S.rich(s)}</li>`).join('')}</ol>
   ${c.traps.length ? `<h4>Traps</h4><ul>${c.traps.map(s => `<li>${S.rich(s)}</li>`).join('')}</ul>` : ''}
   ${c.qb ? `<p class="muted"><b>Question Bank path:</b> ${S.rich(c.qb)}</p>` : ''}
-  ${c.section === 'RW' && c.skills && c.skills[0] ? `<button class="btn sm" data-launch="gym:RW:${esc(c.skills[0])}:10:check">Practice 10 of these</button>` : ''}</div></details>`;
+  ${(() => { const l = window.Lessons && c.skills && c.skills[0] ? window.Lessons.forSkill(c.skills[0]) : null; return l ? `<a class="btn sm pri" href="#/lesson/${l.id}">Interactive lesson: ${esc(l.t)}</a> ` : ''; })()}${c.section === 'RW' && c.skills && c.skills[0] ? `<button class="btn sm" data-launch="gym:RW:${esc(c.skills[0])}:10:check">Practice 10 of these</button>` : ''}</div></details>`;
 }
 function rw(){
   const pb = window.Store.DATA.content.playbook.filter(c => c.section === 'RW');
@@ -264,6 +265,7 @@ function grammar(){
   const prog = window.Store.state.grammar;
   return wrap('grammar', 'Grammar Lab', `
 <p class="lede">Grammar is the most learnable part of the test: the same few rules come up again and again. Learn each rule, tap the examples to see why they're right or wrong, then run the three-question drill.</p>
+<div class="callout"><b>New to these rules?</b> Start with the <a href="#/learn/lessons">interactive grammar lessons</a>: you tap the subject, the verb and the right mark, one step at a time.</div>
 <p class="muted">The example sentences are written for practice; they aren't from real tests.</p>
 ${rules.map((r, i) => { const p = prog[r.id]; return `<details class="gl" id="gl-${r.id}"><summary><span class="gl-n">${i + 1}</span><span class="gl-t">${S.rich(r.title)}</span><span class="gl-a">${esc(r.area || '')}</span>${p ? `<span class="pill ${p.best === r.drill.length ? 'good' : ''}">${p.best}/${r.drill.length}</span>` : ''}</summary>
 <div class="gl-b"><div class="gl-rule">${S.rich(r.rule)}</div>
@@ -465,7 +467,7 @@ function resources(){
 <li><b>My Practice in Bluebook</b>: after each practice test, review every question there.</li>
 <li><b>${ext(LINKS.khan, 'Khan Academy Official Digital SAT Prep')}</b>: free lessons and practice for every skill, made with College Board.</li></ul>
 <h2>2. This site</h2>
-<ul class="res"><li><a href="#/practice">Practice</a>: 500+ original hard Reading and Writing questions, hand-written and generated math with every key checked by code, timed modules and two full adaptive practice tests (harder than the real thing).</li>
+<ul class="res"><li><a href="#/practice">Practice</a>: 500+ original hard Reading and Writing questions, hand-written and generated math with every key checked by code, timed modules and three full practice tests with score reports (harder than the real thing).</li>
 <li><a href="#/mistakes">Mistake log</a>, <a href="#/scores">scores</a>, <a href="#/today">a daily plan</a> and <a href="#/words">vocabulary</a>. Everything saves on your device.</li></ul>
 <h2>3. Free extras</h2>
 <ul class="res"><li><b>${ext(LINKS.princeton, 'Princeton Review free practice test')}</b>: one free full-length digital test. Good extra practice; less predictive than Bluebook.</li>
@@ -547,9 +549,9 @@ function referenceSheet(){
 <p>The number of degrees of arc in a circle is 360. The number of radians of arc in a circle is 2π. The sum of the angles in a triangle is 180°.</p></div>`;
 }
 function directions(section, mode){
-  if (section === 'Math') return `<p>Each question has one correct answer. For questions with choices, pick one. For typed-answer questions:</p><ul><li>Enter one answer even if there are several correct ones.</li><li>Fractions (like 3/4) and decimals are both fine. If a decimal doesn't fit, fill every available spot (.6667 or 0.667 for 2/3).</li><li>Don't type symbols like %, $ or commas. Start negative answers with a minus sign.</li></ul><p>Desmos opens in its own window. ${mode === 'check' ? 'Tap Check to see if you\'re right; the clock stops while you read the explanation.' : 'Your answers are checked when you submit.'}</p>`;
-  return `<p>Each question has one passage (or two, or a table or graph) and one best answer. Read the passage, then pick the choice that the passage supports best.</p><p>Tools: Mark for Review, the answer eliminator (the struck-out ABC button), and Highlight (select text, then tap Highlight). ${mode === 'check' ? 'Tap Check to see if you\'re right; the clock stops while you read.' : 'Your answers are checked when you submit.'}</p>`;
+  if (section === 'Math') return `<p>Each question has one correct answer. For questions with choices, pick one. For typed-answer questions:</p><ul><li>Enter one answer even if there are several correct ones.</li><li>Fractions (like 3/4) and decimals are both fine. If a decimal doesn't fit, fill every available spot (.6667 or 0.667 for 2/3).</li><li>Don't type symbols like %, $ or commas. Start negative answers with a minus sign.</li></ul><p>The calculator is Desmos's College Board version, the same kind you get on test day. ${mode === 'check' ? 'Tap Check to see if you\'re right; the clock stops while you read the explanation.' : 'Your answers are checked when you submit.'}</p>`;
+  return `<p>Each question has one passage (or two, or a table or graph) and one best answer. Read the passage, then pick the choice that the passage supports best.</p><p>Tools: Mark for Review, the answer eliminator (the struck-out ABC button), and Highlight (turn it on, then select words). ${mode === 'check' ? 'Tap Check to see if you\'re right; the clock stops while you read.' : 'Your answers are checked when you submit.'}</p>`;
 }
 
-window.Content = { DATES, etDeadline, fmtLocal, localTZ, inET, BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { basics, test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, stopVerdict, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
+window.Content = { DATES, etDeadline, fmtLocal, localTZ, inET, BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { lessons: () => window.Lessons ? window.Lessons.page() : '', basics, test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, stopVerdict, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
 })();

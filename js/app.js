@@ -19,7 +19,9 @@ function modal(title, html, onPick){
   m.innerHTML = `<div class="md-back" data-m="close"></div><div class="md" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="md-h"><h2>${esc(title)}</h2><button class="x" data-m="close" aria-label="Close">✕</button></div><div class="md-b">${html}</div></div>`;
   m.onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; const v = b.dataset.m;
     const vals = {}; m.querySelectorAll('input[id],select[id],textarea[id]').forEach(el => { vals[el.id] = el.type === 'checkbox' ? el.checked : el.value; });
-    m.hidden = true; m.innerHTML = ''; if (v !== 'close' && onPick) onPick(v, vals); };
+    shut(); if (v !== 'close' && onPick) onPick(v, vals); };
+  const back = document.activeElement, shut = () => { m.hidden = true; m.innerHTML = ''; m.onkeydown = null; if (back && back.isConnected && back.focus) back.focus({ preventScroll: true }); };
+  m.onkeydown = e => { if (e.key === 'Escape'){ e.stopPropagation(); shut(); } };
   const f = m.querySelector('button,input,textarea,select'); if (f) setTimeout(() => f.focus(), 30);
 }
 async function copy(text, okMsg){
@@ -35,7 +37,9 @@ function launch(spec){
   if (kind === 'gym'){ const [section, pool, n, mode] = rest; return startGym(section, pool, +n || 10, mode || 'check'); }
   if (kind === 'module') return startModule(rest[0]);
   if (kind === 'mock'){ location.hash = '#/mock/' + rest[0]; return; }
-  if (kind === 'comebacks'){ const sec = rest[0] === 'all' ? null : rest[0]; const n = +rest[1] || 10; return startComebacks(sec, n); }
+  if (kind === 'comebacks'){ const sec = rest[0] === 'all' ? null : rest[0]; const n = +rest[1] || 10; return startComebacks(sec, n, rest[2] === 'now'); }
+  if (kind === 'lesson'){ location.hash = '#/lesson/' + rest[0]; return; }
+  if (kind === 'check'){ location.hash = '#/check'; return; }
   if (kind === 'words'){ if (rest[0] === 'match' && rest[1] && window.App2) window.App2.setAutoWM(+rest[1]); location.hash = '#/words' + (rest[0] ? '?m=' + rest[0] + (rest[1] ? '&n=' + rest[1] : '') : ''); return; }
   if (kind === 'log'){ location.hash = '#/log' + (rest[0] ? '?t=' + rest[0] : ''); return; }
   if (kind === 'twins'){ const id = rest.join(':'); const items = Ss.twinsOf(id, 3); if (!items.length){ toast('No twins available for that one right now.'); return; } Ss.start({ title: 'Twins of one miss', section: St.q(items[0].qid).s, kind: 'twins', mode: 'check', items }); return; }
@@ -63,10 +67,18 @@ function startGym(section, pool, n, mode){
   const title = `${section === 'RW' ? 'Reading and Writing' : 'Math'} · ${poolLabel(section, pool)}`;
   Ss.start({ title: title.charAt(0).toUpperCase() + title.slice(1), section, kind: 'gym', mode, items });
 }
-function startComebacks(section, n){
-  const items = Ss.comebacks(section, n);
+function startComebacks(section, n, recent){
+  let items = Ss.comebacks(section, n, recent ? { recent: true } : {}), early = !!recent;
+  if (!items.length){ items = Ss.comebacks(section, n, { now: true }); early = true; }
   if (!items.length){ toast(Ss.openMisses().length ? 'No twins available right now. Try again tomorrow.' : 'No open misses. Comebacks appear after you miss something.'); return; }
-  Ss.start({ title: 'Comebacks · new twins of your misses', section: St.q(items[0].qid).s, kind: 'twins', mode: 'check', items });
+  Ss.start({ title: early ? 'Twins of your misses' : 'Comebacks · new twins of your misses', section: St.q(items[0].qid).s, kind: 'twins', mode: 'check', items });
+}
+/* new questions like the ones just missed (from a results page or a test report) */
+function twinsOfThese(ids, n){
+  const taken = new Set(), items = [];
+  for (let round = 0; round < 2 && items.length < n; round++) for (const id of ids){ if (items.length >= n) break; const t = Ss.twinFor(id, taken); if (t){ taken.add(t); items.push({ qid: t, twinOf: id }); } }
+  if (!items.length){ toast('No twins available for those right now.'); return; }
+  Ss.start({ title: 'Twins of these misses', section: St.q(items[0].qid).s, kind: 'twins', mode: 'check', items });
 }
 function startModule(section){
   const items = section === 'RW' ? Ss.rwModule() : Ss.mathModule();
@@ -76,18 +88,20 @@ function startModule(section){
 /* ============ router ============ */
 const ROUTES = {};
 function route(){
-  if (Ss.active) return;
+  if (Ss.guardBack()) return;
+  if (window.Adapt) window.Adapt.invalidate();
   const h = decodeURI(location.hash.slice(1) || '/');
   const [path, qs] = h.split('?');
   const parts = path.split('/').filter(Boolean);
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
   const name = parts[0] || 'home';
   const fn = ROUTES[name] || ROUTES.home;
-  $$('[data-nav]').forEach(a => { const inTab = !!a.closest('#tabbar'); const moreSet = ['tutor', 'me', 'about', 'links', 'start', 'calendar', 'log', 'share', 'move', 'more'].concat(inTab ? ['words', 'mistakes', 'progress'] : []);
-    const on = a.dataset.nav === name || (name === 'mock' && a.dataset.nav === 'practice') || (a.dataset.nav === 'more' && moreSet.includes(name)) || (name === 'results' && a.dataset.nav === 'practice');
+  $$('[data-nav]').forEach(a => { const inTab = !!a.closest('#tabbar'); const moreSet = ['check', 'tutor', 'me', 'about', 'links', 'start', 'calendar', 'log', 'share', 'move', 'more'].concat(inTab ? ['words', 'mistakes', 'progress'] : []);
+    const on = a.dataset.nav === name || (name === 'lesson' && a.dataset.nav === 'learn') || (name === 'mock' && a.dataset.nav === 'practice') || (a.dataset.nav === 'more' && moreSet.includes(name)) || (name === 'results' && a.dataset.nav === 'practice');
     a.classList.toggle('on', on); if (on && a.tagName === 'A') a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   closeMore();
-  try { main.innerHTML = fn(parts.slice(1), params) || ''; }
+  document.body.classList.toggle('no-chrome', false);
+  try { main.innerHTML = liveBar(name) + (fn(parts.slice(1), params) || ''); }
   catch(e){ console.error(e); main.innerHTML = `<section class="page"><h1>Something went wrong</h1><p>${esc(e.message)}</p><p><a href="#/">Go home</a></p></section>`; }
   window.scrollTo(0, 0);
   if (params.open){ const el = document.getElementById(params.open) || document.getElementById('gl-' + params.open) || document.getElementById('pb-' + params.open); if (el){ if (el.tagName === 'DETAILS') el.open = true; setTimeout(() => { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2200); }, 60); } }
@@ -96,6 +110,12 @@ function route(){
   if (window.goatcounter && window.goatcounter.count) try { window.goatcounter.count({ path: '/' + (parts.join('/') || '') }); } catch(e){}
   document.title = (pageTitle || SITE.SITE_NAME) + (pageTitle ? ' · ' + SITE.SITE_NAME : ' · Free Digital SAT prep');
   pageTitle = '';
+}
+/* an unfinished session: one line at the top of every page until it's continued or closed */
+function liveBar(name){
+  const o = Ss.live(); if (!o) return '';
+  const done = o.items.filter(it => (it.choice != null && it.choice !== '') || it.dk).length, tot = o.total || o.items.length, test = !!o.resume;
+  return `<div class="livebar"><div><b>Unfinished: ${esc(o.title)}</b><span>${done} of ${tot} answered${o.limit ? ` · ${mmss(Math.max(0, o.limit - o.used))} left` : ''} · saved ${ago(o.at)}</span></div><button class="btn sm pri" data-act="livego">Continue</button>${done && !test ? '<button class="btn sm ghost" data-act="liveend">See results</button>' : ''}<button class="lnk" data-act="livedrop">Discard</button></div>`;
 }
 let pageTitle = '';
 const afterHooks = {};
@@ -114,11 +134,12 @@ ROUTES.links = () => { pageTitle = 'Official SAT links'; return C.officialPage()
 /* ============ HOME ============ */
 ROUTES.home = () => {
   const st = St.state, hasPlan = !!st.plan, tot = St.totals();
+  const diag = st.diag;
   return `<section class="hero"><div class="hero-in">
   <h1>${esc(SITE.SITE_NAME)}</h1><p class="hero-sub">${esc(SITE.TAGLINE)}</p>
-  <p class="hero-p">A complete, free guide to the Digital SAT, hundreds of original hard practice questions on a Bluebook-style screen, a day-by-day plan and a mistake log that fills itself. No account. Everything saves on your device.</p>
-  <div class="hero-cta">${hasPlan ? `<a class="btn pri big" href="#/today">Open today's plan</a>` : `<a class="btn pri big" href="#/start">Start here: build my plan</a>`}<a class="btn ghost big" href="#/practice">Practice now</a></div>
-  ${tot.n ? `<p class="hero-stat">${plural(tot.n, 'question')} answered · ${pct(tot.r, tot.n)}% right${St.streak() ? ` · ${St.streak()}-day streak` : ''}</p>` : ''}
+  <p class="hero-p">${hasPlan ? 'Your plan, your practice and your mistake log are all here. No account. Everything saves on your device.' : 'Answer 14 questions and see roughly where you\'d score, the three skills costing you the most points, and a day-by-day plan to fix them. Free, no account.'}</p>
+  <div class="hero-cta">${hasPlan ? `<a class="btn pri big" href="#/today">Open today's plan</a><a class="btn ghost big" href="#/practice">Practice now</a>` : diag ? `<a class="btn pri big" href="#/check">See my results and make my plan</a><a class="btn ghost big" href="#/practice">Practice now</a>` : `<a class="btn pri big" href="#/check">Start the 15-minute check</a><a class="btn ghost big" href="#/start">I know my score: build my plan</a>`}</div>
+  ${tot.n ? `<p class="hero-stat">${plural(tot.n, 'question')} answered · ${pct(tot.r, tot.n)}% right${St.streak() ? ` · ${St.streak()}-day streak` : ''}</p>` : hasPlan ? '' : `<p class="hero-stat"><a href="#/practice">Or just practice</a></p>`}
   </div></section>
   <section class="page">
   <h2 class="center">Three ideas that matter most</h2>
@@ -127,8 +148,8 @@ ROUTES.home = () => {
   <div><b>3</b><h3>Module 2 decides your score.</h3><p>The test adapts. The harder second module is where top scores are decided, so that's the level to practice at.</p></div></div>
   <h2 class="center">What's here</h2>
   <div class="cards">
-    <a class="card link" href="#/learn"><span class="ic ic-book"></span><h3>Learn</h3><p>The full guide: format, every question type, grammar, math, timing, vocab, test day, PSAT, retakes, AI.</p></a>
-    <a class="card link" href="#/practice"><span class="ic ic-practice"></span><h3>Practice</h3><p>${St.DATA.bank.rw.length} Reading and Writing questions, endless checked math, timed modules and two full adaptive tests.</p></a>
+    <a class="card link" href="#/learn"><span class="ic ic-book"></span><h3>Learn</h3><p>Interactive lessons you tap through, plus the full guide: every question type, timing, test day, retakes, AI.</p></a>
+    <a class="card link" href="#/practice"><span class="ic ic-practice"></span><h3>Practice</h3><p>${St.DATA.bank.rw.length} Reading and Writing questions, endless checked math, timed modules and ${Object.keys(St.DATA.bank.mocks).length} full practice tests with score reports.</p></a>
     <a class="card link" href="#/start"><span class="ic ic-compass"></span><h3>A plan for your date</h3><p>Tell it your test date, level and time per day. Get a daily to-do list with one-tap launchers.</p></a>
     <a class="card link" href="#/mistakes"><span class="ic ic-loop"></span><h3>Mistake log</h3><p>Every miss is logged with a box for your reason and a cause tag, then comes back later as a new twin question.</p></a>
     <a class="card link" href="#/scores"><span class="ic ic-chart"></span><h3>Scores and progress</h3><p>Log your Bluebook scores and watch the trend. See your accuracy by skill.</p></a>
@@ -154,33 +175,39 @@ ROUTES.start = (parts, params) => {
     ? `<h1>Edit your plan</h1><p class="lede">Change any answer below and save. <b>Your progress is kept:</b> your plan keeps its start date (${St.fmtDate(cur.start, { month:'long', day:'numeric' })}), and every task you've ticked, every practice session, score and mistake stays.</p>
        <p class="muted small"><a href="#/calendar">See your full calendar</a> · Want to start over from today instead? <a href="#/start?new=1">Make a new plan</a> (your progress is kept then too).</p>`
     : cur ? `<h1>Make a new plan</h1><div class="callout"><b>This starts a fresh plan from today.</b> Your current plan moves to "Past plans", and everything you've done (ticked tasks, practice, scores, mistakes, words) stays on the site. Only want to change something, like your test date? <a href="#/start">Edit your current plan instead</a>.</div>`
-    : `<h1>Build your plan</h1><p class="lede">Five quick questions. The plan turns them into a short to-do list for every day until your test. You can change any answer later.</p>${pasteOldData()}`;
+    : `<h1>Build your plan</h1><p class="lede">Three questions, then you're done. You can change anything later.</p>${St.state.diag ? '' : `<div class="callout"><b>Not sure of your level?</b> <a href="#/check">Take the 15-minute check</a>. It finds your level and weakest skills, then builds the plan from them.</div>`}${pasteOldData()}`;
+  const dl = St.state.diag ? St.state.diag.level : null;
   return `<section class="page narrow">${head}
   <form id="planForm" class="form" onsubmit="return false">
-  <fieldset><legend>1. Where are you now?</legend><div class="radios">${P.LEVELS.map(([id, t, d]) => `<label class="radio"><input type="radio" name="level" value="${id}" ${(p.level || prof.level || 'mid') === id ? 'checked' : ''}><span><b>${t}</b><small>${d}</small></span></label>`).join('')}</div>
-  <p class="muted">Not sure? Take a full Bluebook practice test first. The plan starts with one anyway.</p></fieldset>
-  <fieldset><legend>2. When is your test?</legend><select name="testDate" id="pfDate">${ups.map(d => `<option value="${d}" ${d === td ? 'selected' : ''}>${St.fmtDate(d, { weekday:'short', month:'long', day:'numeric', year:'numeric' })}</option>`).join('')}<option value="custom" ${!ups.includes(td) ? 'selected' : ''}>Another date…</option></select>
-  <input type="date" name="customDate" id="pfCustom" value="${td}" ${ups.includes(td) ? 'hidden' : ''}></fieldset>
-  <fieldset><legend>3. Your goal</legend><label>Target score <input type="number" name="target" min="400" max="1600" step="10" value="${p.target || prof.target || ''}" placeholder="e.g. 1400"></label></fieldset>
-  <fieldset><legend>4. Your time</legend><label>Minutes a day <select name="minutes" id="pfMins">${P.MIN_OPTS.concat(P.MIN_OPTS.includes(+p.minutes) || !p.minutes ? [] : [+p.minutes]).map(m => `<option value="${m}" ${(+p.minutes || 60) === m ? 'selected' : ''}>${fmtMin(m)}</option>`).join('')}<option value="custom">Another amount…</option></select></label>
-  <input type="number" name="minutesCustom" id="pfMinsC" min="10" max="300" step="5" placeholder="minutes" hidden>
+  <fieldset><legend>1. Where are you now?</legend><div class="radios">${P.LEVELS.map(([id, t, d]) => `<label class="radio"><input type="radio" name="level" value="${id}" ${(p.level || dl || prof.level || 'mid') === id ? 'checked' : ''}><span><b>${t}</b><small>${d}</small></span></label>`).join('')}</div>
+  ${dl ? `<p class="muted">Your 15-minute check pointed to <b>${esc((P.LEVELS.find(l => l[0] === dl) || [])[1] || dl)}</b>.</p>` : ''}</fieldset>
+  <fieldset><legend>2. When is your test?</legend><select name="testDate" id="pfDate" aria-label="Test date">${ups.map(d => `<option value="${d}" ${d === td ? 'selected' : ''}>${St.fmtDate(d, { weekday:'short', month:'long', day:'numeric', year:'numeric' })}</option>`).join('')}<option value="custom" ${!ups.includes(td) ? 'selected' : ''}>Another date…</option></select>
+  <input type="date" name="customDate" id="pfCustom" aria-label="Your test date" value="${td}" ${ups.includes(td) ? 'hidden' : ''}></fieldset>
+  <fieldset><legend>3. How much time do you have?</legend><label>Minutes a day <select name="minutes" id="pfMins">${P.MIN_OPTS.concat(P.MIN_OPTS.includes(+p.minutes) || !p.minutes ? [] : [+p.minutes]).map(m => `<option value="${m}" ${(+p.minutes || 60) === m ? 'selected' : ''}>${fmtMin(m)}</option>`).join('')}<option value="custom">Another amount…</option></select></label>
+  <input type="number" name="minutesCustom" id="pfMinsC" min="10" max="300" step="5" placeholder="minutes" aria-label="Minutes a day" hidden>
   <p class="muted small">Your daily list is sized to fill this time, task by task, with the minutes shown. On any day you can change that day's time on the Today page.</p>
+  </fieldset>
+  <details class="finetune" ${cur && !isNew ? 'open' : ''}><summary><b>Fine-tune (optional)</b><span>Target score, study days, how often to take full tests, a book or class you're using. The defaults work for most people.</span></summary>
+  <fieldset><legend>Your goal</legend><label>Target score <input type="number" name="target" min="400" max="1600" step="10" value="${p.target || prof.target || ''}" placeholder="e.g. 1400"></label></fieldset>
+  <fieldset><legend>Your week</legend>
+  <div class="daysel"><span>Study days</span>${P.DAYNAMES.map((d, i) => `<label class="chip"><input type="checkbox" name="days" value="${i}" ${days.includes(i) ? 'checked' : ''}>${d}</label>`).join('')}</div>
+  <label>Full practice tests on <select name="testDay">${P.DAYNAMES.map((d, i) => `<option value="${i}" ${(p.testDay ?? 6) === i ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+  <p class="muted">Pick a day when you have about 2.5 hours free, ideally the same weekday as the real test.</p>
   <details class="altmins" ${p.minutesAlt ? 'open' : ''}><summary>Different time on some days?</summary>
   <div class="daysel"><span>These days</span>${P.DAYNAMES.map((d, i) => `<label class="chip"><input type="checkbox" name="altDays" value="${i}" ${(p.altDays || []).includes(i) ? 'checked' : ''}>${d}</label>`).join('')}</div>
   <label>get <select name="minutesAlt"><option value="">(same as other days)</option>${P.MIN_OPTS.map(m => `<option value="${m}" ${+p.minutesAlt === m ? 'selected' : ''}>${m} minutes</option>`).join('')}</select></label></details>
-  <div class="daysel"><span>Study days</span>${P.DAYNAMES.map((d, i) => `<label class="chip"><input type="checkbox" name="days" value="${i}" ${days.includes(i) ? 'checked' : ''}>${d}</label>`).join('')}</div>
-  <label>Full practice tests on <select name="testDay">${P.DAYNAMES.map((d, i) => `<option value="${i}" ${(p.testDay ?? 6) === i ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
-  <p class="muted">Pick a day when you have about 2.5 hours free, ideally the same weekday as the real test.</p></fieldset>
-  <fieldset><legend>5. Official practice tests</legend>
+  </fieldset>
+  <fieldset><legend>Official practice tests</legend>
   <p>Bluebook has <b>${C.BLUEBOOK_TESTS.length} free full-length SAT practice tests</b>: Practice Tests ${C.BLUEBOOK_TESTS[0]} to ${C.BLUEBOOK_TESTS[C.BLUEBOOK_TESTS.length - 1]}. They're the best predictor of your real score, and there are only ${C.BLUEBOOK_TESTS.length}, so the plan schedules them in order and never repeats one.</p>
   <div class="daysel"><span>Which have you already taken?</span>${C.BLUEBOOK_TESTS.map(n => `<label class="chip"><input type="checkbox" name="bbDone" value="${n}" ${bbDone.includes(n) ? 'checked' : ''}>Test ${n}</label>`).join('')}</div>
   <p class="muted small">Not sure? Sign in to <a href="${C.LINKS.mypractice}" target="_blank" rel="noopener">My Practice</a>: it lists every Bluebook practice test you've finished.</p>
   <label>How often do you want to take one?</label>
   <div class="radios">${P.PACES.map(([id, t, d]) => `<label class="radio"><input type="radio" name="pace" value="${id}" ${pace === id ? 'checked' : ''}><span><b>${t}</b><small>${d}</small><small class="forme" id="forme-${id}"></small></span></label>`).join('')}</div>
   <label class="chk"><input type="checkbox" name="dressSave" ${p.dressSave === false ? '' : 'checked'}> Save my last unused official test for a dress rehearsal 4 days before the real test</label>
-  <label class="chk"><input type="checkbox" name="extras" ${p.extras === false ? '' : 'checked'}> If I run out of official tests, add free extra tests: this site's 2 practice tests, then Princeton Review's free test. (Untick to use only official tests. Doesn't apply to the last option.)</label>
+  <label class="chk"><input type="checkbox" name="extras" ${p.extras === false ? '' : 'checked'}> If I run out of official tests, add free extra tests: this site's ${Object.keys(St.DATA.bank.mocks).length} practice tests and Princeton Review's free test. (Untick to use only official tests. Doesn't apply to the last option.)</label>
   </fieldset>
   ${othersFieldset(p.others || [])}
+  </details>
   <div id="planPreview" class="preview"></div>
   <div class="row"><button class="btn pri big" data-act="saveplan" data-mode="${cur && !isNew ? 'edit' : 'new'}">${cur && !isNew ? 'Save changes' : cur ? 'Start this new plan' : 'Save my plan'}</button>${cur && !isNew ? '<a class="btn ghost" href="#/today">Cancel</a>' : ''}</div>
   ${cur && !isNew ? `<p class="muted small">Don't want a plan at all? <button class="lnk" data-act="delplan">Stop using a plan</button> (it moves to Past plans; nothing you've done is deleted).</p>` : ''}
@@ -205,7 +232,7 @@ function othersFieldset(list){
     <div class="daysel small"><span>Only on these days (leave all unticked for every study day)</span>${P.DAYNAMES.map((d, j) => `<label class="chip"><input type="checkbox" name="othDays${i}" value="${j}" ${(o.days || []).includes(j) ? 'checked' : ''}>${d}</label>`).join('')}</div>
     <p class="othrec" id="othrec${i}" ${o.type ? '' : 'hidden'}>${o.type ? OTH_REC[o.type] : ''}</p></div>`;
   const rows = [0, 1, 2].map(i => list[i] || {});
-  return `<fieldset class="others"><legend>6. Anything else you're using? (optional)</legend>
+  return `<fieldset class="others"><legend>Anything else you're using?</legend>
   <p class="muted small">A prep book, a class, a tutor or another app. The plan gives it its own minutes each day (taken out of your time above), adds a task for it with exactly what to do, and fills the rest of your time here with what it doesn't cover.</p>
   ${rows.map(row).join('')}
   <button class="btn sm ghost" type="button" data-act="othadd" ${rows.every(o => o.type) ? 'hidden' : ''}>+ Add another</button>
@@ -240,9 +267,9 @@ function planPreview(){
     el.textContent = !FT.length ? 'For your dates: no more full tests before the dress rehearsal.'
       : `For your dates: ${taken ? 'from today, ' : ''}${plural(FT.length, 'test')} (${off} official${ex ? ` + ${ex} extra` : ''})${J.dress ? ' + the dress rehearsal' : ''}${J.leftOver.length ? `; ${plural(J.leftOver.length, 'official test')} left unused` : ''}${J.dropped > 0 ? `; you'd need ${J.wanted}, so it keeps the first and the ones nearest test day` : ''}.`;
   }
-  const tname = f => f.src === 'bluebook' ? `Bluebook Practice Test ${f.bb}` : f.src === 'mockA' ? 'This site\'s practice test A' : f.src === 'mockB' ? 'This site\'s practice test B' : f.src === 'princeton' ? 'Princeton Review free test' : 'Build-your-own test from the Question Bank';
+  const tname = f => f.src === 'bluebook' ? `Bluebook Practice Test ${f.bb}` : /^mock/.test(f.src) ? 'This site\'s practice test ' + f.src.slice(-1) : f.src === 'princeton' ? 'Princeton Review free test' : 'Build-your-own test from the Question Bank';
   const rows = I.fullTests.map(f => `<li${f.past ? ' class="taken"' : ''}><span>${St.fmtDate(f.ymd, { weekday:'short', month:'short', day:'numeric' })}</span><b>${tname(f)}${f.past ? ' ✓ taken' : ''}</b></li>`);
-  if (I.dress) rows.push(`<li class="dress"><span>${St.fmtDate(I.dress, { weekday:'short', month:'short', day:'numeric' })}</span><b>Dress rehearsal: ${I.dressSrc === 'bluebook' ? 'Bluebook Practice Test ' + I.dressTest : I.dressSrc === 'mockA' || I.dressSrc === 'mockB' ? 'this site\'s practice test ' + I.dressSrc.slice(-1) : 'timed modules on this site'}</b></li>`);
+  if (I.dress) rows.push(`<li class="dress"><span>${St.fmtDate(I.dress, { weekday:'short', month:'short', day:'numeric' })}</span><b>Dress rehearsal: ${I.dressSrc === 'bluebook' ? 'Bluebook Practice Test ' + I.dressTest : /^mock/.test(I.dressSrc || '') ? 'this site\'s practice test ' + I.dressSrc.slice(-1) : 'timed modules on this site'}</b></li>`);
   const notes = [];
   notes.push(`You have <b>${I.avail.length} of ${I.all.length}</b> official tests left${I.done.length ? ` (you've taken ${I.done.map(n => 'Test ' + n).join(', ')})` : ''}.`);
   if (I.leftOver.length) notes.push(`${plural(I.leftOver.length, 'official test')} won't be used by this schedule (${I.leftOver.map(n => 'Test ' + n).join(', ')}). That's fine: keep ${I.leftOver.length > 1 ? 'them' : 'it'} for a retake, or pick a more frequent option.`);
@@ -343,13 +370,13 @@ afterHooks.calendar = () => { if (/[?&]d=/.test(location.hash) && innerWidth < 9
 /* ============ TODAY ============ */
 /* numbered steps for a task, folded away until asked for (steps hold trusted markup written in howto.js) */
 function howBlock(t){
-  const st = window.HowTo && window.HowTo.steps(t);
-  return st && st.length ? `<details class="how"><summary>How to do this</summary><ol>${st.map(x => `<li>${x}</li>`).join('')}</ol></details>` : '';
+  const st = window.HowTo && window.HowTo.steps(t), has = st && st.length; if (!has && !t.why) return '';
+  return `<details class="how"><summary>Why and how</summary>${t.why ? `<p class="why">${esc(t.why)}</p>` : ''}${has ? `<ol>${st.map(x => `<li>${x}</li>`).join('')}</ol>` : ''}</details>`;
 }
 function taskRow(t){
   const done = !!St.state.done[t.key];
   const btn = t.launch ? `<button class="btn sm ${done ? 'ghost' : 'pri'}" data-launch="${esc(t.launch)}" data-task="${esc(t.key)}" data-tt="${esc(t.text.slice(0, 140))}" data-tm="${t.mins || 0}">Start</button>` : t.ext ? `<a class="btn sm ${done ? 'ghost' : 'pri'}" href="${esc(t.ext)}" target="_blank" rel="noopener">Open ↗</a>` : '';
-  return `<li class="task${done ? ' done' : ''}${t.bonus ? ' bonus' : ''}"><label class="tk"><input type="checkbox" data-done="${esc(t.key)}" data-t="${esc(t.text.slice(0, 140))}" data-m="${t.mins || 0}" ${done ? 'checked' : ''}><span>${esc(t.text)}${t.mins ? ` <small>${t.mins} min</small>` : ''}${t.bonus ? ' <small class="pill">bonus</small>' : ''}${t.why ? `<span class="why">${esc(t.why)}</span>` : ''}</span></label>${btn}${howBlock(t)}</li>`;
+  return `<li class="task${done ? ' done' : ''}${t.bonus ? ' bonus' : ''}"><label class="tk"><input type="checkbox" data-done="${esc(t.key)}" data-t="${esc(t.text.slice(0, 140))}" data-m="${t.mins || 0}" ${done ? 'checked' : ''}><span>${esc(t.text)}${t.mins ? ` <small>${t.mins} min</small>` : ''}${t.bonus ? ' <small class="pill">bonus</small>' : ''}</span></label>${btn}${howBlock(t)}</li>`;
 }
 function assignmentTasks(ds){
   const a = St.state.tutor.assignment; if (!a) return [];
@@ -371,38 +398,42 @@ ROUTES.today = () => {
   const tot = St.totals(), open = Ss.openMisses().length;
   const stats = `<div class="stats"><div><b>${St.streak()}</b><span>day streak</span></div><div><b>${St.minutesOn(today)}</b><span>min practiced today</span></div><div><b>${tot.n ? pct(tot.r, tot.n) + '%' : '—'}</b><span>accuracy (${tot.n})</span></div><div><a href="#/mistakes"><b>${open}</b><span>open misses</span></a></div></div>`;
   if (!p && !as){
-    return `<section class="page"><h1>Today</h1><p class="lede">Once you have a plan, this page tells you exactly what to do each day.</p>${stats}${St.totals().n ? window.Coach.block(3) : ''}${St.totals().n || St.state.tests.length ? '' : pasteOldData()}<div class="empty"><h2>No plan yet</h2><p>Build one in a minute: your test date, your level and how much time you have. You'll get a to-do list for every day, with one-tap buttons.</p><a class="btn pri big" href="#/start">Build my plan</a></div>
-    <h2>Or just practice</h2><div class="quick">${quickButtons()}</div></section>`;
+    return `<section class="page"><h1>Today</h1><div class="empty">${st.diag ? `<h2>Your check is done. One step left.</h2><p>Pick your test date and daily time, and this page fills with a short to-do list for every day.</p><a class="btn pri big" href="#/check">See my results and make my plan</a>` : `<h2>Start with the 15-minute check</h2><p>14 questions. You'll see roughly where you'd score and the three skills costing you the most points, then get a to-do list for every day until your test.</p><div class="row center"><a class="btn pri big" href="#/check">Start the check</a><a class="btn ghost big" href="#/start">I know my score: build my plan</a></div>`}</div>
+    ${tot.n || st.tests.length ? '' : pasteOldData()}
+    <h2>Or just practice</h2><div class="quick">${quickButtons()}</div>${tot.n ? window.Coach.block(3) + stats : ''}</section>`;
   }
-  let head = '', list = '';
+  let top = '', list = '', lower = '';
   if (p){
     const left = St.daysBetween(new Date(), St.parseYmd(p.testDate)), ph = P.phaseOf(p, today);
-    const tasks = P.tasksFor(p, today);
-    head = `<div class="countdown"><div class="cd-n">${left > 0 ? left : left === 0 ? 'Today' : 'Done'}</div><div class="cd-t">${left > 0 ? `days to your SAT · ${St.fmtDate(p.testDate, { weekday:'long', month:'long', day:'numeric' })}` : left === 0 ? 'Good luck. You\'ve done the work.' : 'Your test date has passed. <a href="#/scores">Log your score</a>, then <a href="#/start">plan the next one</a>.'}</div>
-      <div class="cd-ph"><b>${P.PHASE_NAMES[ph]}</b> · ${P.PHASE_GOALS[ph]}</div></div>`;
-    const PI = P.info(p);
+    const tasks = P.tasksFor(p, today), PI = P.info(p);
     const nt = PI.fullTests.find(f => f.ymd >= today);
-    const nameOf = f => f.src === 'bluebook' ? `Bluebook Practice Test ${f.bb}` : f.src === 'mockA' ? 'this site\'s practice test A' : f.src === 'mockB' ? 'this site\'s practice test B' : f.src === 'princeton' ? 'the Princeton Review free test' : 'a Question Bank test you build';
-    if (nt || (PI.dress && PI.dress >= today)) head += `<p class="nexttest">📅 Next full practice test: ${nt ? `<b>${nameOf(nt)}</b> on ${St.fmtDate(nt.ymd, { weekday:'long', month:'short', day:'numeric' })}` : `<b>your dress rehearsal</b> on ${St.fmtDate(PI.dress, { weekday:'long', month:'short', day:'numeric' })}`} · <a href="#/start">See all your test dates</a></p>`;
+    const nameOf = f => f.src === 'bluebook' ? `Bluebook Practice Test ${f.bb}` : /^mock/.test(f.src) ? 'this site\'s practice test ' + f.src.slice(-1) : f.src === 'princeton' ? 'the Princeton Review free test' : 'a Question Bank test you build';
+    const nextT = nt ? `Next full test: <b>${nameOf(nt)}</b>, ${nt.ymd === today ? 'today' : St.fmtDate(nt.ymd, { weekday:'short', month:'short', day:'numeric' })}` : PI.dress && PI.dress >= today ? `Next full test: <b>your dress rehearsal</b>, ${St.fmtDate(PI.dress, { weekday:'short', month:'short', day:'numeric' })}` : '';
+    top = `<p class="dayline">${left > 0 ? `<span><b class="dl-n">${left}</b> days to your SAT</span>` : left === 0 ? '<b>Test day.</b> Good luck. You\'ve done the work.' : 'Your test date has passed. <a href="#/scores">Log your score</a>, then <a href="#/start">plan the next one</a>.'}${nextT ? `<span>${nextT}</span>` : ''}</p>`;
     const core = tasks.filter(t => !t.bonus), doneN = core.filter(t => st.done[t.key]).length, total = core.reduce((x, t) => x + (t.mins || 0), 0);
     const budget = P.budgetFor(p, today), studyDay = core.length && !core.some(t => /:(full|dress|test|pack)$/.test(t.key));
     const opts = [20, 30, 45, 60, 90, 120, 180].concat([20, 30, 45, 60, 90, 120, 180].includes(budget) ? [] : [budget]).sort((x, y) => x - y);
     const short = m => m < 60 ? m + ' min' : (m / 60) + ' h';
-    const chips = studyDay ? `<div class="timechips"><span>Time today:</span>${opts.map(m => `<button class="tchip${m === budget ? ' on' : ''}" data-act="daymins" data-m="${m}" aria-pressed="${m === budget}">${short(m)}</button>`).join('')}</div>` : '';
-    const sum = core.length ? `<p class="daysum"><b>${doneN} of ${core.length}</b> done · about <b>${total} minutes</b>${studyDay && Math.abs(total - budget) > 6 ? ` <span class="muted">(your time today: ${fmtMin(budget)})</span>` : ''}</p>` : '';
+    const chips = studyDay ? `<details class="timepick"><summary>Different time today?</summary><div class="timechips">${opts.map(m => `<button class="tchip${m === budget ? ' on' : ''}" data-act="daymins" data-m="${m}" aria-pressed="${m === budget}">${short(m)}</button>`).join('')}</div></details>` : '';
+    const sum = core.length ? `<div class="daysum"><span><b>${doneN} of ${core.length}</b> done · about <b>${total} min</b></span>${chips}</div>` : '';
     const tomorrow = St.ymd(St.addDays(new Date(), 1));
     const doneBox = core.length && doneN === core.length ? `<div class="donebox"><b>✓ Done for today.</b> That's about ${total} minutes of focused work, and it counts. Come back tomorrow for the next list.<div class="row"><button class="btn sm" data-act="keepgoing">Keep going: add one more task</button><a class="btn sm ghost" href="#/calendar?d=${tomorrow}">See tomorrow's list</a></div></div>` : '';
-    list = tasks.length ? `${chips}${sum}${doneBox}<ul class="tasks">${tasks.map(taskRow).join('')}</ul>` : `<p class="muted">Rest day. ${Ss.comebacksDue() ? 'If you want something light: <button class="btn sm" data-launch="comebacks:all:5">5 comebacks</button>' : ''}</p>`;
+    list = tasks.length ? `${sum}${doneBox}<ul class="tasks">${tasks.map(taskRow).join('')}</ul>` : `<div class="empty"><h2>Rest day</h2><p>Nothing to do. Rest is part of the plan.</p>${Ss.comebacksDue() ? '<button class="btn sm" data-launch="comebacks:all:5">Feel like something light? 5 comebacks</button>' : ''}</div>`;
+    lower = `${planProgressLine(p)}${window.App3 ? window.App3.onTrack(true) : ''}<p class="muted small"><b>${P.PHASE_NAMES[ph]}:</b> ${P.PHASE_GOALS[ph]}</p>`;
   }
   const asBlock = as ? `<section class="assign"><h2>From your tutor: ${esc(as.title || 'Assignment')}</h2>${as.note ? `<p>${esc(as.note)}</p>` : ''}
     ${asToday.length ? `<ul class="tasks">${asToday.map(taskRow).join('')}</ul>` : upcomingAssign(as, today)}
     ${as.prompts && as.prompts.length ? `<details><summary>AI prompts from your tutor</summary>${as.prompts.map((pr, i) => `<div class="prompt-card"><div class="pc-h"><b>Prompt ${i + 1}</b><button class="btn sm ghost" data-copytext="${esc(pr)}">Copy</button></div><p>${esc(pr)}</p></div>`).join('')}</details>` : ''}
     <p class="muted"><a href="#/tutor">See the whole assignment</a> · <button class="lnk" data-act="progresscode">Send my progress to my tutor</button></p></section>` : '';
   const week = p ? `<h2>The next 7 days <a class="h2link" href="#/calendar">Full calendar →</a></h2><div class="week">${P.weekView(p).map(d => `<a class="wd${d.ds === today ? ' now' : ''}" href="#/calendar?d=${d.ds}"><b>${d.day}</b><small>${St.fmtDate(d.ds, { month:'short', day:'numeric' })}</small>${d.tasks.length ? d.tasks.filter(t => !t.bonus).map(t => `<span class="wt${St.state.done[t.key] ? ' done' : ''}">${esc(t.lab || t.text.split(':')[0].split('(')[0])}</span>`).join('') : '<span class="wt rest">Rest</span>'}</a>`).join('')}</div>` : '';
-  return `<section class="page"><h1>Today <small class="muted">${St.fmtDate(today, { weekday:'long', month:'long', day:'numeric' })}</small></h1><p class="lede">Your to-do list for today from your plan. Do the tasks in order, tick each one off, and come back tomorrow for the next list.</p>${window.App2.backupNag()}${head}${p && window.App3 ? window.App3.regReminder(p) : ''}${p ? planProgressLine(p) : ''}${p && window.App3 ? window.App3.onTrack(true) : ''}${stats}
+  const urgent = window.Coach.insights().find(x => x.prio >= 88 && x.prio < 90);   // "log the test you just took" is the one thing that goes above the list
+  return `<section class="page"><h1>Today <small class="muted">${St.fmtDate(today, { weekday:'long', month:'long', day:'numeric' })}</small></h1>${top}
+  ${urgent ? window.Coach.card(urgent, true) : ''}${p && window.App3 ? window.App3.recapCard() : ''}
+  ${list}${asBlock}
+  ${p && window.App3 ? window.App3.regReminder(p) : ''}${window.App2.backupNag()}${week}
+  <h2>How it's going</h2>${lower}${stats}
   ${window.Coach.block(4)}
-  ${p ? `<h2>Today's plan</h2><p class="muted small">Each task says why it's there. Tick it when you're done; practice on this site is also logged automatically.</p>${list}` : ''}${asBlock}${week}
-  <p class="muted">${p ? `<a href="#/start">Edit plan</a> · <a href="#/calendar">Full calendar</a> · <a href="#/start?new=1">Make a new plan</a> · ` : ''}Tick tasks off as you finish. Practice sessions are logged automatically.</p></section>`;
+  ${p ? `<p class="muted"><a href="#/start">Edit plan</a> · <a href="#/calendar">Full calendar</a> · <a href="#/start?new=1">Make a new plan</a></p>` : ''}</section>`;
 };
 function quickButtons(){
   const cb = Ss.comebacksDue();
@@ -410,7 +441,7 @@ function quickButtons(){
   <button class="qb" data-launch="gym:Math:all:10:check"><b>10 Math</b><small>mixed, check each</small></button>
   <button class="qb" data-launch="module:RW"><b>Timed RW module</b><small>27 questions · 32 min</small></button>
   <button class="qb" data-launch="module:Math"><b>Timed Math module</b><small>22 questions · 35 min</small></button>
-  ${cb ? `<button class="qb" data-launch="comebacks:all:10"><b>Comebacks</b><small>${cb} open misses as new twins</small></button>` : ''}
+  ${cb ? `<button class="qb" data-launch="comebacks:all:10"><b>Comebacks</b><small>${cb} due today, as new questions</small></button>` : ''}
   <a class="qb" href="#/words"><b>Word Match</b><small>vocabulary drill</small></a>`;
 }
 
@@ -442,9 +473,9 @@ ROUTES.practice = (parts, params) => {
   const pools = pracSec === 'RW'
     ? [['all', 'Mixed: all question types', unseenCount(B.rw.map(q => q.id))]].concat(St.RW_ORDER.map(k => [k, St.SHORT[k], unseenCount(Ss.poolIds('RW', k)), acc(k)]))
     : [['all', 'Mixed: all math', '∞'], ['hand', 'Hand-written hard set only', unseenCount(B.math.map(q => q.id))]].concat(St.MATH_DOMAINS.map(k => [k, St.SHORT[k], '∞', acc(k)])).concat([['fig', 'Figures and graphs', '∞']]);
-  const cb = Ss.comebacksDue(pracSec), saved = Object.keys(St.state.saved).filter(id => { const qq = St.q(id); return qq && qq.s === pracSec; }).length;
+  const openM = Ss.openMisses(pracSec).length, cb = Ss.comebacksDue(pracSec), saved = Object.keys(St.state.saved).filter(id => { const qq = St.q(id); return qq && qq.s === pracSec; }).length;
   return `<section class="page"><h1>Practice</h1>
-  <p class="lede">Original questions written at hard-module level, on a Bluebook-style screen. Misses go into your mistake log and come back later as new twin questions.</p>
+  <p class="lede">Original questions on a test-style screen, picked to fit your level. Misses go into your mistake log and come back later as new twin questions.</p>
   ${St.totals().n ? window.Coach.block(1) : ''}
   <div class="seg" role="tablist"><button role="tab" class="${pracSec === 'RW' ? 'on' : ''}" data-sec="RW">Reading and Writing</button><button role="tab" class="${pracSec === 'Math' ? 'on' : ''}" data-sec="Math">Math</button></div>
   <div class="gym">
@@ -452,7 +483,7 @@ ROUTES.practice = (parts, params) => {
       <div class="smart">
         <label class="pool"><input type="radio" name="pool" value="topics" checked><span class="pl"><b>Topics I pick below</b></span><span class="pn">tick one or more</span></label>
         <label class="pool"><input type="radio" name="pool" value="weak"><span class="pl">My weakest skills (smart)</span><span class="pn">auto</span></label>
-        <label class="pool"><input type="radio" name="pool" value="comebacks" ${cb ? '' : 'disabled'}><span class="pl">Comebacks: twins of my misses</span><span class="pn">${cb} open</span></label>
+        <label class="pool"><input type="radio" name="pool" value="comebacks" ${openM ? '' : 'disabled'}><span class="pl">Comebacks: twins of my misses</span><span class="pn">${cb} due${openM > cb ? ` · ${openM} open` : ''}</span></label>
         <label class="pool"><input type="radio" name="pool" value="saved" ${saved ? '' : 'disabled'}><span class="pl">Saved questions</span><span class="pn">${saved}</span></label>
       </div>
       <div class="topics" id="topicBox"><div class="topics-h"><span class="muted small">Tick as many as you like. Nothing ticked = everything mixed. The questions are split evenly between your picks.</span><span><button class="lnk" data-act="topicsall">All</button> · <button class="lnk" data-act="topicsnone">None</button></span></div>
@@ -470,65 +501,11 @@ ROUTES.practice = (parts, params) => {
   <div class="quick">
     <button class="qb" data-launch="module:RW"><b>Timed Reading and Writing module</b><small>27 questions · 32 min · test order</small></button>
     <button class="qb" data-launch="module:Math"><b>Timed Math module</b><small>22 questions · 35 min</small></button>
-    ${['A', 'B'].map(id => { const m = St.state.mocks[id]; const s = m ? (m.stage === 'done' ? `done · est. ${m.est ? m.est.total : ''}` : 'in progress') : 'adaptive · about 2 h 15 min'; return `<a class="qb" href="#/mock/${id}"><b>Full practice test ${id}</b><small>${s}</small></a>`; }).join('')}
+    ${Object.keys(B.mocks).map(id => { const m = St.state.mocks[id]; const s = m ? (m.stage === 'done' ? `done · est. ${m.est ? m.est.total : ''}` : 'in progress') : '98 questions · about 2 h 15 min · full score report'; return `<a class="qb" href="#/mock/${id}"><b>Full practice test ${id}</b><small>${s}</small></a>`; }).join('')}
   </div>
-  <p class="muted">These questions are written to be at least as hard as the hardest real module, so 70% here is a good sign. If you're scoring under about 1200, mix in Easy and Medium questions from the <a href="${C.LINKS.qb}" target="_blank" rel="noopener">official Question Bank</a> too.</p>
+  <p class="muted">The hardest questions here are at least as hard as the hardest real module, so 70% on those is a good sign. Mix in official questions from the <a href="${C.LINKS.qb}" target="_blank" rel="noopener">Question Bank</a> too.</p>
   </section>`;
 };
-
-/* ============ MOCK TESTS ============ */
-const MOCK_FLOW = ['rw1', 'rw2', 'break', 'm1', 'm2', 'done'];
-const RW_EST = [800, 790, 780, 770, 760, 750, 740, 730, 720, 710, 700, 690, 680, 670, 660, 650, 640, 630, 620, 610, 600];
-const M_EST = [800, 790, 780, 770, 750, 740, 730, 720, 710, 700, 690, 680, 670, 660, 650, 640, 630, 620, 610, 600, 590];
-function estimate(wrong, route, table){ const base = wrong < table.length ? table[wrong] : Math.max(200, table[table.length - 1] - (wrong - table.length + 1) * 10); return route === 'lower' ? Math.min(base, 650) : base; }
-ROUTES.mock = (parts) => {
-  const id = parts[0] === 'B' ? 'B' : 'A';
-  pageTitle = 'Practice test ' + id;
-  const mods = St.DATA.bank.mocks[id];
-  const m = St.state.mocks[id];
-  const stage = m ? m.stage : null;
-  const row = (k, label, limit) => { const r = m && m.res && m.res[k]; return `<tr><td>${label}</td><td>${mods[k].length} questions · ${limit} min</td><td>${r ? `${r.correct}/${r.total}` : stage === k ? '<b>next</b>' : ''}</td></tr>`; };
-  let action = '';
-  if (!m) action = `<button class="btn pri big" data-mock="${id}:start">Start module 1</button>`;
-  else if (stage === 'break'){ const left = Math.max(0, 600 - Math.round((Date.now() - m.breakAt) / 1000)); action = `<div class="callout"><b>Break.</b> Stand up, drink water. ${left ? `About ${Math.ceil(left / 60)} min left.` : 'Break time is over.'}</div><button class="btn pri big" data-mock="${id}:next">Start Math module 1</button>`; }
-  else if (stage === 'done') action = `<button class="btn ghost" data-mock="${id}:reset">Clear and retake (questions will repeat)</button>`;
-  else action = `<button class="btn pri big" data-mock="${id}:next">Start ${({ rw2: 'Reading and Writing module 2', m1: 'Math module 1', m2: 'Math module 2' })[stage] || 'next module'}</button>`;
-  const est = m && m.est ? `<div class="est"><h2>Estimated score: ${m.est.total} <small>(±40)</small></h2><p>Reading and Writing ${m.est.rw} · Math ${m.est.math}</p><p class="muted">Rough estimate. These modules are harder than the real test and module 2 doesn't have an easier version here, so treat it as a floor more than a prediction. Bluebook tests predict far better.</p></div>` : '';
-  return `<section class="page narrow"><a class="crumb" href="#/practice">← Practice</a><h1>Full practice test ${id}</h1>
-  <p class="lede">Same structure as the real SAT: two Reading and Writing modules, a 10-minute break, two Math modules, all timed. Your module 1 result decides the route. Take it in one sitting if you can; you can also stop between modules and come back.</p>
-  <div class="table-wrap"><table class="t"><tbody>${row('rw1', 'Reading and Writing · Module 1', 32)}${row('rw2', 'Reading and Writing · Module 2', 32)}<tr><td colspan="3" class="muted">10-minute break</td></tr>${row('m1', 'Math · Module 1', 35)}${row('m2', 'Math · Module 2', 35)}</tbody></table></div>
-  ${m && m.route ? `<p class="muted">Route: Reading and Writing ${m.route.rw || '…'}${m.route.math ? ' · Math ' + m.route.math : ''}</p>` : ''}
-  ${est}${action}</section>`;
-};
-function mockAct(spec){
-  const [id, act] = spec.split(':');
-  const st = St.state;
-  if (act === 'reset'){ modal('Clear this test?', '<p>Your result for this practice test will be removed and you can take it again. The questions will be the same.</p><div class="row"><button class="btn pri" data-m="yes">Clear it</button><button class="btn ghost" data-m="no">Cancel</button></div>', v => { if (v === 'yes'){ delete st.mocks[id]; St.save(); route(); } }); return; }
-  if (act === 'start'){ st.mocks[id] = { stage: 'rw1', res: {}, route: {}, startedAt: new Date().toISOString() }; St.save(); }
-  const m = st.mocks[id]; if (!m) return;
-  if (m.stage === 'break') m.stage = 'm1';
-  const stage = m.stage; if (stage === 'done') return;
-  const mods = St.DATA.bank.mocks[id];
-  const isRW = /^rw/.test(stage);
-  Ss.start({ title: `Practice test ${id} · ${isRW ? 'Reading and Writing' : 'Math'} · Module ${/2$/.test(stage) ? 2 : 1}`, section: isRW ? 'RW' : 'Math', kind: 'mock', mode: 'timed',
-    limitSec: isRW ? 32 * 60 : 35 * 60, items: mods[stage].map(q => ({ qid: q.id })), extra: { mock: id, module: stage },
-    onDone: (att, info) => {
-      m.res[stage] = { correct: att.correct, total: att.n, sec: att.sec, attempt: att.id };
-      if (stage === 'rw1') m.route.rw = att.correct >= 16 ? 'harder' : 'lower';
-      if (stage === 'm1') m.route.math = att.correct >= 14 ? 'harder' : 'lower';
-      const i = MOCK_FLOW.indexOf(stage); m.stage = MOCK_FLOW[i + 1];
-      if (m.stage === 'break') m.breakAt = Date.now();
-      if (m.stage === 'done'){
-        const rwW = (m.res.rw1.total - m.res.rw1.correct) + (m.res.rw2.total - m.res.rw2.correct);
-        const mW = (m.res.m1.total - m.res.m1.correct) + (m.res.m2.total - m.res.m2.correct);
-        const rw = estimate(rwW, m.route.rw === 'lower' ? 'lower' : 'h', RW_EST), ma = estimate(mW, m.route.math === 'lower' ? 'lower' : 'h', M_EST);
-        m.est = { rw, math: ma, total: rw + ma };
-        St.state.tests.unshift({ id: 't' + Date.now().toString(36), date: St.ymd(), kind: 'Site practice test', name: 'Practice test ' + id + ' (this site)', rw, math: ma, rwWrong: rwW, mathWrong: mW, est: true });
-      }
-      St.save();
-      showResults(att, Object.assign({}, info, { title: att.title, after: `#/mock/${id}`, afterLabel: m.stage === 'done' ? 'See your estimated score' : 'Continue the test' }));
-    } });
-}
 
 /* ============ RESULTS ============ */
 let lastResults = null;
@@ -536,22 +513,28 @@ let lastResults = null;
 let pendingTask = null;
 function takePending(){ const t = pendingTask; pendingTask = null; return t && Date.now() - t.at < 4 * 3600e3 ? t : null; }
 function tickTask(t, why){ if (!t || St.state.done[t.key]) return; St.state.done[t.key] = { at: new Date().toISOString(), t: t.t || '', m: t.m || 0, auto: true }; St.save(); toast(why || 'Nice. That task is ticked off.'); }
-function showResults(att, info){ const t = takePending(); if (t && att && att.answered >= Math.max(1, Math.ceil((att.n || 1) * 0.6))) tickTask(t); lastResults = { att, info }; if (location.hash === '#/results') route(); else location.hash = '#/results'; }
+function showResults(att, info){ const t = takePending(); if (t && att && att.answered >= Math.max(1, Math.ceil((att.n || 1) * 0.6))) tickTask(t); lastResults = { att, info }; const h = '#/results?id=' + att.id; if (location.hash === h) route(); else location.hash = h; }
+/* a saved session as a list the review can draw */
+const itemsOf = att => att.items.map(x => ({ qid: x.q, choice: x.c, ok: x.ok, sec: x.s, statKey: x.k, twinOf: x.tw, blank: !!x.b }));
 const CAUSES = ['Vocabulary', 'Didn\'t fully get the text', 'Picked something the text doesn\'t say', 'Logic or direction', 'Grammar rule', 'Math: careless or misread', 'Math: didn\'t know the method', 'Guessed / ran out of time'];
-ROUTES.results = () => {
+ROUTES.results = (parts, params) => {
   pageTitle = 'Results';
+  const saved = params.id ? St.state.attempts.find(a => a.id === params.id) : null;
+  if (saved && !(lastResults && lastResults.att.id === saved.id)) lastResults = { att: saved, info: { items: itemsOf(saved), used: saved.sec, timeUp: !!saved.up, title: saved.title, cfg: { kind: saved.kind, section: saved.section, items: saved.items } } };
   if (!lastResults) return `<section class="page"><h1>Results</h1><p>No session to show. <a href="#/progress">See your progress</a>.</p></section>`;
   const { att, info } = lastResults;
   const items = info.items;
-  const wrong = items.filter(it => !it.ok);
+  const wrong = items.filter(it => !it.ok), blank = items.filter(it => it.choice == null).length;
   const byK = {}; items.forEach(it => { const o = byK[it.statKey] || (byK[it.statKey] = { n: 0, r: 0 }); o.n++; if (it.ok) o.r++; });
+  const worst = Object.entries(byK).filter(([, o]) => o.n - o.r >= 2).sort((a, b) => (b[1].n - b[1].r) - (a[1].n - a[1].r))[0], les = worst && window.Lessons ? window.Lessons.forSkill(worst[0]) : null;
   return `<section class="page"><h1>${esc(info.title || att.title)}</h1>
-  <div class="res-sum"><div class="big-n">${att.correct}<small>/${att.n}</small></div><div><b>${pct(att.correct, att.n)}% right</b><br><span class="muted">${mmss(info.used || att.sec)} total · ${mmss((info.used || att.sec) / Math.max(1, att.n))} per question${info.timeUp ? ' · time ran out' : ''}</span></div>
-  ${info.after ? `<a class="btn pri" href="${info.after}">${esc(info.afterLabel || 'Continue')}</a>` : `<button class="btn pri" data-act="again">Another set like this</button>`}</div>
+  <div class="res-sum"><div class="big-n">${att.correct}<small>/${att.n}</small></div><div><b>${pct(att.correct, att.n)}% right</b><br><span class="muted">${mmss(info.used || att.sec)} total · ${mmss((info.used || att.sec) / Math.max(1, att.n))} per question${blank ? ` · ${blank} blank` : ''}${info.timeUp ? ' · time ran out' : ''}</span></div>
+  <button class="btn pri" data-act="again">Another set like this</button></div>
   <div class="bars">${Object.entries(byK).map(([k, o]) => `<div class="bar"><span>${esc(St.SHORT[k] || k)}</span><i style="--w:${pct(o.r, o.n)}%"></i><b>${o.r}/${o.n}</b></div>`).join('')}</div>
+  ${les ? `<div class="coach big"><div><b>${worst[1].n - worst[1].r} misses in ${esc((St.SHORT[worst[0]] || worst[0]).toLowerCase())}</b><p>Take the interactive lesson “${esc(les.t)}” (about ${les.m} minutes), then try a fresh set.</p></div><a class="btn sm pri" href="#/lesson/${les.id}">Start the lesson</a></div>` : ''}
   ${wrong.length ? `<div class="callout"><b>Before you read the explanations:</b> for each miss, write why you picked your answer and tag the cause. That's the step that moves your score. It saves to your mistake log.</div>` : '<div class="callout good"><b>Clean set.</b> Nothing to log. Try a harder pool or a timed module.</div>'}
   <ol class="review">${items.map((it, k) => reviewItem(it, k)).join('')}</ol>
-  <div class="row">${wrong.length ? `<button class="btn" data-launch="comebacks:${att.section}:${Math.min(10, wrong.length * 2)}">Practice twins of these misses</button>` : ''}<a class="btn ghost" href="#/practice">Back to practice</a><a class="btn ghost" href="#/mistakes">Mistake log</a></div></section>`;
+  <div class="row">${wrong.length ? `<button class="btn" data-act="twinsthese">Practice twins of these misses</button>` : ''}<a class="btn ghost" href="#/practice">Back to practice</a><a class="btn ghost" href="#/mistakes">Mistake log</a></div></section>`;
 };
 function reviewItem(it, k){
   const qq = St.q(it.qid); if (!qq) return '';
@@ -575,7 +558,7 @@ function missForm(qid, m){
 /* ============ global events ============ */
 document.addEventListener('click', e => {
   const L = e.target.closest('[data-launch]'); if (L){ e.preventDefault(); pendingTask = L.dataset.task ? { key: L.dataset.task, t: L.dataset.tt || '', m: +L.dataset.tm || 0, at: Date.now() } : null; launch(L.dataset.launch); return; }
-  const mk = e.target.closest('[data-mock]'); if (mk){ mockAct(mk.dataset.mock); return; }
+  const mk = e.target.closest('[data-mock]'); if (mk){ window.Tests.mockAct(mk.dataset.mock); return; }
   const sec = e.target.closest('[data-sec]'); if (sec){ pracSec = sec.dataset.sec; route(); return; }
   const ex = e.target.closest('[data-ex]'); if (ex){ ex.classList.toggle('open'); return; }
   const da = e.target.closest('[data-dans]'); if (da){ gradeDrill(da); return; }
@@ -606,7 +589,15 @@ document.addEventListener('click', e => {
     if (pool === 'comebacks') return startComebacks(pracSec, +size);
     startGym(pracSec, pool, Math.max(1, Math.min(100, +size)), mode);
   }
-  else if (act === 'again' && lastResults){ const c = lastResults.info.cfg || {}; if (c.kind === 'module') startModule(c.section); else if (c.kind === 'twins') startComebacks(c.section, c.items ? c.items.length : 10); else { const h = location.hash; location.hash = '#/practice'; } }
+  else if (act === 'again' && lastResults){ const a0 = lastResults.att; if (a0.kind === 'module') startModule(a0.section); else if (a0.kind === 'twins') startComebacks(null, a0.n);
+    else if (a0.section !== 'RW' && a0.section !== 'Math') location.hash = '#/practice';
+    else { const ks = [...new Set(a0.items.map(x => x.k))]; startGym(a0.section, ks.length > 4 ? 'all' : ks.join('+'), a0.n, a0.mode); } }
+  else if (act === 'twinsthese' && lastResults){ const w = lastResults.info.items.filter(it => !it.ok).map(it => it.qid); twinsOfThese(w, Math.min(12, w.length * 2)); }
+  else if (act === 'livego'){ if (!Ss.resume()) { Ss.dropLive(); route(); } }
+  else if (act === 'liveend'){ if (!Ss.finishLive()) { Ss.dropLive(); route(); } }
+  else if (act === 'livedrop'){ modal('Discard this session?', '<p>The answers you gave in it are deleted. Everything else stays.</p><div class="row"><button class="btn danger" data-m="yes">Discard</button><button class="btn ghost" data-m="no">Keep it</button></div>', v => { if (v === 'yes'){ Ss.dropLive(); route(); } }); }
+  else if (window.Tests && window.Tests.act(act, a)) {}
+  else if (window.Lessons && window.Lessons.act(act, a)) {}
   else if (act === 'topicsall' || act === 'topicsnone'){ document.querySelectorAll('input[name=topic]').forEach(x => { x.checked = act === 'topicsall'; }); const r = $('input[name=pool][value=topics]'); if (r) r.checked = true; }
   else if (act === 'clearkit'){ St.state.checklist = {}; St.save(); route(); }
   else if (act === 'copyai') window.App2.copyAI();
@@ -669,6 +660,6 @@ async function boot(){
   if (!St.storageOk) toast('Your browser is blocking storage, so progress won\'t be saved. Private or incognito windows often do this.');
   document.body.classList.toggle('no-qtimer', !!St.state.settings.hideQTimer);
 }
-window.App = { route, ROUTES, afterHooks, toast, modal, copy, launch, showResults, takePending, tickTask, fmtMin, taskRow, assignmentTasks, missForm, CAUSES, plural, pct, startGym, startComebacks, setTitle: t => { pageTitle = t; }, planProgressLine };
+window.App = { itemsOf, reviewItem, twinsOfThese, readPlanForm, peekTask: () => pendingTask, setTask: t => { pendingTask = t; }, route, ROUTES, afterHooks, toast, modal, copy, launch, showResults, takePending, tickTask, fmtMin, taskRow, assignmentTasks, missForm, CAUSES, plural, pct, startGym, startComebacks, setTitle: t => { pageTitle = t; }, planProgressLine };
 document.addEventListener('DOMContentLoaded', () => setTimeout(boot, 0));
 })();

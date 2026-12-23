@@ -1,6 +1,6 @@
 # The SAT: Simplified
 
-A free study site for the Digital SAT: a full guide, original practice questions on a Bluebook-style screen, endlessly generated math with every answer checked by code, timed modules, two full adaptive practice tests, a day-by-day plan, a mistake log, score tracking and tutor tools.
+A free study site for the Digital SAT: a full guide, original practice questions on a Bluebook-style screen, endlessly generated math with every answer checked by code, timed modules, three full practice tests with score reports, a 15-minute starting check, interactive lessons, a day-by-day plan, a mistake log, score tracking and tutor tools.
 
 **Live site:** https://sat-simplified.github.io/SAT-Simplified/ · **Repo:** https://github.com/SAT-Simplified/SAT-Simplified (GitHub Pages, deploys from `main`).
 

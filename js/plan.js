@@ -88,14 +88,14 @@ function info(p){
     slots = pool.length ? [slots[0]].concat(pool.length > 1 ? slots.slice(-(pool.length - 1)) : []) : [];
   }
   const usedPast = pastFull.filter(f => f.src !== 'bluebook').map(f => f.src), np = pastFull.length;
-  const EXTRA = ['mockA', 'mockB', 'princeton'].filter(x => !usedPast.includes(x));
+  const EXTRA = ['mockA', 'mockB', 'princeton', 'mockC'].filter(x => !usedPast.includes(x));
   const fullTests = pastFull.map(f => Object.assign({ past: true }, f)).concat(slots.map((f, i) => {
     if (i < pool.length) return { ymd: f.ymd, n: np + i + 1, src: 'bluebook', bb: pool[i] };
     const e = i - pool.length;
     return { ymd: f.ymd, n: np + i + 1, src: e < EXTRA.length ? EXTRA[e] : 'qbdiy' };
   }));
   const usedExtras = fullTests.filter(f => f.src !== 'bluebook').map(f => f.src);
-  const dressSrc = dressTest ? 'bluebook' : !dressYmd ? null : extras && !usedExtras.includes('mockA') ? 'mockA' : extras && !usedExtras.includes('mockB') ? 'mockB' : 'modules';
+  const dressSrc = dressTest ? 'bluebook' : !dressYmd ? null : extras && ['mockA', 'mockB', 'mockC'].find(x => !usedExtras.includes(x)) || 'modules';
   const leftOver = pool.slice(fullTests.filter(f => f.src === 'bluebook' && !f.past).length);
   return { totalDays, weeks, fullTests, dress: dressYmd, dressTest, dressSrc, avail, done, all: ALL, wanted, dropped: wanted - slots.length, leftOver, pace, extras };
 }
@@ -121,8 +121,7 @@ const PHASE_GOALS = {
 };
 function srcText(src, n, bb){
   if (src === 'bluebook') return { text: `Bluebook Practice Test ${bb}: the full test, timed, in one sitting (about 2 hours 15 minutes). Open the Bluebook app → Practice and Prepare → Full-Length Practice.`, ext: window.Content.LINKS.bluebookDownload, mins: 140 };
-  if (src === 'mockA') return { text: 'Full practice test A on this site (adaptive, harder than the real test)', launch: 'mock:A', mins: 140 };
-  if (src === 'mockB') return { text: 'Full practice test B on this site (adaptive, harder than the real test)', launch: 'mock:B', mins: 140 };
+  if (/^mock/.test(src)) return { text: `Full practice test ${src.slice(-1)} on this site (timed, with a full score report)`, launch: 'mock:' + src.slice(-1), mins: 140 };
   if (src === 'princeton') return { text: 'Princeton Review free full-length test', ext: window.Content.LINKS.princeton, mins: 140 };
   return { text: 'Build a full test from the Question Bank: 2 RW modules of 27 + 2 math modules of 22, Hard, timed', ext: window.Content.LINKS.qb, mins: 140 };
 }
@@ -139,7 +138,9 @@ const WHY = {
   score: 'Logged scores show your trend and tell you when you\'re ready.',
   pack: 'Doing this the night before removes every avoidable test-morning problem.',
   rules: 'Your own rules are the fastest reminder of the traps you personally fall for.',
-  cb: 'New questions that test the same thing you missed. Two right in a row and that miss is fixed.',
+  cb: 'New questions that test the same thing you missed. Get one right, then another a few days later, and that miss is fixed.',
+  start: 'The site has no results from you yet, so this starts with the question types the test asks most. As you practice, it switches to your own weak spots.',
+  lesson: 'A short lesson you tap through, on a skill that\'s costing you points. Then the practice after it sticks.',
   kit: 'Small logistics (ID, Bluebook setup, charger) can cost you the test if they go wrong.',
   full: 'Full tests build stamina and give you a real score to track. Official Bluebook tests predict your score best.',
   review: 'Reviewing every miss is what makes the next test better. Taking tests without reviewing keeps scores flat.',
@@ -173,7 +174,7 @@ function computeDay(p, dateStr, live){
   if (dateStr === I.dress){
     const ds = I.dressSrc;
     add('dress', ds === 'bluebook' ? { text: `Dress rehearsal: Bluebook Practice Test ${I.dressTest}, the one you saved, at the same time of day as the real test`, ext: window.Content.LINKS.bluebookDownload, mins: 140 }
-      : ds === 'mockA' || ds === 'mockB' ? { text: `Dress rehearsal: full practice test ${ds.slice(-1)} on this site, at the same time of day as the real test`, launch: 'mock:' + ds.slice(-1), mins: 140 }
+      : /^mock/.test(ds || '') ? { text: `Dress rehearsal: full practice test ${ds.slice(-1)} on this site, at the same time of day as the real test`, launch: 'mock:' + ds.slice(-1), mins: 140 }
       : { text: 'Dress rehearsal: a timed Reading and Writing module and a timed math module, back to back, at test-day time', launch: 'module:RW', mins: 90 });
     add('dressrev', ds === 'bluebook' ? { text: 'Review it the same day in My Practice (Score Details)', ext: window.Content.LINKS.mypractice, mins: 30 } : { text: 'Review it the same day: write a reason and a cause tag for every miss', launch: 'mistakes', mins: 30 });
     add('score', ds === 'bluebook' ? { text: 'Log it here: your scores, then tap the numbers of the questions you missed', launch: `log:bb${I.dressTest}`, mins: 3 } : { text: 'Check the score on the Scores page', launch: 'scores', mins: 1 });
@@ -193,9 +194,9 @@ function computeDay(p, dateStr, live){
     if (full.src === 'bluebook'){
       add('review', { text: 'Review it in My Practice (same sign-in as Bluebook): open Score Details and go through every miss', ext: window.Content.LINKS.mypractice, mins: 40 });
       add('score', { text: `Log it here in about 2 minutes: your scores, then tap the numbers of the questions you missed. Each miss becomes practice.`, launch: `log:bb${full.bb}`, mins: 3, why: 'Logged misses turn into twin questions and steer your daily plan toward the skills that cost you points.' });
-    } else if (full.src === 'mockA' || full.src === 'mockB'){
+    } else if (/^mock/.test(full.src)){
       add('review', { text: 'Review it the same day: every miss gets your reason and a cause tag', launch: 'mistakes', mins: 40 });
-      add('score', { text: 'Check the score on the Scores page (this site logs it for you)', launch: 'scores', mins: 1 });
+      add('score', { text: 'Read your score report: the three things it says to do next are your week', launch: 'mock:' + full.src.slice(-1), mins: 5 });
     } else {
       add('review', { text: 'Review the same day or tomorrow: go through every miss', ext: full.src === 'princeton' ? window.Content.LINKS.princeton : window.Content.LINKS.qb, mins: 40 });
       add('score', { text: 'Log it here: your scores, then tap the numbers of the questions you missed', launch: 'log:other', mins: 3, why: 'Logged misses turn into twin questions and steer your daily plan.' });
@@ -204,8 +205,11 @@ function computeDay(p, dateStr, live){
   }
   if (!p.days.includes(date.getDay())) return T;
   // study day: rotate through day types, then fill the student's time
-  const studyIndex = (() => { let n = 0; for (let d = St.parseYmd(p.start); d < date; d = St.addDays(d, 1)) if (p.days.includes(d.getDay()) && !I.fullTests.some(f => f.ymd === St.ymd(d))) n++; return n; })();
-  return buildDay(p, dateStr, ph, studyIndex, live, budgetFor(p, dateStr));
+  const idx = to => { let n = 0; for (let d = St.parseYmd(p.start); d < to; d = St.addDays(d, 1)) if (p.days.includes(d.getDay()) && !I.fullTests.some(f => f.ymd === St.ymd(d))) n++; return n; };
+  const studyIndex = idx(date), now = St.parseYmd(St.ymd());
+  // future days preview the lesson after next, and so on, instead of repeating today's
+  const ahead = live && date > now ? Math.ceil((studyIndex - idx(now)) * .6) : 0;
+  return buildDay(p, dateStr, ph, studyIndex, live, budgetFor(p, dateStr), ahead);
 }
 
 /* ---------- a study day: blocks sized to fill the time the student has ---------- */
@@ -218,12 +222,12 @@ function budgetFor(p, dateStr){
   return +p.minutes || 60;
 }
 const DAY_CORE = {
-  foundation: [['learn', 'qb', 'skill'], ['khan', 'qbm', 'weakm'], ['gl', 'sec', 'qbg'], ['vocab', 'wic', 'khan2'], ['log', 'cb', 'learn2']],
-  build: [['weakrw', 'qb'], ['chk', 'weakm', 'qbm'], ['gl', 'sec', 'trn'], ['wic', 'vocab', 'weakm'], ['cb', 'log', 'mix']],
+  foundation: [['lesson', 'learn', 'qb', 'skill'], ['khan', 'qbm', 'weakm'], ['lesson', 'gl', 'sec', 'qbg'], ['vocab', 'wic', 'khan2'], ['lesson', 'log', 'cb', 'learn2']],
+  build: [['lesson', 'weakrw', 'qb'], ['chk', 'weakm', 'qbm'], ['lesson', 'gl', 'sec', 'trn'], ['wic', 'vocab', 'weakm'], ['cb', 'log', 'mix']],
   sharpen: [['modrw', 'cb'], ['modm', 'cb'], ['cb', 'qb', 'weak'], ['weak', 'm'], ['light', 'vocab']]
 };
-const DAY_CORE_BASICS = [['bas', 'basicm', 'read'], ['khan', 'basicm'], ['bas', 'basicm', 'read'], ['khan2', 'wic', 'read'], ['cb', 'log', 'vocab']];
-const FILLERS_BASICS = ['cb', 'basicm', 'vocab', 'read', 'weakrw', 'wic', 'sec', 'gl', 'skill', 'trn', 'mix', 'learn2'];
+const DAY_CORE_BASICS = [['bas', 'basicm', 'read'], ['khan', 'basicm'], ['bas', 'basicm', 'read'], ['khan2', 'wic', 'read'], ['cb', 'lesson', 'log', 'vocab']];
+const FILLERS_BASICS = ['cb', 'basicm', 'vocab', 'read', 'weakrw', 'wic', 'sec', 'gl', 'khan', 'khan2', 'weakm', 'skill', 'trn', 'mix', 'learn2', 'qb'];
 /* the Basics page sections, in order; each has its own practice */
 const BASIC_SECS = [['fractions', 'Fractions', 'gen:fracop'], ['negatives', 'Negative numbers', 'gen:negops'], ['order', 'Order of operations', 'gen:orderops'], ['percents', 'Decimals and percents', 'gen:decfrac,pctbasic'],
   ['equations', 'Solving equations', 'gen:onestep,lin1'], ['tables', 'Tables, averages and rates', 'gen:mean1,ratio1,conv1'], ['sentences', 'Sentences and punctuation', 'gym:RW:Standard English Conventions'], ['reading', 'Finding the main idea', 'gym:RW:Central Ideas and Details']];
@@ -232,8 +236,16 @@ const READS = [['Smithsonian Magazine', 'https://www.smithsonianmag.com/', 'Pick
   ['NPR', 'https://www.npr.org/', 'Pick any article from Science, Health or History (not just the headlines).'], ['BBC Future', 'https://www.bbc.com/future', 'Pick any article that looks interesting.']];
 const OTHER_TYPES = [['bookm', 'A prep book for math'], ['bookr', 'A prep book for Reading and Writing'], ['bookb', 'A prep book for both'], ['class', 'A class or course'], ['tutor', 'A tutor'], ['app', 'Another app or website'], ['other', 'Something else']];
 const MATH_BLOCKS = ['weakm', 'qbm', 'khan', 'chk', 'm', 'basicm'], RW_BLOCKS = ['weakrw', 'qb', 'skill', 'sec', 'trn', 'wic', 'qbg', 'khan2', 'learn', 'weak', 'khanch'];
-const FILLERS = { foundation: ['cb', 'vocab', 'weakrw', 'weakm', 'qb', 'mix', 'sec', 'wic', 'qbm'], build: ['cb', 'weakrw', 'weakm', 'vocab', 'qb', 'mix', 'sec', 'wic', 'trn', 'qbm'], sharpen: ['cb', 'weak', 'm', 'vocab', 'qb', 'mix', 'sec', 'wic', 'qbm'] };
-function buildDay(p, ds, ph, studyIndex, live, budget){
+const FILLERS = { foundation: ['cb', 'vocab', 'weakrw', 'weakm', 'qb', 'mix', 'sec', 'wic', 'qbm'], build: ['cb', 'weakrw', 'weakm', 'vocab', 'qb', 'mix', 'sec', 'wic', 'trn', 'qbm', 'khan2', 'khan'], sharpen: ['cb', 'weak', 'm', 'vocab', 'qb', 'mix', 'sec', 'wic', 'qbm', 'khan2'] };
+/* blocks that use up this site's own new Reading and Writing questions */
+const SITE_RW = { weakrw: 1, skill: 1, sec: 1, trn: 1, wic: 1, weak: 1, mix: 1 };
+/* how many of them to use on one day, so the new ones last until test day; official Question Bank questions fill the rest */
+function rwCap(p, ds){
+  if (!window.Session || !St.DATA.bank) return 99;
+  const left = window.Session.stock('RW', 'all').all, days = Math.max(1, Math.round(Math.max(1, St.daysBetween(new Date(), St.parseYmd(p.testDate)) - 4) * Math.max(1, p.days.length) / 7));
+  return Math.max(10, Math.ceil(left / days));
+}
+function buildDay(p, ds, ph, studyIndex, live, budget, ahead = 0){
   const I = info(p), today = St.ymd(), A = window.Adapt, Ss = window.Session;
   const slot = studyIndex % 5;
   const rotType = RW_TYPES[(studyIndex + Math.floor(studyIndex / 5) % RW_TYPES.length) % RW_TYPES.length];
@@ -246,6 +258,7 @@ function buildDay(p, ds, ph, studyIndex, live, budget){
   const qbSkill = weakRW && weakRW.length ? weakRW[studyIndex % Math.min(3, weakRW.length)].k : rotType;
   const qbDom = weakM && weakM.length ? weakM[0].k : St.MATH_DOMAINS[studyIndex % 4];
   const lvlFor = k => A && live ? A.qbLevel(k) : ph === 'foundation' ? 'Easy and Medium' : ph === 'build' && (p.level === 'base' || p.level === 'mid') ? 'Medium and Hard' : 'Hard';
+  const newRW = !(live && A && A.hasData('RW')), newM = !(live && A && A.hasData('Math'));
   const whyKeys = keys => live && A ? A.why(keys) : '';
   const L = window.Content.LINKS;
   const lvl = p.level, F0 = live && A ? A.forecast() : null;
@@ -265,23 +278,24 @@ function buildDay(p, ds, ph, studyIndex, live, budget){
   const Q = (key, per, minN, maxN, base, fn) => ({ key, per, minN, maxN, base, min: Math.round(minN * per), max: Math.round(maxN * per), fn });
   const F = (key, mins, fn) => ({ key, fixed: true, base: mins, min: mins, max: mins, fn: () => fn() });
   const lib = {
-    weakrw: Q('weakrw', 1.4, 6, 25, 18, n => ({ hp: { ty: 'weakrw', n }, lab: `Weakest R&W · ${n}`, text: `Practice: ${n} questions on your weakest Reading and Writing skills${weakRW ? ` (${weakRW.slice(0, 2).map(o => plainName(o.k)).join(' and ')})` : ''}, check mode`, launch: `gym:RW:weak:${n}:check`, why: [WHY.weakrw, whyKeys(weakRW ? weakRW.slice(0, 2).map(o => o.k) : [])].filter(Boolean).join(' ') })),
-    weakm: Q('weakm', 2, 5, 20, 20, n => ({ hp: { ty: 'weakm', n }, lab: `Weak math · ${n}`, text: `Practice: ${n} math questions on your weakest areas${weakM ? ` (${weakM.map(o => plainName(o.k)).join(' and ')})` : ''}, check mode`, launch: `gym:Math:weak:${n}:check`, why: [WHY.weakm, whyKeys(weakM ? weakM.map(o => o.k) : [])].filter(Boolean).join(' ') })),
+    weakrw: Q('weakrw', 1.4, 6, 25, 18, n => ({ hp: { ty: 'weakrw', n }, lab: `${newRW ? 'R&W' : 'Weakest R&W'} · ${n}`, text: `Practice: ${n} ${newRW && weakRW ? 'Reading and Writing questions' : 'questions on your weakest Reading and Writing skills'}${weakRW ? ` (${weakRW.slice(0, 2).map(o => plainName(o.k)).join(' and ')})` : ''}`, launch: `gym:RW:weak:${n}:check`, why: [newRW ? WHY.start : WHY.weakrw, whyKeys(weakRW ? weakRW.slice(0, 2).map(o => o.k) : [])].filter(Boolean).join(' ') })),
+    weakm: Q('weakm', 2, 5, 20, 20, n => ({ hp: { ty: 'weakm', n }, lab: `${newM ? 'Math' : 'Weak math'} · ${n}`, text: `Practice: ${n} math questions${newM ? '' : ' on your weakest areas'}${weakM ? ` (${weakM.map(o => plainName(o.k)).join(' and ')})` : ''}`, launch: `gym:Math:weak:${n}:check`, why: [newM ? WHY.start : WHY.weakm, whyKeys(weakM ? weakM.map(o => o.k) : [])].filter(Boolean).join(' ') })),
     cb: live ? (due ? Q('cb', 1.5, Math.min(3, due), Math.min(16, due), Math.min(10, due) * 1.5, n => ({ lab: 'Comebacks', text: `Comebacks: ${n} new twin${n > 1 ? 's' : ''} of your misses${offOpen ? ' (your official misses too)' : ''}`, launch: `comebacks:all:${n}`, why: WHY.cb })) : null)
       : F('cb', 15, () => ({ lab: 'Comebacks', text: 'Comebacks: twins of your open misses', launch: 'comebacks:all:10', why: WHY.cb })),
-    qb: Q('qb', 1.5, 5, 20, 15, n => ({ hp: { ty: 'qb', sk: qbSkill, lv: lvlFor(qbSkill), n }, lab: `QB: ${plainName(qbSkill)}`, text: `Question Bank: ${n} ${short(qbSkill)} questions, ${lvlFor(qbSkill)}${ph === 'sharpen' ? ', timed' : ''}`, ext: L.qb, why: [WHY.qb, whyKeys([qbSkill])].filter(Boolean).join(' ') })),
+    qb: Q('qb', 1.5, 5, 30, 15, n => ({ hp: { ty: 'qb', sk: qbSkill, lv: lvlFor(qbSkill), n }, lab: `QB: ${plainName(qbSkill)}`, text: `Question Bank: ${n} ${short(qbSkill)} questions, ${lvlFor(qbSkill)}${ph === 'sharpen' ? ', timed' : ''}`, ext: L.qb, why: [WHY.qb, whyKeys([qbSkill])].filter(Boolean).join(' ') })),
     qbm: Q('qbm', 2, 4, 15, 16, n => ({ hp: { ty: 'qbm', dom: qbDom, lv: lvlFor(qbDom), n }, lab: 'QB: math', text: `Question Bank: ${n} ${short(qbDom).toLowerCase()} questions, ${lvlFor(qbDom)}`, ext: L.qb, why: [WHY.qbm, whyKeys([qbDom])].filter(Boolean).join(' ') })),
     qbg: Q('qbg', 1.2, 6, 20, 15, n => ({ hp: { ty: 'qbg', lv: lvlFor('Boundaries'), n }, lab: 'QB: grammar', text: `Question Bank: ${n} punctuation and grammar questions, ${lvlFor('Boundaries')}`, ext: L.qb, why: WHY.qbg })),
-    skill: Q('skill', 1.3, 5, 20, 12, n => ({ hp: { ty: 'skill', n }, lab: `Practice: ${plainName(rotType)}`, text: `Practice: ${n} ${short(rotType).toLowerCase()} questions on this site, check mode`, launch: `gym:RW:${rotType}:${n}:check`, why: 'Use the method you just read on fresh questions while it\'s still in your head.' })),
-    sec: Q('sec', 1, 6, 25, 12, n => ({ hp: { ty: 'sec', n }, lab: 'Grammar set', text: `Practice: ${n} punctuation and grammar questions, check mode`, launch: `gym:RW:Standard English Conventions:${n}:check`, why: WHY.sec })),
+    skill: Q('skill', 1.3, 5, 20, 12, n => ({ hp: { ty: 'skill', n }, lab: `Practice: ${plainName(rotType)}`, text: `Practice: ${n} ${short(rotType).toLowerCase()} questions on this site`, launch: `gym:RW:${rotType}:${n}:check`, why: 'Use the method you just read on fresh questions while it\'s still in your head.' })),
+    sec: Q('sec', 1, 6, 25, 12, n => ({ hp: { ty: 'sec', n }, lab: 'Grammar set', text: `Practice: ${n} punctuation and grammar questions`, launch: `gym:RW:Standard English Conventions:${n}:check`, why: WHY.sec })),
     trn: Q('trn', 1.1, 5, 20, 10, n => ({ hp: { ty: 'trn', n }, lab: 'Transitions + notes', text: `Practice: ${n} transitions and notes questions`, launch: `gym:RW:Expression of Ideas:${n}:check`, why: WHY.trn })),
-    wic: Q('wic', 1.1, 6, 25, 12, n => ({ hp: { ty: 'wic', n }, lab: 'Words in context', text: `Practice: ${n} words in context questions, check mode`, launch: `gym:RW:Words in Context:${n}:check`, why: WHY.wic })),
+    wic: Q('wic', 1.1, 6, 25, 12, n => ({ hp: { ty: 'wic', n }, lab: 'Words in context', text: `Practice: ${n} words in context questions`, launch: `gym:RW:Words in Context:${n}:check`, why: WHY.wic })),
     vocab: Q('vocab', .67, 10, 30, 10, n => ({ hp: { ty: 'vocab', n }, lab: `Word Match · ${n}`, text: `Words: Word Match, ${n} words`, launch: `words:match:${n}`, why: WHY.vocab })),
-    mix: Q('mix', 1.6, 6, 20, 15, n => ({ hp: { ty: 'mix', n }, lab: 'Mixed set', text: `Practice: ${n} mixed ${studyIndex % 2 ? 'math' : 'Reading and Writing'} questions, check mode`, launch: `gym:${studyIndex % 2 ? 'Math' : 'RW'}:all:${n}:check`, why: 'A mixed set keeps every skill warm, the way the real test mixes them.' })),
+    mix: Q('mix', 1.6, 6, 20, 15, n => ({ hp: { ty: 'mix', n }, lab: 'Mixed set', text: `Practice: ${n} mixed ${studyIndex % 2 ? 'math' : 'Reading and Writing'} questions`, launch: `gym:${studyIndex % 2 ? 'Math' : 'RW'}:all:${n}:check`, why: 'A mixed set keeps every skill warm, the way the real test mixes them.' })),
     weak: Q('weak', 1.3, 6, 20, 20, n => ({ lab: 'Timed weak set', text: `Practice: ${n} on your weakest skills, timed`, launch: `gym:RW:weak:${n}:timed`, why: [WHY.weak, whyKeys(weakRW ? weakRW.slice(0, 2).map(o => o.k) : [])].filter(Boolean).join(' ') })),
     m: Q('m', 2, 4, 14, 16, n => ({ lab: 'Timed hard math', text: `Practice: ${n} hard math, timed`, launch: `gym:Math:all:${n}:timed`, why: WHY.m })),
     log: live ? (untagged ? Q('log', 2, Math.min(2, untagged), Math.min(8, untagged), Math.min(5, untagged) * 2, n => ({ lab: 'Mistake log', text: `Mistake log: write why you missed ${n} question${n > 1 ? 's' : ''} and tag a cause`, launch: 'mistakes', why: WHY.log })) : null)
       : F('log', 10, () => ({ lab: 'Mistake log', text: 'Mistake log: write your reason and a cause tag for every open miss', launch: 'mistakes', why: WHY.log })),
+    lesson: live && window.Lessons ? (() => { const L2 = window.Lessons.pick(weakRW, weakM, away, ahead); return L2 ? F('lesson', L2.m, () => ({ hp: { ty: 'lesson' }, lab: 'Lesson: ' + L2.t.toLowerCase(), text: `Interactive lesson: ${L2.t}`, launch: 'lesson:' + L2.id, why: [WHY.lesson, whyKeys(L2.sk.filter(k => (weakRW || []).concat(weakM || []).some(o => o.k === k)).slice(0, 1))].filter(Boolean).join(' ') })) : null; })() : null,
     learn: F('learn', 10, () => ({ lab: 'Learn card', text: `Learn: ${short(rotType)} (the playbook card)`, launch: `learn:rw#pb-${PB_ID[rotType]}`, why: WHY.learn })),
     khan: F('khan', 25, () => getReady ? ({ hp: { ty: 'khan', gr: true }, lab: 'Khan: math basics', text: 'Khan Academy, Get Ready for SAT Prep: Math: the next lesson you haven\'t finished (watch the video, then do its practice questions)', ext: L.khanGRMath, why: 'Khan Academy made this course for students who find the basics hard. Each unit ends with a quiz that tells you when you\'re ready to move on.' })
       : ({ hp: { ty: 'khan', dom: focusM, lvl: khanLvl }, lab: 'Khan: math', text: `Khan Academy, SAT Math: the next ${khanLvl} lesson in ${short(focusM).toLowerCase()} (watch the video, then do its practice questions)`, ext: L.khan, why: [WHY.khan, whyKeys([focusM])].filter(Boolean).join(' ') })),
@@ -319,12 +333,13 @@ function buildDay(p, ds, ph, studyIndex, live, budget){
   const keep = b => !(away === 'Math' && MATH_BLOCKS.includes(b.key)) && !(away === 'RW' && RW_BLOCKS.includes(b.key));
   const coreList = (lvl === 'basics' && ph === 'foundation' ? DAY_CORE_BASICS : (DAY_CORE[ph] || DAY_CORE.build))[slot].slice();
   if (wantRead && !coreList.includes('read') && budget - othMins >= 35 && ph !== 'sharpen') coreList.push('read');
+  if (lib.lesson && coreList.includes('lesson') && coreList.includes('learn')) coreList.splice(coreList.indexOf('learn'), 1);   // the lesson teaches the method, so no reading card on top of it
   const order = coreList.map(k => lib[k]).filter(Boolean).filter(keep);
   const coreKeys = new Set(order.map(b => b.key));
   const fillers = (lvl === 'basics' && ph === 'foundation' ? FILLERS_BASICS : (FILLERS[ph] || FILLERS.build)).slice();
   if ((lvl === 'high' || lvl === 'top') && ph !== 'foundation' && slot % 2 === 0) fillers.splice(ph === 'sharpen' ? 1 : 2, 0, 'khanch');   // the hardest free practice, every other study day
   for (const k of fillers){ const b = lib[k]; if (b && keep(b) && !coreKeys.has(b.key) && (live || k !== 'cb')){ order.push(Object.assign({ filler: true }, b)); coreKeys.add(b.key); } }
-  const picked = room >= 8 ? fill(order, room) : [];
+  const picked = room >= 8 ? fill(order, room, ph === 'sharpen' ? Math.max(20, rwCap(p, ds)) : rwCap(p, ds)) : [];
   const T = picked.map(({ b, m }) => {
     const n = b.fixed ? null : Math.max(b.minN, Math.min(b.maxN, Math.round(m / b.per)));
     const t = b.fn(n); return Object.assign({ key: ds + ':' + b.key, why: '', mins: b.fixed ? b.base : Math.max(1, Math.round(n * b.per)) }, t);
@@ -333,18 +348,20 @@ function buildDay(p, ds, ph, studyIndex, live, budget){
   return T.concat(othT);
 }
 /* take blocks in order while they fit, then stretch the stretchable ones to fill what's left */
-function fill(blocks, budget){
-  const out = []; let used = 0;
-  for (const b of blocks){
+function fill(blocks, budget, cap = 99){
+  const out = []; let used = 0, rw = 0;
+  const nOf = (b, m) => SITE_RW[b.key] && !b.fixed ? Math.round(m / b.per) : 0;
+  for (let b of blocks){
+    if (SITE_RW[b.key] && !b.fixed){ const room = cap - rw; if (room < b.minN){ if (out.length || rw) continue; } else if (room < b.maxN) b = Object.assign({}, b, { maxN: room, max: Math.round(room * b.per), base: Math.min(b.base, Math.round(room * b.per)) }); }
     const left = budget - used; if (left < 4) break;
     if (b.fixed){ if (b.base <= left + 3){ out.push({ b, m: b.base }); used += b.base; } continue; }
     if (left < b.min){ if (!out.length){ out.push({ b, m: b.min }); used += b.min; } continue; }
-    const m = Math.min(b.base, left); out.push({ b, m }); used += m;
+    const m = Math.min(b.base, left); out.push({ b, m }); used += m; rw += nOf(b, m);
   }
   let left = budget - used;
   for (let round = 0; round < 8 && left >= 3; round++){
     let grew = false;
-    for (const o of out){ if (o.b.fixed || left < 3) continue; const add = Math.min(left, o.b.max - o.m, 12); if (add >= 3){ o.m += add; left -= add; grew = true; } }
+    for (const o of out){ if (o.b.fixed || left < 3) continue; let add = Math.min(left, o.b.max - o.m, 12); if (SITE_RW[o.b.key]) add = Math.min(add, Math.floor((cap - rw) * o.b.per)); if (add >= 3){ const n0 = nOf(o.b, o.m); o.m += add; left -= add; rw += nOf(o.b, o.m) - n0; grew = true; } }
     if (!grew) break;
   }
   return out;

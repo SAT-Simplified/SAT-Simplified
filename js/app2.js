@@ -118,22 +118,24 @@ R.mistakes = () => {
   list = list.filter(m => (mFilter.status === 'all' || (mFilter.status === 'open' ? m.status !== 'retired' : m.status === 'retired')) && (!mFilter.s || m.s === mFilter.s) && (!mFilter.cause || m.cause === mFilter.cause));
   const top = Object.entries(causeCount).sort((a, b) => b[1] - a[1]);
   return `<section class="page"><h1>Mistake log</h1>
-  <p class="lede">Every question you miss in Practice lands here, and so does every official miss you log. Write why you picked your answer and tag a cause. A miss is fixed after you get two of its twins right in Comebacks.</p>
+  <p class="lede">Every question you miss in Practice lands here, and so does every official miss you log. Write why you picked your answer and tag a cause. A miss is fixed after you get one of its twins right, then another at least 3 days later.</p>
   ${top.length ? `<div class="causes"><h3>What's costing you points</h3>${top.map(([c, n]) => `<div class="bar"><span>${esc(c)}</span><i style="--w:${Math.round(100 * n / top[0][1])}%"></i><b>${n}</b></div>`).join('')}${untagged ? `<p class="muted">${untagged} not tagged yet.</p>` : ''}<p class="muted">Practice your top cause, not everything.</p></div>` : ''}
-  <div class="filters"><select data-mf="status"><option value="open" ${mFilter.status === 'open' ? 'selected' : ''}>Open</option><option value="retired" ${mFilter.status === 'retired' ? 'selected' : ''}>Retired</option><option value="all" ${mFilter.status === 'all' ? 'selected' : ''}>All</option></select>
-  <select data-mf="s"><option value="">Both sections</option><option value="RW" ${mFilter.s === 'RW' ? 'selected' : ''}>Reading and Writing</option><option value="Math" ${mFilter.s === 'Math' ? 'selected' : ''}>Math</option></select>
-  <select data-mf="cause"><option value="">Any cause</option>${A.CAUSES.map(c => `<option ${mFilter.cause === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-  <button class="btn sm" data-launch="comebacks:all:10">Comebacks (${Ss.comebacksDue()})</button><a class="btn sm pri" href="#/log">Log a test: tap the questions you missed</a><button class="btn sm ghost" data-act="addmiss">+ Add one by hand</button></div>
+  <div class="filters"><select data-mf="status" aria-label="Open or fixed"><option value="open" ${mFilter.status === 'open' ? 'selected' : ''}>Open</option><option value="retired" ${mFilter.status === 'retired' ? 'selected' : ''}>Fixed</option><option value="all" ${mFilter.status === 'all' ? 'selected' : ''}>All</option></select>
+  <select data-mf="s" aria-label="Section"><option value="">Both sections</option><option value="RW" ${mFilter.s === 'RW' ? 'selected' : ''}>Reading and Writing</option><option value="Math" ${mFilter.s === 'Math' ? 'selected' : ''}>Math</option></select>
+  <select data-mf="cause" aria-label="Cause"><option value="">Any cause</option>${A.CAUSES.map(c => `<option ${mFilter.cause === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+  <button class="btn sm" data-launch="comebacks:all:10" ${Ss.openMisses().length ? '' : 'disabled'}>${Ss.comebacksDue() ? `Comebacks (${Ss.comebacksDue()} due)` : Ss.openMisses().length ? 'Practice twins early' : 'Comebacks'}</button><a class="btn sm pri" href="#/log">Log a test: tap the questions you missed</a><button class="btn sm ghost" data-act="addmiss">+ Add one by hand</button></div>
   ${list.length ? `<ul class="mlog">${list.map(mRow).join('')}</ul>` : `<div class="empty"><p>${mFilter.status === 'open' ? 'No open misses.' : 'Nothing here.'} ${st.attempts.length ? '' : 'Do some practice and your misses will show up here.'}</p></div>`}</section>`;
 };
+/* where a miss is on its way to being fixed */
+function twinPill(m){ const t = St.twinInfo(m), n = t.n ? '1 of 2 right' : 'not fixed yet'; return `${n} · ${t.due ? 'twin due' : 'twin ' + (t.on === St.ymd(St.addDays(new Date(), 1)) ? 'tomorrow' : St.fmtDate(t.on, { weekday: 'short', day: 'numeric', month: 'short' }))}`; }
 function mRow(m){
   if (m.manual){ const kOpts = (m.s === 'Math' ? ['Math'].concat(St.MATH_DOMAINS) : St.RW_ORDER); const kNow = m.k || (m.s === 'Math' ? 'Math' : '');
-    return `<li class="mi manual"><div class="mi-h"><b>${esc(m.source || 'Outside practice')}</b>${m.mod ? ` · ${m.sec === 'Math' ? 'Math' : 'Reading and Writing'} module ${m.mod}, question ${m.n}` : ''} · ${esc(m.skill || '')} <span class="muted">${esc(m.date || '')}</span>${m.status === 'retired' ? ' <span class="pill good">fixed</span>' : m.k ? ` <span class="pill">${m.twins || 0}/2 twins</span>` : ''}</div>
-    ${m.note && !m.mod ? `<p>${esc(m.note)}</p>` : ''}${m.status !== 'retired' && m.k ? `<p><button class="btn sm" data-launch="twins:man:${esc(m.id)}">Practice 3 twins</button> <span class="muted small">New questions that test the same skill. Two right and this miss is fixed.</span></p>` : ''}<div class="missform manualform" data-man="${esc(m.id)}"><label>Skill <select data-mf2="k">${kOpts.map(k => `<option value="${esc(k)}" ${k === kNow ? 'selected' : ''}>${esc(k === 'Math' ? 'Not sure' : St.SHORT[k] || k)}</option>`).join('')}</select></label><label>Why did you pick your answer? <textarea data-mf2="reason" rows="2">${esc(m.reason || '')}</textarea></label><div class="row"><label>Cause <select data-mf2="cause"><option value="">Pick one…</option>${A.CAUSES.map(c => `<option ${m.cause === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label><label>My rule <input data-mf2="rule" value="${esc(m.rule || '')}"></label></div>
+    return `<li class="mi manual"><div class="mi-h"><b>${esc(m.source || 'Outside practice')}</b>${m.mod ? ` · ${m.sec === 'Math' ? 'Math' : 'Reading and Writing'} module ${m.mod}, question ${m.n}` : ''} · ${esc(m.skill || '')} <span class="muted">${esc(m.date || '')}</span>${m.status === 'retired' ? ' <span class="pill good">fixed</span>' : m.k ? ` <span class="pill">${twinPill(m)}</span>` : ''}</div>
+    ${m.note && !m.mod ? `<p>${esc(m.note)}</p>` : ''}${m.status !== 'retired' && m.k ? `<p><button class="btn sm" data-launch="twins:man:${esc(m.id)}">Practice 3 twins</button> <span class="muted small">New questions that test the same skill. Get one right now and another in a few days, and this miss is fixed.</span></p>` : ''}<div class="missform manualform" data-man="${esc(m.id)}"><label>Skill <select data-mf2="k">${kOpts.map(k => `<option value="${esc(k)}" ${k === kNow ? 'selected' : ''}>${esc(k === 'Math' ? 'Not sure' : St.SHORT[k] || k)}</option>`).join('')}</select></label><label>Why did you pick your answer? <textarea data-mf2="reason" rows="2">${esc(m.reason || '')}</textarea></label><div class="row"><label>Cause <select data-mf2="cause"><option value="">Pick one…</option>${A.CAUSES.map(c => `<option ${m.cause === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label><label>My rule <input data-mf2="rule" value="${esc(m.rule || '')}"></label></div>
     <div class="row"><button class="btn sm ghost" data-act="manretire" data-id="${esc(m.id)}">${m.status === 'retired' ? 'Reopen' : 'Mark fixed'}</button><button class="btn sm ghost" data-act="mandel" data-id="${esc(m.id)}">Delete</button></div></div></li>`; }
   const qq = St.q(m.id); if (!qq) return '';
   const k = St.SHORT[St.statKey(qq)] || St.statKey(qq);
-  return `<li class="mi"><details><summary><span class="mi-k">${esc(k)}</span><span class="mi-p">${esc(S.plain(qq.q).slice(0, 90))}${S.plain(qq.q).length > 90 ? '…' : ''}</span><span class="mi-s">${m.status === 'retired' ? '<span class="pill good">retired</span>' : `${m.twins || 0}/2 twins`}${m.cause ? '' : ' · <span class="pill warn">no tag</span>'}</span></summary>
+  return `<li class="mi"><details><summary><span class="mi-k">${esc(k)}</span><span class="mi-p">${esc(S.plain(qq.q).slice(0, 90))}${S.plain(qq.q).length > 90 ? '…' : ''}</span><span class="mi-s">${m.status === 'retired' ? '<span class="pill good">fixed</span>' : twinPill(m)}${m.cause ? '' : ' · <span class="pill warn">no tag</span>'}</span></summary>
   <div class="ri-b">${qq.p ? `<div class="psg">${S.rich(qq.p)}</div>` : ''}<div class="prompt">${S.promptHTML(qq.q)}</div>
   ${qq.c ? `<ol class="rch" type="A">${qq.c.map((c, j) => { const L = 'ABCD'[j]; return `<li class="${L === qq.a ? 'key' : L === m.choice ? 'mine' : ''}">${S.rich(c)}</li>`; }).join('')}</ol>` : `<p>You: <b>${esc(m.choice || '')}</b> · Key: <b>${esc((Array.isArray(qq.a) ? qq.a : [qq.a])[0])}</b></p>`}
   ${A.missForm(m.id, m)}
@@ -203,7 +205,7 @@ R.progress = () => {
     ${pc.length ? `<h3>Pace in the last 30 days</h3><div class="table-wrap"><table class="t"><thead><tr><th>Skill</th><th>Answered</th><th>Your average</th><th>Target</th><th></th></tr></thead><tbody>${pc.sort((a, b) => b.ratio - a.ratio).map(x => `<tr><td>${esc(St.SHORT[x.k] || x.k)}</td><td>${x.n}</td><td>${mmss(x.avg)}</td><td>${mmss(x.target)}</td><td>${x.ratio >= 1.3 ? '<span class="pill warn">slow</span>' : x.ratio <= 0.6 ? '<span class="pill">fast: check you\'re reading carefully</span>' : '<span class="pill good">on pace</span>'}</td></tr>`).join('')}</tbody></table></div><p class="muted small">Target = the time a question like this should take on test day. Only skills with 6+ answers are shown.</p>` : ''}
     ${cs.length ? `<h3>Why you miss (from your tags)</h3><ul class="causes">${cs.map(([c, n]) => `<li><b>${n}</b> ${esc(c)}</li>`).join('')}</ul>` : ''}`; })()}
   ${planHistory()}
-  <h2>Recent sessions</h2>${St.state.attempts.length ? `<ul class="sessions">${St.state.attempts.slice(0, 25).map(a => `<li><span>${new Date(a.at).toLocaleDateString()}</span><span>${esc(a.title)}</span><b>${a.correct}/${a.n}</b><small>${mmss(a.sec)}</small><button class="lnk" data-act="delsession" data-id="${esc(a.id)}" aria-label="Delete this session">Delete</button></li>`).join('')}</ul>` : '<p class="muted">No sessions yet.</p>'}
+  <h2>Recent sessions</h2>${St.state.attempts.length ? `<ul class="sessions">${St.state.attempts.slice(0, 25).map(a => `<li><span>${new Date(a.at).toLocaleDateString()}</span><span><a href="#/results?id=${esc(a.id)}">${esc(a.title)}</a></span><b>${a.correct}/${a.n}</b><small>${mmss(a.sec)}</small><button class="lnk" data-act="delsession" data-id="${esc(a.id)}" aria-label="Delete this session">Delete</button></li>`).join('')}</ul>` : '<p class="muted">No sessions yet.</p>'}
   <p><a href="#/mistakes">Mistake log</a> · <a href="#/scores">Scores</a> · <button class="lnk" data-act="copyai">Copy my progress for AI</button></p></section>`;
 };
 
@@ -275,7 +277,7 @@ async function makeProgressCode(nick){
 let draft = null, autoWM = null;
 const TASK_TYPES = [
   ['gym:RW', 'Practice: Reading and Writing questions'], ['gym:Math', 'Practice: Math questions'], ['module:RW', 'Timed Reading and Writing module'], ['module:Math', 'Timed Math module'],
-  ['mock:A', 'Full practice test A (this site)'], ['mock:B', 'Full practice test B (this site)'], ['comebacks', 'Comebacks (twins of their misses)'], ['words:match', 'Word Match'],
+  ['mock:A', 'Full practice test A (this site)'], ['mock:B', 'Full practice test B (this site)'], ['mock:C', 'Full practice test C (this site)'], ['comebacks', 'Comebacks (twins of their misses)'], ['words:match', 'Word Match'],
   ['grammar', 'Grammar Lab rule'], ['learn', 'Read a Learn page'], ['bluebook', 'Bluebook full practice test (official)'], ['qb', 'Question Bank set (official)'], ['custom', 'Custom (text only)']
 ];
 function newDraft(){ return { title: '', note: '', from: '', start: St.ymd(St.addDays(new Date(), 1)), tasks: [{ d: 0, type: 'gym:RW', pool: 'all', n: 10, mode: 'check', text: '' }], prompts: [] }; }
@@ -283,7 +285,7 @@ function taskAuto(t){
   if (t.type === 'gym:RW' || t.type === 'gym:Math'){ const sec = t.type.split(':')[1]; return { text: `${t.n} ${sec === 'RW' ? 'Reading and Writing' : 'math'} questions: ${(t.pool === 'all' ? 'mixed' : (St.SHORT[t.pool] || t.pool)).toLowerCase()} (${t.mode === 'timed' ? 'timed' : t.mode === 'test' ? 'test mode' : 'check each'})`, launch: `gym:${sec}:${t.pool}:${t.n}:${t.mode}`, mins: Math.round(t.n * (sec === 'RW' ? 1.3 : 1.8)) }; }
   if (t.type === 'module:RW') return { text: 'Timed Reading and Writing module (27 questions, 32 min), then review', launch: 'module:RW', mins: 45 };
   if (t.type === 'module:Math') return { text: 'Timed math module (22 questions, 35 min), then review', launch: 'module:Math', mins: 50 };
-  if (t.type === 'mock:A' || t.type === 'mock:B') return { text: `Full practice test ${t.type.slice(-1)} on this site`, launch: t.type, mins: 140 };
+  if (/^mock:/.test(t.type)) return { text: `Full practice test ${t.type.slice(-1)} on this site`, launch: t.type, mins: 140 };
   if (t.type === 'comebacks') return { text: `Comebacks: ${t.n} twins of your misses`, launch: `comebacks:all:${t.n}`, mins: t.n * 1.5 | 0 };
   if (t.type === 'words:match') return { text: 'Word Match, 15 words', launch: 'words:match', mins: 10 };
   if (t.type === 'grammar'){ const r = St.DATA.content.rules.find(x => x.id === t.pool) || St.DATA.content.rules[0]; return { text: `Grammar Lab: ${S.plain(r.title)} + drill`, launch: `grammar:${r.id}`, mins: 10 }; }
@@ -330,7 +332,7 @@ R.tutor = () => {
     <h3>Tasks</h3><div class="trows">${rows}</div><button class="btn sm" data-act="tadd">+ Add a task</button>
     <h3>AI prompts (optional)</h3><p class="muted">Prompts the student can copy into an AI tutor, written for them.</p>
     <div class="prows">${draft.prompts.map((pr, i) => `<div class="prow"><textarea data-pi="${i}" rows="2">${esc(pr)}</textarea><button class="x" data-act="pdel" data-i="${i}">✕</button></div>`).join('')}</div>
-    <div class="row"><button class="btn sm" data-act="padd">+ Add a prompt</button><select id="pPreset"><option value="">…or add one of the site's prompts</option>${C.PROMPTS.map(([t], i) => `<option value="${i}">${esc(t)}</option>`).join('')}</select></div>
+    <div class="row"><button class="btn sm" data-act="padd">+ Add a prompt</button><select id="pPreset" aria-label="Add one of the site's prompts"><option value="">…or add one of the site's prompts</option>${C.PROMPTS.map(([t], i) => `<option value="${i}">${esc(t)}</option>`).join('')}</select></div>
     <div class="row"><button class="btn pri big" data-act="mklink">Make the link</button><button class="btn ghost" data-act="dreset">Start over</button></div>
     <div id="linkOut"></div>
   </section></section>`;
@@ -492,8 +494,10 @@ R.more = () => {
   <button class="fakesearch" data-search=""><span class="si" aria-hidden="true"></span>Search the site: scores, backup, comma rules, a word…</button>
   <h2>Study</h2><div class="mtiles">
     ${tile('#/today', 'Today', 'Your to-do list for today and your next best step.')}
+    ${tile('#/check', '15-minute check', 'See roughly where you\'d score and which skills cost you the most points.')}
+    ${tile('#/learn/lessons', 'Interactive lessons', 'Short lessons you tap through: grammar, reading and math.')}
     ${tile('#/learn', 'Learn', 'The guide: every part of the test and how to beat each question type.')}
-    ${tile('#/practice', 'Practice', 'Practice questions, timed modules and full practice tests.')}
+    ${tile('#/practice', 'Practice', 'Practice questions, timed modules and three full practice tests.')}
     ${tile('#/words', 'Words', 'Vocabulary: Word Match, flashcards, word parts.')}</div>
   <h2>Track your progress</h2><div class="mtiles">
     ${tile('#/scores', 'Scores', 'Log practice test and real SAT scores. See your trend.')}

@@ -64,7 +64,7 @@ function logDone(){
   const s = lg.saved;
   return `<section class="page narrow"><h1>Logged ✓</h1><div class="donebox"><b>${esc(s.label)}</b>${s.score ? ` · score ${s.score}` : ''}<p>${s.n ? `${plural(s.n, 'miss', 'misses')} saved${s.skipped ? ` (${s.skipped} already logged, skipped)` : ''}. They're in your <a href="#/mistakes">mistake log</a> and will come back as new twin questions. Two right twins and a miss is fixed.` : s.skipped ? `${plural(s.skipped, 'question was', 'questions were')} already logged, so nothing new was added.` : 'No misses to save.'}</p></div>
   ${s.top.length ? `<h2>What this test says</h2><ul class="plain-list">${s.top.map(([k, n]) => `<li><b>${esc(SKILL_LABEL(k))}</b>: ${plural(n, 'miss', 'misses')}</li>`).join('')}</ul><p class="muted">Your daily plan now leans toward these.</p>` : ''}
-  <div class="row">${s.n ? `<button class="btn pri big" data-launch="comebacks:all:${Math.min(12, Math.max(3, s.n))}">Practice twins now</button>` : ''}<a class="btn ghost" href="#/today">Back to Today</a><button class="btn ghost" data-act="lgnew">Log another test</button></div>
+  <div class="row">${s.n ? `<button class="btn pri big" data-launch="comebacks:all:${Math.min(12, Math.max(3, s.n))}:now">Practice twins now</button>` : ''}<a class="btn ghost" href="#/today">Back to Today</a><button class="btn ghost" data-act="lgnew">Log another test</button></div>
   ${onTrack(false)}</section>`;
 }
 function readLogInputs(){
@@ -113,6 +113,7 @@ const VERDICT = { there: ['At or above your target', 'good'], on: ['On track', '
 function onTrack(compact){
   const f = Ad.forecast(), p = St.state.plan;
   if (!f.tests.length){
+    if (compact && f.diag) return `<div class="ontrack none"><b>Starting point: about ${f.diag.total}</b> <span>(${f.diag.lo}–${f.diag.hi}, from your 15-minute check). Log a full practice test and this shows where you're heading.</span> <a href="#/log">Log a test →</a></div>`;
     if (compact) return p ? `<div class="ontrack none"><b>Am I on track?</b> <span>Log a full practice test and this shows where you're heading.</span> <a href="#/log">Log a test →</a></div>` : '';
     return `<section class="card ontrack-full"><h2>Am I on track?</h2><p>Log at least one full practice test (a Bluebook test is best). Then this shows your level now, where your scores are heading by test day, and which skills are worth the most points.</p><a class="btn pri" href="#/log">Log a test</a></section>`;
   }
@@ -336,6 +337,36 @@ function weekSummary(){
   return `<h2>This week vs last week</h2><div class="stats wk"><div><b>${a.mins}</b><span>minutes ${diff(a.mins, b.mins)}</span></div><div><b>${a.q}</b><span>questions ${diff(a.q, b.q)}</span></div><div><b>${a.acc != null ? a.acc + '%' : '—'}</b><span>right ${diff(a.acc, b.acc, ' pts')}</span></div><div><b>${a.tasks}</b><span>plan tasks done ${diff(a.tasks, b.tasks)}</span></div><div><b>${a.fixed}</b><span>misses fixed ${diff(a.fixed, b.fixed)}</span></div></div>`;
 }
 
+/* =================== THE WEEKLY RECAP (Today, once a week) =================== */
+function recap(){
+  const st = St.state, now = new Date(), d7 = St.addDays(now, -7), d14 = St.addDays(now, -14);
+  const wk = (from, to) => { const k = {}; let q = 0, r = 0, sec = 0; const days = new Set();
+    for (const a of st.attempts){ const t = new Date(a.at); if (t < from || t >= to) continue; sec += a.sec || 0; days.add(St.ymd(t)); for (const it of a.items){ if (it.c == null && !it.b) continue; q++; if (it.ok) r++; if (!it.k || !SHORT(it.k)) continue; const o = k[it.k] || (k[it.k] = { n: 0, r: 0 }); o.n++; if (it.ok) o.r++; } }
+    let tasks = 0; for (const v of Object.values(st.done)){ const t = new Date(v && v.at ? v.at : v); if (t >= from && t < to){ tasks++; days.add(St.ymd(t)); } }
+    let fixed = 0; for (const m of Object.values(st.miss).concat(st.manual)) if (m.retiredAt){ const t = new Date(m.retiredAt); if (t >= from && t < to) fixed++; }
+    return { k, q, r, mins: Math.round(sec / 60), days: days.size, tasks, fixed }; };
+  const a = wk(d7, now), b = wk(d14, d7), known = Object.keys(a.k).filter(k => St.RW_ORDER.includes(k) || St.MATH_DOMAINS.includes(k));
+  const acc = o => o.r / o.n;
+  const up = known.filter(k => a.k[k].n >= 4 && b.k[k] && b.k[k].n >= 4 && acc(a.k[k]) - acc(b.k[k]) >= .08).sort((x, y) => (acc(a.k[y]) - acc(b.k[y])) - (acc(a.k[x]) - acc(b.k[x])))[0];
+  const best = known.filter(k => a.k[k].n >= 5 && acc(a.k[k]) >= .8).sort((x, y) => acc(a.k[y]) - acc(a.k[x]))[0];
+  const top = Ad.top('RW', 1).concat(Ad.top('Math', 1)).sort((x, y) => y.weak * Ad.PER_TEST[y.sec] - x.weak * Ad.PER_TEST[x.sec])[0];
+  return { a, b, up, best, focus: top };
+}
+function recapCard(){
+  const st = St.state, last = st.meta.recapAt, today = St.ymd();
+  if (last && last !== today && St.daysBetween(St.parseYmd(last), new Date()) < 7) return '';
+  if (last === today) return '';
+  const first = st.attempts.length ? st.attempts[st.attempts.length - 1].at : null;
+  if (!first || St.daysBetween(new Date(first), new Date()) < 7) return '';
+  const { a, b, up, best, focus } = recap(); if (a.q < 10) return '';
+  const p = o => Math.round(100 * o.r / o.n), k = focus.k, les = window.Lessons ? window.Lessons.forSkill(k) : null;
+  return `<details class="recap"><summary><b>Your week is in</b><span>${a.q} questions over ${plural(a.days, 'day')}. See what moved and what to focus on next.</span></summary>
+  <ul class="plain-list"><li><b>What you did:</b> ${plural(a.q, 'question')}, ${a.mins} minutes${a.tasks ? `, ${plural(a.tasks, 'plan task')}` : ''}${a.fixed ? `, ${plural(a.fixed, 'old miss', 'old misses')} fixed for good` : ''}.${b.q ? ` The week before: ${b.q} questions.` : ''}</li>
+  ${up ? `<li><b>Getting better:</b> ${esc(SHORT(up))}, from ${p(b.k[up])}% to ${p(a.k[up])}% right.</li>` : best ? `<li><b>Strongest:</b> ${esc(SHORT(best))}, ${p(a.k[best])}% right.</li>` : ''}
+  <li><b>Still leaking:</b> ${esc(SHORT(k))}${a.k[k] && a.k[k].n >= 3 ? `, ${p(a.k[k])}% right this week` : ''}. It's worth the most points for you right now.</li></ul>
+  <div class="row"><button class="btn sm pri" data-act="recapfocus" data-k="${esc(k)}">Make it my focus for the week</button>${les ? `<a class="btn sm" href="#/lesson/${les.id}">Lesson (${les.m} min)</a>` : ''}<button class="btn sm ghost" data-act="recapok">Got it</button></div></details>`;
+}
+
 /* =================== SHARE YOUR RESULT (optional Google Form) =================== */
 function resultCard(){
   const S2 = window.SITE, url = S2.RESULT_URL; if (!url) return '';
@@ -351,6 +382,7 @@ function resultCard(){
 
 /* =================== actions =================== */
 function act(name, el){
+  if (name === 'recapfocus' || name === 'recapok'){ const st = St.state; st.meta.recapAt = St.ymd(); if (name === 'recapfocus'){ st.focus = { k: el.dataset.k, until: St.ymd(St.addDays(new Date(), 7)) }; Ad.invalidate(); A.toast(`Your plan leans toward ${SHORT(el.dataset.k).toLowerCase()} this week, starting tomorrow.`); } St.save(); A.route(); return true; }
   if (name === 'lgtest'){ if (lg && !lg.saved) readLogInputs(); const t = el.dataset.t; if (!lg || lg.test !== t){ const keep = lg && !lg.saved ? { rw: lg.rw, math: lg.math, date: lg.date } : {}; lg = Object.assign(newLog(t), keep); } try { history.replaceState(null, '', '#/log?t=' + t); } catch(e){} A.route(); return true; }
   if (name === 'lgq'){ readLogInputs(); const id = el.dataset.m + ':' + el.dataset.q; if (lg.picks[id]) delete lg.picks[id]; else lg.picks[id] = { k: el.dataset.m.startsWith('RW') ? guessRW(+el.dataset.q) : 'Math', cause: '' }; const y = window.scrollY; A.route(); window.scrollTo(0, y); return true; }
   if (name === 'lgplus' || name === 'lgminus'){ readLogInputs(); const k = el.dataset.k; lg.counts[k] = Math.max(0, (lg.counts[k] || 0) + (name === 'lgplus' ? 1 : -1)); const y = window.scrollY; A.route(); window.scrollTo(0, y); return true; }
@@ -379,5 +411,5 @@ document.addEventListener('input', e => {
 H.tutor = () => { const m = /[?&]add=([^&]+)/.exec(location.hash); if (m) tutorAdd({ add: decodeURIComponent(m[1]) }); };
 window.addEventListener('load', moveBanner); if (document.readyState === 'complete') setTimeout(moveBanner, 0);
 
-window.App3 = { act, onTrack, regReminder, dashboard, weekSummary, resultCard, shareCode, guessRW, suggestFor };
+window.App3 = { recapCard, act, onTrack, regReminder, dashboard, weekSummary, resultCard, shareCode, guessRW, suggestFor };
 })();
