@@ -13,15 +13,20 @@ const plural = (n, w, ws) => `${n} ${n === 1 ? w : (ws || w + 's')}`;
 
 /* ============ small UI helpers ============ */
 let toastT;
-function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200); }
+function toast(msg, undo){
+  const t = $('#toast'); t.textContent = msg; t.classList.toggle('act', !!undo);
+  if (undo){ const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Undo'; b.onclick = () => { t.classList.remove('on', 'act'); undo(); }; t.appendChild(b); }
+  t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on', 'act'), undo ? 8000 : Math.max(3200, msg.length * 55));
+}
 function modal(title, html, onPick){
-  const m = $('#modal'); m.hidden = false;
+  const m = $('#modal'); m.hidden = false; $('#toast').classList.remove('on', 'act');
   m.innerHTML = `<div class="md-back" data-m="close"></div><div class="md" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="md-h"><h2>${esc(title)}</h2><button class="x" data-m="close" aria-label="Close">✕</button></div><div class="md-b">${html}</div></div>`;
   m.onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; const v = b.dataset.m;
     const vals = {}; m.querySelectorAll('input[id],select[id],textarea[id]').forEach(el => { vals[el.id] = el.type === 'checkbox' ? el.checked : el.value; });
     shut(); if (v !== 'close' && onPick) onPick(v, vals); };
   const back = document.activeElement, shut = () => { m.hidden = true; m.innerHTML = ''; m.onkeydown = null; if (back && back.isConnected && back.focus) back.focus({ preventScroll: true }); };
-  m.onkeydown = e => { if (e.key === 'Escape'){ e.stopPropagation(); shut(); } };
+  m.onkeydown = e => { if (e.key === 'Escape'){ e.stopPropagation(); shut(); }
+    if (e.key === 'Tab'){ const f = $$('button:not(:disabled),a[href],input,select,textarea,summary', m).filter(x => x.offsetParent), a = f[0], z = f[f.length - 1]; if (!a) return; if (e.shiftKey && document.activeElement === a){ e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z){ e.preventDefault(); a.focus(); } } };      // Tab stays inside the box
   const f = m.querySelector('button,input,textarea,select'); if (f) setTimeout(() => f.focus(), 30);
 }
 async function copy(text, okMsg){
@@ -59,7 +64,7 @@ function poolLabel(section, pool){
   if (pool === 'saved') return 'saved questions';
   if (pool === 'hand') return 'hand-written math';
   if (pool === 'fig') return 'figures and graphs';
-  return (St.SHORT[pool] || pool).toLowerCase();
+  return St.SHORT[pool] || pool;
 }
 function startGym(section, pool, n, mode){
   const items = Ss.pick(section, pool, n);
@@ -87,6 +92,14 @@ function startModule(section){
 
 /* ============ router ============ */
 const ROUTES = {};
+let counted = null, pendingTask = null;      // pendingTask: the plan task that was just started, until it's finished
+/* draw the current page again without losing your place: same scroll position, same open "Why and how" boxes, same focused button */
+function refresh(){
+  const y = window.scrollY, open = $$('.task[data-key] details.how[open]').map(d => d.closest('.task').dataset.key), a = document.activeElement, li = a && a.closest && a.closest('.task[data-key]'), foc = li ? [li.dataset.key, a.matches('input') ? 'input' : 'button'] : null;
+  route();
+  $$('.task[data-key]').forEach(x => { if (open.includes(x.dataset.key)){ const d = $('details.how', x); if (d) d.open = true; } if (foc && x.dataset.key === foc[0]){ const f = $(foc[1], x); if (f) f.focus({ preventScroll: true }); } });
+  window.scrollTo(0, y);
+}
 function route(){
   if (Ss.guardBack()) return;
   if (window.Adapt) window.Adapt.invalidate();
@@ -101,13 +114,15 @@ function route(){
     a.classList.toggle('on', on); if (on && a.tagName === 'A') a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   closeMore();
   document.body.classList.toggle('no-chrome', false);
-  try { main.innerHTML = liveBar(name) + (fn(parts.slice(1), params) || ''); }
+  if ((name === 'today' || name === 'calendar') && !Ss.active) pendingTask = null;      // back at the list: whatever was started isn't running any more
+  try { main.innerHTML = liveBar(name) + taskBar(name) + (fn(parts.slice(1), params) || ''); }
   catch(e){ console.error(e); main.innerHTML = `<section class="page"><h1>Something went wrong</h1><p>${esc(e.message)}</p><p><a href="#/">Go home</a></p></section>`; }
   window.scrollTo(0, 0);
   if (params.open){ const el = document.getElementById(params.open) || document.getElementById('gl-' + params.open) || document.getElementById('pb-' + params.open); if (el){ if (el.tagName === 'DETAILS') el.open = true; setTimeout(() => { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2200); }, 60); } }
   afterRender(name);
   if (params.find && window.Search) window.Search.findOnPage(params.find);
-  if (window.goatcounter && window.goatcounter.count) try { window.goatcounter.count({ path: '/' + (parts.join('/') || '') }); } catch(e){}
+  const at = '/' + (parts.join('/') || '');
+  if (at !== counted){ counted = at; if (window.goatcounter && window.goatcounter.count) try { window.goatcounter.count({ path: at }); } catch(e){} }      // redrawing the same page isn't a new visit
   document.title = (pageTitle || SITE.SITE_NAME) + (pageTitle ? ' · ' + SITE.SITE_NAME : ' · Free Digital SAT prep');
   pageTitle = '';
 }
@@ -116,6 +131,11 @@ function liveBar(name){
   const o = Ss.live(); if (!o) return '';
   const done = o.items.filter(it => (it.choice != null && it.choice !== '') || it.dk).length, tot = o.total || o.items.length, test = !!o.resume;
   return `<div class="livebar"><div><b>Unfinished: ${esc(o.title)}</b><span>${done} of ${tot} answered${o.limit ? ` · ${mmss(Math.max(0, o.limit - o.used))} left` : ''} · saved ${ago(o.at)}</span></div><button class="btn sm pri" data-act="livego">Continue</button>${done && !test ? '<button class="btn sm ghost" data-act="liveend">See results</button>' : ''}<button class="lnk" data-act="livedrop">Discard</button></div>`;
+}
+/* reading tasks (a Learn page, the mistake log) have no finish line of their own, so they get a "Done" button that ticks the task and goes back */
+function taskBar(name){
+  const t = pendingTask; if (!t || !['learn', 'mistakes', 'share', 'scores'].includes(name) || St.state.done[t.key]) return '';
+  return `<div class="taskbar" role="region" aria-label="Your task"><span><b>Your task:</b> ${esc(t.t)}</span><button class="btn sm pri" data-act="taskdone">Done</button><button class="lnk" data-act="taskback">Back</button></div>`;
 }
 let pageTitle = '';
 const afterHooks = {};
@@ -153,6 +173,7 @@ ROUTES.home = () => {
   ${tot.n ? `<p class="hero-stat">${plural(tot.n, 'question')} answered · ${pct(tot.r, tot.n)}% right${St.streak() ? ` · ${St.streak()}-day streak` : ''}</p>` : hasPlan ? '' : `<p class="hero-stat"><a href="#/practice">Or just practice</a></p>`}
   </div></section>
   <section class="page">
+  ${!hasPlan && !tot.n && (navigator.standalone || matchMedia('(display-mode: standalone)').matches) ? `<div class="callout"><b>Used this site in your browser before?</b> Your progress is still there, safe. On iPhone and iPad this Home Screen version keeps its own copy, so it starts empty. In Safari, open <b>My data → Copy a backup code</b>, then <a href="#/me">paste it here</a>.</div>` : ''}
   <h2 class="center">Three ideas that matter most</h2>
   <div class="three"><div><b>1</b><h3>Practice tests measure you. Review moves you.</h3><p>Taking test after test without reviewing them keeps your score flat. Write why you missed each question before you read the explanation.</p></div>
   <div><b>2</b><h3>Every repeated mistake becomes a rule.</h3><p>Most lost points come from the same few traps. Name each one and check it every time.</p></div>
@@ -310,16 +331,22 @@ const doneAt = v => v && v.at ? v.at : v;               // ticked-task records: 
 /* how far through the current plan: tasks due so far that are ticked (bonus tasks don't count against you) */
 function planCounts(p){
   const today = St.ymd(), end = p.testDate < today ? p.testDate : today;
-  let due = 0, done = 0, mins = 0, d = St.parseYmd(p.start);
+  let due = 0, done = 0, skipped = 0, d = St.parseYmd(p.start);
   for (let i = 0; i < 800 && St.ymd(d) <= end; i++, d = St.addDays(d, 1)){
-    for (const t of P.tasksFor(p, St.ymd(d))){ if (t.bonus) continue; due++; if (St.state.done[t.key]){ done++; mins += t.mins || 0; } }
+    const c = countDay(P.tasksFor(p, St.ymd(d))); due += c.due; done += c.done; skipped += P.isDayOff(St.ymd(d)) ? 0 : c.skipped;
   }
   const I = P.info(p), dayNo = Math.max(1, St.daysBetween(St.parseYmd(p.start), St.parseYmd(today)) + 1);
-  return { due, done, mins, dayNo, totalDays: I.totalDays + 1 };
+  return { due, done, skipped, off: Object.keys(St.state.skip).filter(k => k.endsWith(':*') && k.slice(0, 10) >= p.start && k.slice(0, 10) <= end).length, dayNo, totalDays: I.totalDays + 1 };
+}
+/* tasks that count for one day. Skipped on purpose = not owed. Bonus tasks never count against you, and a catch-up is the same task as the one it stands for. */
+function countDay(ts){
+  let due = 0, done = 0, skipped = 0;
+  for (const t of ts){ const d = !!St.state.done[t.key]; if (t.bonus || (P.keyType(t.key) === 'catch' && (t.orig || !d))) continue; if (!d && P.isSkipped(t.key)){ skipped++; continue; } due++; if (d) done++; }
+  return { due, done, skipped };
 }
 function planProgressLine(p, onCal){
   const c = planCounts(p), pct = c.due ? Math.round(c.done / c.due * 100) : 0;
-  return `<div class="planprog" id="planProg"><div><b>Day ${Math.min(c.dayNo, c.totalDays)} of ${c.totalDays}</b> · ${c.done} of ${plural(c.due, 'task')} done so far (${pct}%)</div><div class="ppbar"><i style="width:${pct}%"></i></div>${onCal ? '' : '<a href="#/calendar">See your full calendar →</a>'}</div>`;
+  return `<div class="planprog" id="planProg"><div><b>Day ${Math.min(c.dayNo, c.totalDays)} of ${c.totalDays}</b> · ${c.done} of ${plural(c.due, 'task')} done so far (${pct}%)${c.skipped || c.off ? ` <span class="muted">· ${[c.skipped ? c.skipped + ' skipped' : '', c.off ? plural(c.off, 'day') + ' off' : ''].filter(Boolean).join(', ')} on purpose, not counted as missed</span>` : ''}</div><div class="ppbar"><i style="width:${pct}%"></i></div>${onCal ? '' : '<a href="#/calendar">See your full calendar →</a>'}</div>`;
 }
 function pastPlans(){
   const ps = St.state.plans || []; if (!ps.length) return '';
@@ -347,9 +374,9 @@ ROUTES.calendar = (parts, params) => {
   const cell = date => {
     const ds = St.ymd(date), inPlan = ds >= p.start && ds <= p.testDate;
     if (!inPlan) return `<span class="cd out">${date.getDate()}</span>`;
-    const ts = P.tasksFor(p, ds).filter(t => !t.bonus), dn = ts.filter(t => St.state.done[t.key]).length;
+    const ts = P.tasksFor(p, ds).filter(t => !t.bonus), live = ts.filter(t => St.state.done[t.key] || !P.isSkipped(t.key)), dn = live.filter(t => St.state.done[t.key]).length;
     const mark = ds === p.testDate ? '<i class="mk test" title="Test day">★</i>' : fullSet[ds] ? '<i class="mk full" title="Full practice test">T</i>' : ds === I.dress ? '<i class="mk full" title="Dress rehearsal">D</i>' : '';
-    const state = !ts.length ? 'rest' : dn === ts.length ? 'all' : dn ? 'some' : ds < today ? 'missed' : '';
+    const state = P.isDayOff(ds) && !dn ? 'off' : !ts.length ? 'rest' : !live.length ? 'off' : dn === live.length ? 'all' : dn ? 'some' : ds < today ? 'missed' : '';
     return `<a class="cd ${state}${mark && ds !== p.testDate ? ' ft' : ''}${ds === today ? ' now' : ''}${ds === sel ? ' sel' : ''}" href="#/calendar?d=${ds}" aria-label="${St.fmtDate(ds, { weekday:'long', month:'long', day:'numeric' })}">${date.getDate()}${mark}</a>`;
   };
   const grids = months.map(mo => {
@@ -362,20 +389,22 @@ ROUTES.calendar = (parts, params) => {
   const selIn = sel >= p.start && sel <= p.testDate;
   const ts = (selIn ? P.tasksFor(p, sel) : []).concat(assignmentTasks(sel));
   const keys = new Set(ts.map(t => t.key));
-  const extra = Object.entries(St.state.done).filter(([k]) => k.startsWith(sel + ':') && !keys.has(k)).map(([, v]) => v);
+  const extra = Object.entries(St.state.done).filter(([k, v]) => k.startsWith(sel + ':') && !keys.has(k) && !St.state.moves[k] && !(v && v.via)).map(([, v]) => v);
   const ph = P.phaseOf(p, sel);
   const dayPanel = `<section class="daypanel" id="dayPanel"><h2>${St.fmtDate(sel, { weekday:'long', month:'long', day:'numeric' })}${sel === today ? ' <small class="pill">today</small>' : ''}</h2>
     <p class="muted">${!selIn ? '' : sel === p.testDate ? 'Test day. Good luck!' : `${P.PHASE_NAMES[ph] || ''}${P.PHASE_GOALS[ph] ? ' · ' + P.PHASE_GOALS[ph] : ''}`}</p>
-    ${ts.length ? `<ul class="tasks">${ts.map(taskRow).join('')}</ul>` : selIn ? '<p>A rest day: nothing planned.</p>' : `<p>This day is outside your plan (it runs ${St.fmtDate(p.start, { month:'short', day:'numeric' })} to ${St.fmtDate(p.testDate, { month:'short', day:'numeric' })}).</p>`}
-    ${extra.length ? `<h4>Also done that day (from an earlier version of your plan)</h4><ul class="plain-list">${extra.map(v => `<li>✓ ${esc(v.t || 'A task')}</li>`).join('')}</ul>` : ''}
-    ${sel > today ? `<p class="muted small">This day is a preview. ${ts.some(t => t.sec) ? 'Its question levels are a forecast that assumes you keep improving, and the topics shift toward whatever you miss. ' : ''}You can still start a task early or tick it off.</p>` : ''}
+    ${selIn && P.isDayOff(sel) ? dayOffBox(sel) : ''}${ts.length ? taskList(ts, sel) : selIn ? movedLines(p, sel) ? '<p>Nothing left on this day.</p>' : P.isDayOff(sel) ? '' : '<p>A rest day: nothing planned.</p>' : `<p>This day is outside your plan (it runs ${St.fmtDate(p.start, { month:'short', day:'numeric' })} to ${St.fmtDate(p.testDate, { month:'short', day:'numeric' })}).</p>`}
+    ${selIn ? movedLines(p, sel) : ''}
+    ${extra.length ? `<h4>Also done that day</h4><ul class="plain-list">${extra.map(v => `<li>✓ ${esc(v.t || 'A task')}</li>`).join('')}</ul>` : ''}
+    ${sel > today ? `<p class="muted small">This day is a preview. ${ts.some(t => t.sec) ? 'Its question levels are a forecast that assumes you keep improving, and the topics shift toward whatever you miss. ' : ''}You can still start a task early, tick it off, or move it.</p>` : ''}
+    ${selIn && sel >= today && sel < p.testDate && ts.some(t => !t.from && !St.state.done[t.key] && !P.isSkipped(t.key) && canArrange(t)) ? `<p><button class="lnk" data-act="daymenu" data-ds="${sel}">${P.testOn(p, sel) ? 'Can\'t take the test this day?' : sel === today ? 'Can\'t study today?' : 'Can\'t study this day?'}</button></p>` : ''}
     <div class="row"><a class="btn ghost sm" href="#/calendar?d=${St.ymd(St.addDays(St.parseYmd(sel), -1))}">← Previous day</a><a class="btn ghost sm" href="#/calendar?d=${St.ymd(St.addDays(St.parseYmd(sel), 1))}">Next day →</a>${sel !== today ? '<a class="btn ghost sm" href="#/calendar">Back to today</a>' : ''}</div></section>`;
-  return `<section class="page"><h1>Your calendar</h1><p class="lede">Every day of your plan, from the start to test day. Tap any day to see its tasks.</p>
+  return `<section class="page"><h1>Your calendar</h1><p class="lede">Every day of your plan, from the start to test day. Tap any day to see its tasks. To change one, open its day and press <b>Skip or move</b>.</p>
   ${planProgressLine(p, true)}
-  <div class="calwrap"><div class="cal">${grids}<p class="legend"><span><span class="cd all mini"></span> all done</span><span><span class="cd some mini"></span> some done</span><span><span class="cd missed mini"></span> not done</span><span><span class="cd rest mini"></span> rest day</span><span><i class="mk full">T</i> full practice test</span><span><i class="mk full">D</i> dress rehearsal</span><span><i class="mk test">★</i> test day</span></p></div>${dayPanel}</div>
+  <div class="calwrap"><div class="cal">${grids}<p class="legend"><span><span class="cd all mini"></span> all done</span><span><span class="cd some mini"></span> some done</span><span><span class="cd missed mini"></span> not done</span><span><span class="cd rest mini"></span> rest day</span><span><span class="cd off mini"></span> skipped or day off</span><span><i class="mk full">T</i> full practice test</span><span><i class="mk full">D</i> dress rehearsal</span><span><i class="mk test">★</i> test day</span></p></div>${dayPanel}</div>
   <div class="row"><button class="btn sm" data-act="ics">Add test dates to my calendar app (.ics)</button><a class="btn sm ghost" href="#/start">Edit your plan</a></div>
   ${window.App3 ? window.App3.pathCard(false) : ''}
-  <p class="muted small">Past days and today keep the list you were shown. Future days are a preview: they change as you practice.</p></section>`;
+  <p class="muted small">Past days and today keep the list you were shown. Future days are a preview: they change as you practice. Tasks you moved stay exactly as they were when you moved them.</p></section>`;
 };
 afterHooks.calendar = () => { if (/[?&]d=/.test(location.hash) && innerWidth < 900){ const el = document.getElementById('dayPanel'); if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); } };
 
@@ -385,22 +414,119 @@ function howBlock(t){
   const st = window.HowTo && window.HowTo.steps(t), has = st && st.length, rs = window.HowTo ? window.HowTo.reasons(t) : []; if (!has && !t.why) return '';
   return `<details class="how"><summary>Why and how</summary>${t.why ? `<p class="why">${esc(t.why)}</p>` : ''}${has ? `<b class="how-h">What to do</b><ol>${st.map(x => `<li>${x}</li>`).join('')}</ol>` : ''}${rs.length ? `<b class="how-h">Why it's done this way</b><dl class="whys">${rs.map(([q, a]) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join('')}</dl>` : ''}</details>`;
 }
-function taskRow(t){
-  const done = !!St.state.done[t.key];
-  const btn = t.launch ? `<button class="btn sm ${done ? 'ghost' : 'pri'}" data-launch="${esc(t.launch)}" data-task="${esc(t.key)}" data-tt="${esc(t.text.slice(0, 140))}" data-tm="${t.mins || 0}">Start</button>` : t.ext ? `<a class="btn sm ${done ? 'ghost' : 'pri'}" href="${esc(t.ext)}" target="_blank" rel="noopener">Open ↗</a>` : '';
-  return `<li class="task${done ? ' done' : ''}${t.bonus ? ' bonus' : ''}"><label class="tk"><input type="checkbox" data-done="${esc(t.key)}" data-t="${esc(t.text.slice(0, 140))}" data-m="${t.mins || 0}" ${done ? 'checked' : ''}><span>${esc(t.text)}${t.mins ? ` <small>${t.mins} min</small>` : ''}${t.bonus ? ' <small class="pill">bonus</small>' : ''}</span></label>${btn}${howBlock(t)}</li>`;
+/* one task. ds = the day it's shown on */
+const canArrange = t => !/^(test|pack)$/.test(P.keyType(t.key)) || /^as:/.test(t.key);      // test day and the night-before list stay where they are
+const dayWord = ds => { const n = St.daysBetween(new Date(), St.parseYmd(ds)); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : St.fmtDate(ds); };
+function taskRow(t, ds){
+  const done = !!St.state.done[t.key], skipped = !done && P.isSkipped(t.key), quiet = done || skipped;
+  const btn = t.launch ? `<button class="btn sm ${quiet ? 'ghost' : 'pri'}" data-launch="${esc(t.launch)}" data-task="${esc(t.key)}" data-tt="${esc(t.text.slice(0, 140))}" data-tm="${t.mins || 0}"${t.orig ? ` data-torig="${esc(t.orig)}"` : ''}>Start</button>` : t.ext ? `<a class="btn sm ${quiet ? 'ghost' : 'pri'}" href="${esc(t.ext)}" target="_blank" rel="noopener">Open ↗</a>` : '';
+  const ctl = skipped ? `<button class="lnk tmove" data-act="unskip" data-key="${esc(t.key)}" data-ds="${ds}">Undo skip</button>` : !done && canArrange(t) ? `<button class="lnk tmove" data-act="taskmenu" data-key="${esc(t.key)}" data-ds="${ds}" aria-label="Skip or move: ${esc(t.text.slice(0, 80))}">Skip or move</button>` : '';
+  return `<li class="task${done ? ' done' : ''}${skipped ? ' skipped' : ''}${t.bonus ? ' bonus' : ''}" data-key="${esc(t.key)}"><label class="tk"><input type="checkbox" data-done="${esc(t.key)}" data-t="${esc(t.text.slice(0, 140))}" data-m="${t.mins || 0}"${t.orig ? ` data-orig="${esc(t.orig)}"` : ''} ${done ? 'checked' : ''}><span>${esc(t.text)}${t.mins ? ` <small class="nowrap">${t.mins} min</small>` : ''}${t.bonus ? ' <small class="pill">bonus</small>' : ''}${skipped ? ' <small class="pill skp">skipped</small>' : ''}${t.from ? ` <small class="pill">moved from ${esc(dayWord(t.from))}</small>` : ''}</span></label>${btn}<div class="tfoot">${howBlock(t) || '<span></span>'}${ctl}</div></li>`;
+}
+/* a day off hides its own tasks; anything already ticked, or moved here on purpose, still shows */
+function taskList(ts, ds){ const show = P.isDayOff(ds) ? ts.filter(t => St.state.done[t.key] || !P.isSkipped(t.key)) : ts; return show.length ? `<ul class="tasks">${show.map(t => taskRow(t, ds)).join('')}</ul>` : ''; }
+function dayOffBox(ds){ const td = ds === St.ymd(); return `<div class="empty dayoff"><h3>Day off</h3><p>You took ${td ? 'today' : 'this day'} off on purpose. It doesn't count as missed, it doesn't break your streak, and nothing carries over.</p><button class="btn sm" data-act="undayoff" data-ds="${ds}">Undo: bring ${td ? 'today\'s' : 'its'} tasks back</button></div>`; }
+/* where tasks that left this day went */
+function movedLines(p, ds){
+  const rows = P.movedFrom(p.id, ds).map(m => ({ t: m.t.text, to: m.to, key: m.key, done: !!St.state.done[m.key] }));
+  const tm = p.testMoves && p.testMoves[ds]; if (tm) rows.unshift({ t: testName(P.testOn(p, tm.to), p), to: tm.to, test: true });
+  if (!rows.length) return '';
+  return `<ul class="movedl" aria-label="Moved to another day">${rows.map(r => `<li><span aria-hidden="true">↪</span> <span>${esc(r.t.length > 90 ? r.t.slice(0, 88) + '…' : r.t)} <b>moved to <a href="#/calendar?d=${r.to}">${esc(dayWord(r.to))}</a></b>${r.done ? ' ✓ done' : ''}${!r.done && (!r.test || ds >= St.ymd()) ? ` · <button class="lnk" data-act="moveback" data-ds="${ds}" ${r.test ? `data-test="${r.to}"` : `data-key="${esc(r.key)}"`}>Bring it back</button>` : ''}</span></li>`).join('')}</ul>`;
+}
+const srcName = (src, bb) => src === 'bluebook' ? `Bluebook Practice Test ${bb}` : /^mock/.test(src || '') ? `Practice test ${src.slice(-1)} on this site` : src === 'princeton' ? 'The Princeton Review test' : src === 'modules' ? 'The timed modules' : 'The Question Bank test';
+function testName(o, p){ if (!o) return 'The full practice test'; if (o.dress){ const I = P.info(p); return 'Your dress rehearsal' + (I.dressTest ? ` (Practice Test ${I.dressTest})` : ''); } return srcName(o.f.src, o.f.bb); }
+
+/* ---- skip or move: one small menu for a task, one for a whole day ---- */
+function findTask(key, ds){ const p = St.state.plan; return (p ? P.tasksFor(p, ds) : []).concat(assignmentTasks(ds)).find(t => t.key === key); }
+const pidOf = key => /^as:/.test(key) ? key.split(':').slice(0, 2).join(':') : (St.state.plan || {}).id;
+function dayChips(ds, test){
+  const p = St.state.plan, out = [], today = St.ymd();
+  // the days around the one you're looking at: from today for today or a past day, from 3 days before for a future one
+  const from = Math.max(0, St.daysBetween(new Date(), St.parseYmd(ds)) - 3);
+  for (let i = from; i < from + 10 && out.length < 7; i++){
+    const d = St.ymd(St.addDays(St.parseYmd(today), i)); if (d === ds) continue; if (p && d >= p.testDate) break;
+    const has = p && P.testOn(p, d), mins = p ? P.minsOn(p, d) : 0, no = test && !P.testSlot(p, d);
+    out.push(`<button class="mvday" data-m="to:${d}" ${no ? 'disabled' : ''}><b>${i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : St.fmtDate(d)}</b><small>${has ? 'full test that day' : p && P.isDayOff(d) ? 'day off' : no ? 'too close to your SAT' : mins ? mins + ' min planned' : 'nothing planned'}</small></button>`);
+  }
+  return `<div class="mvdays">${out.join('')}</div>`;
+}
+const otherDate = () => { const p = St.state.plan; return `<div class="row mvother"><label>Another date <input type="date" id="mvDate" min="${St.ymd()}" ${p ? `max="${St.ymd(St.addDays(St.parseYmd(p.testDate), -1))}"` : ''}></label><button class="btn sm" data-m="date">Move to that date</button></div>`; };
+function pickedDay(v, vals, test){
+  const p = St.state.plan; if (v.startsWith('to:')) return v.slice(3); const d = vals.mvDate;
+  if (!d){ toast('Pick a date first.'); return null; }
+  if (d < St.ymd()){ toast('That date has already passed. Pick today or later.'); return null; }
+  if (p && d >= p.testDate){ toast('That\'s on or after your test date. Pick an earlier day.'); return null; }
+  if (test && !P.testSlot(p, d)){ toast('A full test can\'t go there: that day already has one, or it\'s too close to your SAT.'); return null; }
+  return d;
+}
+function taskMenu(key, ds){
+  const t = findTask(key, ds), p = St.state.plan; if (!t) return refresh();
+  const ty = P.keyType(key), test = /^(full|dress|dressm)$/.test(ty) && !t.from && !/^as:/.test(key);
+  modal(test ? 'Skip or move this test' : 'Skip or move this task', `<p class="mv-t">${esc(t.text)}</p>
+    <h3>Move it to another day</h3>${test ? '<p class="muted small">Its review and logging move with it. The new day\'s usual tasks make room for the test, and the day it leaves becomes a normal day. Your other tests stay where they are.</p>' : ''}
+    ${dayChips(ds, test)}${otherDate()}
+    <h3>Or skip it on purpose</h3><p class="muted small">${test ? 'The test stays unused, so you can still take it any time.' : 'It won\'t count as missed and it won\'t come back.'} You can undo this.</p>
+    <div class="row"><button class="btn" data-m="skip">Skip this ${test ? 'test' : 'task'}</button></div>
+    ${test || t.bonus ? '' : '<p class="muted small mv-n"><b>Not sure?</b> Close this and leave it unticked. If it\'s the most useful thing you missed, it comes back on your next study day as a catch-up.</p>'}`, (v, vals) => {
+      if (v === 'skip') return skipTask(t, ds);
+      const to = pickedDay(v, vals, test); if (!to || to === ds) return;
+      if (test){ if (P.moveTest(p, ds, to)){ if (window.Adapt) window.Adapt.invalidate(); refresh(); toast(`Test moved to ${dayWord(to)}.`, () => { P.moveTest(p, to, ds); refresh(); }); } return; }
+      const pid = pidOf(key); P.moveTask(t, pid, ds, to); refresh(); toast(`Moved to ${dayWord(to)}.`, () => { P.moveTask(t, pid, to, ds); refresh(); });
+    });
+}
+/* skipping a test skips its review and logging too */
+function skipTask(t, ds){
+  const st = St.state, ty = P.keyType(t.key), day = t.key.slice(0, 10), group = ty === 'full' ? ['full', 'review', 'score'] : /^dressm?$/.test(ty) ? ['dress', 'dressm', 'dressrev', 'score'] : null;
+  const list = findAll(ds), keys = group && !t.from ? group.map(k => day + ':' + k).filter(k => list.some(x => x.key === k)) : [t.key], put = [];
+  for (const k of keys){ if (st.done[k]) continue; const x = list.find(y => y.key === k) || t; st.skip[k] = { at: new Date().toISOString(), t: x.text.slice(0, 140), m: x.mins || 0 }; put.push(k); }
+  St.save(); refresh(); toast(group ? 'Test skipped. It stays unused, so you can take it any time.' : 'Skipped. It won\'t count as missed.', () => { put.forEach(k => { delete st.skip[k]; }); St.save(); refresh(); });
+}
+const findAll = ds => (St.state.plan ? P.tasksFor(St.state.plan, ds) : []).concat(assignmentTasks(ds));
+function dayMenu(ds){
+  const p = St.state.plan, st = St.state; if (!p) return;
+  if (P.testOn(p, ds)) return taskMenu(ds + (P.testOn(p, ds).dress ? ':dress' : ':full'), ds);
+  const left = () => P.tasksFor(p, ds).filter(t => !st.done[t.key] && !P.isSkipped(t.key) && canArrange(t)), n = left().length, mins = left().reduce((a, t) => a + (t.mins || 0), 0), name = ds === St.ymd() ? 'today' : St.fmtDate(ds, { weekday: 'long', month: 'short', day: 'numeric' });
+  modal(`Can't study ${name}?`, `<h3>Only have a little time?</h3><p class="muted small">Your list gets rebuilt to fit.</p><div class="row">${[20, 30, 45].filter(m => m < P.budgetFor(p, ds)).map(m => `<button class="btn sm" data-m="mins:${m}">${m} minutes</button>`).join('') || '<span class="muted small">This day is already as short as it gets.</span>'}</div>
+    <h3>Move what's left to another day</h3><p class="muted small">${plural(n, 'task')}, about ${mins} minutes, on top of what that day already has.</p>${dayChips(ds)}${otherDate()}
+    <h3>Take the day off</h3><p class="muted small">Doesn't count as missed, doesn't break your streak, and nothing carries over. One day off won't change your score.</p><div class="row"><button class="btn" data-m="off">Take ${ds === St.ymd() ? 'today' : 'the day'} off</button></div>`, (v, vals) => {
+      const offKey = ds + ':*';
+      if (v.startsWith('mins:')){ const was = st.dayMins[ds]; st.dayMins[ds] = +v.slice(5); St.save(); refresh(); toast(`The list now fits ${v.slice(5)} minutes.`, () => { if (was) st.dayMins[ds] = was; else delete st.dayMins[ds]; St.save(); refresh(); }); return; }
+      if (v === 'off'){ st.skip[offKey] = { at: new Date().toISOString(), t: 'Day off', m: 0 }; St.save(); refresh(); toast('Day off. Rest well.', () => { delete st.skip[offKey]; St.save(); refresh(); }); return; }
+      const to = pickedDay(v, vals); if (!to || to === ds) return;
+      const L = left(); L.forEach(t => P.moveTask(t, p.id, ds, to));
+      const mark = ds > St.ymd() && !st.skip[offKey]; if (mark){ st.skip[offKey] = { at: new Date().toISOString(), t: 'Day off', m: 0, mv: L.map(t => t.key) }; St.save(); }      // a future day is rebuilt from scratch, so close it too
+      refresh(); toast(`${plural(L.length, 'task')} moved to ${dayWord(to)}.`, () => { L.forEach(t => P.moveTask(t, p.id, to, ds)); if (mark) delete st.skip[offKey]; St.save(); refresh(); });
+    });
+}
+/* a full test whose day went by: took it, move it, or let it go */
+function missedTestCard(p){
+  const m = P.missedTest(p); if (!m) return '';
+  const nm = m.dress ? 'your dress rehearsal' : srcName(m.src, m.bb).replace(/^The /, 'the '), day = St.fmtDate(m.ymd, { weekday: 'long', month: 'short', day: 'numeric' });
+  return `<div class="coach big missedt"><div><b>Did you take ${esc(nm)} on ${esc(day)}?</b><p>If you did, log it so your misses turn into practice. If not, pick a new day or skip it. The test stays unused either way, so you haven't lost anything.</p></div>
+    <div class="row"><button class="btn sm pri" data-act="mtdone" data-ds="${m.ymd}">Yes, I took it</button><button class="btn sm" data-act="taskmenu" data-key="${m.key}" data-ds="${m.ymd}">Move it</button><button class="btn sm ghost" data-act="mtskip" data-key="${m.key}" data-ds="${m.ymd}">Skip it</button></div></div>`;
+}
+/* how the page works: open the first time, one line after that */
+function howPage(){
+  const seen = !!St.state.settings.seenToday;
+  if (!seen) return `<div class="howpage new"><b>New here?</b><ul>
+    <li><b>Start</b> opens the task here and ticks it when you finish. <b>Open ↗</b> goes to another site, so come back and tick the box yourself.</li>
+    <li>Not sure what to do? <b>Why and how</b> has the exact steps.</li>
+    <li>Can't do one? <b>Skip or move</b> it. If you just leave it, the most useful one comes back next time.</li></ul><button class="btn sm pri" data-act="seentoday">Got it</button></div>`;
+  return `<details class="howpage"><summary>How this page works</summary><ul>
+    <li><b>Start</b> opens the task here and ticks it when you finish (reading tasks have a <b>Done</b> button at the top). <b>Open ↗</b> goes to another site (Bluebook, the Question Bank, Khan Academy): come back and tick the box yourself.</li>
+    <li><b>Why and how</b> under each task gives the exact steps and the reason for it.</li>
+    <li><b>Skip or move</b> puts a task on another day, or drops it on purpose. Busy all day? Press <b>Can't study today?</b> instead.</li>
+    <li><b>Didn't get to something?</b> Just leave it unticked. The most useful one comes back on your next study day, so nothing piles up.</li>
+    <li>Any order is fine, and everything saves by itself on this device. More answers: <a href="#/learn/faq">FAQ</a>.</li></ul></details>`;
 }
 function assignmentTasks(ds){
   const a = St.state.tutor.assignment; if (!a) return [];
   const off = St.daysBetween(St.parseYmd(a.start), St.parseYmd(ds));
-  return a.tasks.map((t, i) => ({ t, i })).filter(({ t }) => (t.d || 0) === off).map(({ t, i }) => ({ key: 'as:' + a.id + ':' + i, text: t.text, launch: t.launch, ext: t.ext, mins: t.mins }));
+  return P.arrange(a.tasks.map((t, i) => ({ t, i })).filter(({ t }) => (t.d || 0) === off).map(({ t, i }) => ({ key: 'as:' + a.id + ':' + i, text: t.text, launch: t.launch, ext: t.ext, mins: t.mins })), ds, 'as:' + a.id);
 }
 function upcomingAssign(as, today){
-  const off = St.daysBetween(St.parseYmd(as.start), St.parseYmd(today));
-  const next = as.tasks.map((t, i) => ({ t, i })).filter(({ t }) => (t.d || 0) > off).sort((x, y) => (x.t.d || 0) - (y.t.d || 0));
-  if (!next.length) return '<p class="muted">Nothing left from your tutor. Send them your progress code.</p>';
-  const d = next[0].t.d || 0, ds = St.ymd(St.addDays(St.parseYmd(as.start), d));
-  return `<p class="muted">Nothing for today. Next up, <b>${St.fmtDate(ds)}</b>:</p><ul>${next.filter(x => (x.t.d || 0) === d).map(x => `<li>${esc(x.t.text)}</li>`).join('')}</ul>`;
+  for (let i = 1; i < 120; i++){ const ds = St.ymd(St.addDays(St.parseYmd(today), i)), ts = assignmentTasks(ds); if (ts.length) return `<p class="muted">Nothing for today. Next up, <b>${St.fmtDate(ds)}</b>:</p><ul>${ts.map(x => `<li>${esc(x.text)}</li>`).join('')}</ul>`; }
+  return '<p class="muted">Nothing left from your tutor. <a href="#/share">Send them your progress</a>.</p>';
 }
 ROUTES.today = () => {
   pageTitle = 'Today';
@@ -422,26 +548,29 @@ ROUTES.today = () => {
     const nameOf = f => f.src === 'bluebook' ? `Bluebook Practice Test ${f.bb}` : /^mock/.test(f.src) ? 'this site\'s practice test ' + f.src.slice(-1) : f.src === 'princeton' ? 'the Princeton Review free test' : 'a Question Bank test you build';
     const nextT = nt ? `Next full test: <b>${nameOf(nt)}</b>, ${nt.ymd === today ? 'today' : St.fmtDate(nt.ymd, { weekday:'short', month:'short', day:'numeric' })}` : PI.dress && PI.dress >= today ? `Next full test: <b>your dress rehearsal</b>, ${St.fmtDate(PI.dress, { weekday:'short', month:'short', day:'numeric' })}` : '';
     top = `<p class="dayline">${left > 0 ? `<span><b class="dl-n">${left}</b> days to your SAT</span>` : left === 0 ? '<b>Test day.</b> Good luck. You\'ve done the work.' : 'Your test date has passed. <a href="#/scores">Log your score</a>, then <a href="#/start">plan the next one</a>.'}${nextT ? `<span>${nextT}</span>` : ''}</p>`;
-    const core = tasks.filter(t => !t.bonus), doneN = core.filter(t => st.done[t.key]).length, total = core.reduce((x, t) => x + (t.mins || 0), 0);
-    const budget = P.budgetFor(p, today), studyDay = core.length && !core.some(t => /:(full|dress|test|pack)$/.test(t.key));
+    const off = P.isDayOff(today), all = tasks.filter(t => !t.bonus), core = all.filter(t => st.done[t.key] || !P.isSkipped(t.key)), skipN = all.length - core.length, doneN = core.filter(t => st.done[t.key]).length, total = core.reduce((x, t) => x + (t.mins || 0), 0);
+    const budget = P.budgetFor(p, today), studyDay = core.length && !core.some(t => /:(full|dress|test|pack)$/.test(t.key)), moved = movedLines(p, today);
     const opts = [20, 30, 45, 60, 90, 120, 180].concat([20, 30, 45, 60, 90, 120, 180].includes(budget) ? [] : [budget]).sort((x, y) => x - y);
     const short = m => m < 60 ? m + ' min' : (m / 60) + ' h';
-    const chips = studyDay ? `<details class="timepick"><summary>Different time today?</summary><div class="timechips">${opts.map(m => `<button class="tchip${m === budget ? ' on' : ''}" data-act="daymins" data-m="${m}" aria-pressed="${m === budget}">${short(m)}</button>`).join('')}</div></details>` : '';
-    const sum = core.length ? `<div class="daysum"><span><b>${doneN} of ${core.length}</b> done · about <b>${total} min</b></span>${chips}</div>` : '';
+    const cant = core.some(t => !st.done[t.key] && canArrange(t)) && left > 0 ? `<button class="lnk cant" data-act="daymenu" data-ds="${today}">${P.testOn(p, today) ? 'Can\'t take it today?' : 'Can\'t study today?'}</button>` : '';
+    const chips = studyDay && !off ? `<details class="timepick"><summary>Different time today?</summary><div class="timechips">${opts.map(m => `<button class="tchip${m === budget ? ' on' : ''}" data-act="daymins" data-m="${m}" aria-pressed="${m === budget}">${short(m)}</button>`).join('')}</div></details>` : '';
+    const sum = core.length ? `<div class="daysum"><span><b>${doneN} of ${core.length}</b> done${skipN && !off ? ` · ${skipN} skipped` : ''} · about <b>${total} min</b></span><span class="dayctl">${chips}${cant}</span></div>` : '';
     const tomorrow = St.ymd(St.addDays(new Date(), 1));
-    const doneBox = core.length && doneN === core.length ? `<div class="donebox"><b>✓ Done for today.</b> That's about ${total} minutes of focused work, and it counts. Come back tomorrow for the next list.<div class="row"><button class="btn sm" data-act="keepgoing">Keep going: add one more task</button><a class="btn sm ghost" href="#/calendar?d=${tomorrow}">See tomorrow's list</a></div></div>` : '';
-    list = tasks.length ? `${sum}${studyDay && window.App3 ? window.App3.splitLine(tasks) : ''}${doneBox}<ul class="tasks">${tasks.map(taskRow).join('')}</ul>` : `<div class="empty"><h2>Rest day</h2><p>Nothing to do. Rest is part of the plan.</p>${Ss.comebacksDue() ? '<button class="btn sm" data-launch="comebacks:all:5">Feel like something light? 5 comebacks</button>' : ''}</div>`;
+    const more = `<div class="row"><button class="btn sm" data-act="keepgoing">Keep going: add one more task</button><a class="btn sm ghost" href="#/calendar?d=${tomorrow}">See tomorrow's list</a></div>`;
+    const doneBox = core.length && doneN === core.length ? `<div class="donebox"><b>✓ Done for today.</b> That's about ${total} minutes of focused work, and it counts. Come back tomorrow for the next list.${more}</div>`
+      : !off && !core.length && all.length ? `<div class="donebox plain"><b>Nothing left for today.</b> You skipped ${skipN === 1 ? 'the only task' : `all ${skipN} tasks`} on purpose, so nothing counts as missed. Changed your mind? Undo a skip below, or do one small task instead.${more}</div>` : '';
+    list = `${off ? dayOffBox(today) : ''}${tasks.length ? `${sum}${studyDay && !off && window.App3 ? window.App3.splitLine(tasks) : ''}${doneBox}${taskList(tasks, today)}` : off ? '' : moved ? `<div class="empty"><h2>Nothing left today</h2><p>You moved today's tasks to another day.</p>${more.replace('Keep going: add one more task', 'Do one small task anyway')}</div>` : `<div class="empty"><h2>Rest day</h2><p>Nothing to do. Rest is part of the plan, and it doesn't break your streak.</p>${Ss.comebacksDue() ? '<button class="btn sm" data-launch="comebacks:all:5">Feel like something light? 5 comebacks</button>' : ''}</div>`}${moved}`;
     lower = `${planProgressLine(p)}${window.App3 ? window.App3.onTrack(true) : ''}${window.App3 ? window.App3.levelLine() : ''}<p class="muted small"><b>${P.PHASE_NAMES[ph]}:</b> ${P.PHASE_GOALS[ph]}</p>`;
   }
   const asBlock = as ? `<section class="assign"><h2>From your tutor: ${esc(as.title || 'Assignment')}</h2>${as.note ? `<p>${esc(as.note)}</p>` : ''}
-    ${asToday.length ? `<ul class="tasks">${asToday.map(taskRow).join('')}</ul>` : upcomingAssign(as, today)}
+    ${asToday.length ? `<ul class="tasks">${asToday.map(t => taskRow(t, today)).join('')}</ul>` : upcomingAssign(as, today)}
     ${as.prompts && as.prompts.length ? `<details><summary>AI prompts from your tutor</summary>${as.prompts.map((pr, i) => `<div class="prompt-card"><div class="pc-h"><b>Prompt ${i + 1}</b><button class="btn sm ghost" data-copytext="${esc(pr)}">Copy</button></div><p>${esc(pr)}</p></div>`).join('')}</details>` : ''}
     <p class="muted"><a href="#/tutor">See the whole assignment</a> · <button class="lnk" data-act="progresscode">Send my progress to my tutor</button></p></section>` : '';
-  const week = p ? `<h2>The next 7 days <a class="h2link" href="#/calendar">Full calendar →</a></h2><div class="week">${P.weekView(p).map(d => `<a class="wd${d.ds === today ? ' now' : ''}" href="#/calendar?d=${d.ds}"><b>${d.day}</b><small>${St.fmtDate(d.ds, { month:'short', day:'numeric' })}</small>${d.tasks.length ? d.tasks.filter(t => !t.bonus).map(t => `<span class="wt${St.state.done[t.key] ? ' done' : ''}">${esc(t.lab || t.text.split(':')[0].split('(')[0])}</span>`).join('') : '<span class="wt rest">Rest</span>'}</a>`).join('')}</div>` : '';
+  const week = p ? `<h2>The next 7 days <a class="h2link" href="#/calendar">Full calendar →</a></h2><div class="week">${P.weekView(p).map(d => `<a class="wd${d.ds === today ? ' now' : ''}" href="#/calendar?d=${d.ds}"><b>${d.day}</b><small>${St.fmtDate(d.ds, { month:'short', day:'numeric' })}</small>${(() => { const ts = d.tasks.filter(t => !t.bonus && !(d.off && !st.done[t.key] && P.isSkipped(t.key))); return ts.length ? ts.map(t => `<span class="wt${st.done[t.key] ? ' done' : P.isSkipped(t.key) ? ' skp' : ''}">${esc(t.lab || t.text.split(':')[0].split('(')[0])}</span>`).join('') : `<span class="wt rest">${d.off ? 'Day off' : movedLines(p, d.ds) ? 'Moved' : 'Rest'}</span>`; })()}</a>`).join('')}</div>` : '';
   const urgent = window.Coach.insights().find(x => x.prio >= 88 && x.prio < 90);   // "log the test you just took" is the one thing that goes above the list
   return `<section class="page"><h1>Today <small class="muted">${St.fmtDate(today, { weekday:'long', month:'long', day:'numeric' })}</small></h1>${top}
-  ${urgent ? window.Coach.card(urgent, true) : ''}${p && window.App3 ? window.App3.recapCard() : ''}
-  ${list}${asBlock}
+  ${p ? missedTestCard(p) : ''}${urgent ? window.Coach.card(urgent, true) : ''}${p && !st.settings.seenToday ? howPage() : ''}${p && window.App3 ? window.App3.recapCard() : ''}
+  ${list}${asBlock}${p && st.settings.seenToday ? howPage() : ''}
   ${p && window.App3 ? window.App3.regReminder(p) : ''}${window.App2.backupNag()}${week}
   <h2>How it's going</h2>${lower}${stats}
   ${window.Coach.block(4)}
@@ -451,8 +580,8 @@ function quickButtons(){
   const cb = Ss.comebacksDue();
   return `<button class="qb" data-launch="gym:RW:all:10:check"><b>10 Reading and Writing</b><small>mixed, check each</small></button>
   <button class="qb" data-launch="gym:Math:all:10:check"><b>10 Math</b><small>mixed, check each</small></button>
-  <button class="qb" data-launch="module:RW"><b>Timed RW module</b><small>27 questions · 32 min</small></button>
-  <button class="qb" data-launch="module:Math"><b>Timed Math module</b><small>22 questions · 35 min</small></button>
+  <button class="qb" data-launch="module:RW"><b>Timed Reading and Writing module</b><small>27 questions · ${Math.round(32 * St.extraTime())} min</small></button>
+  <button class="qb" data-launch="module:Math"><b>Timed math module</b><small>22 questions · ${Math.round(35 * St.extraTime())} min</small></button>
   ${cb ? `<button class="qb" data-launch="comebacks:all:10"><b>Comebacks</b><small>${cb} due today, as new questions</small></button>` : ''}
   <a class="qb" href="#/words"><b>Word Match</b><small>vocabulary drill</small></a>`;
 }
@@ -499,7 +628,7 @@ ROUTES.practice = (parts, params) => {
         <label class="pool"><input type="radio" name="pool" value="saved" ${saved ? '' : 'disabled'}><span class="pl">Saved questions</span><span class="pn">${saved}</span></label>
       </div>
       <div class="topics" id="topicBox"><div class="topics-h"><span class="muted small">Tick as many as you like. Nothing ticked = everything mixed. The questions are split evenly between your picks.</span><span><button class="lnk" data-act="topicsall">All</button> · <button class="lnk" data-act="topicsnone">None</button></span></div>
-      ${pools.filter(([k]) => k !== 'all').map(([k, label, n, a]) => `<label class="pool"><input type="checkbox" name="topic" value="${esc(k)}"><span class="pl">${esc(label)}</span><span class="pn">${n === '∞' ? 'endless' : n + ' new'}</span>${a || ''}</label>`).join('')}
+      ${pools.filter(([k]) => k !== 'all').map(([k, label, n, a]) => `<label class="pool"><input type="checkbox" name="topic" value="${esc(k)}"><span class="pl">${esc(label)}${St.COVERS[k] ? `<small>${esc(St.COVERS[k])}</small>` : ''}</span><span class="pn">${n === '∞' ? 'endless' : n + ' new'}</span>${a || ''}</label>`).join('')}
       </div>
     </div>
     <div class="gym-opts"><h3>2. How many</h3><div class="sizes">${[5, 10, 15, 22, 27].map(n => `<label class="chip"><input type="radio" name="size" value="${n}" ${n === 10 ? 'checked' : ''}>${n}</label>`).join('')}<label class="chip"><input type="radio" name="size" value="custom">Other <input type="number" id="sizeCustom" min="1" max="100" value="20"></label></div>
@@ -511,8 +640,8 @@ ROUTES.practice = (parts, params) => {
   </div>
   <h2>Full-length practice</h2>
   <div class="quick">
-    <button class="qb" data-launch="module:RW"><b>Timed Reading and Writing module</b><small>27 questions · 32 min · test order</small></button>
-    <button class="qb" data-launch="module:Math"><b>Timed Math module</b><small>22 questions · 35 min</small></button>
+    <button class="qb" data-launch="module:RW"><b>Timed Reading and Writing module</b><small>27 questions · ${Math.round(32 * St.extraTime())} min · test order</small></button>
+    <button class="qb" data-launch="module:Math"><b>Timed math module</b><small>22 questions · ${Math.round(35 * St.extraTime())} min</small></button>
     ${Object.keys(B.mocks).map(id => { const m = St.state.mocks[id]; const s = m ? (m.stage === 'done' ? `done · est. ${m.est ? m.est.total : ''}` : 'in progress') : '98 questions · about 2 h 15 min · full score report'; return `<a class="qb" href="#/mock/${id}"><b>Full practice test ${id}</b><small>${s}</small></a>`; }).join('')}
   </div>
   <p class="muted">Questions start at your level and get harder as you improve. The hardest ones are at least as hard as the hardest real module, so 70% on those is a good sign. Mix in official questions from the <a href="${C.LINKS.qb}" target="_blank" rel="noopener">Question Bank</a> too.</p>
@@ -521,10 +650,12 @@ ROUTES.practice = (parts, params) => {
 
 /* ============ RESULTS ============ */
 let lastResults = null;
-/* a task started from Today ticks itself when the practice is mostly done */
-let pendingTask = null;
+/* a task started from Today ticks itself when the practice is mostly done (pendingTask is set near the top of this file) */
 function takePending(){ const t = pendingTask; pendingTask = null; return t && Date.now() - t.at < 4 * 3600e3 ? t : null; }
-function tickTask(t, why){ if (!t || St.state.done[t.key]) return; St.state.done[t.key] = { at: new Date().toISOString(), t: t.t || '', m: t.m || 0, auto: true }; St.save(); toast(why || 'Nice. That task is ticked off.'); }
+/* tick a task. Ticking undoes a skip, and a finished catch-up also ticks the task it stands for. */
+function setDone(key, rec, orig){ const st = St.state; st.done[key] = rec; delete st.skip[key]; if (orig && !st.done[orig]) st.done[orig] = { at: rec.at, t: String(rec.t || '').replace(/^Catch-up from \w+: /, ''), m: 0, via: key }; St.save(); }
+function unDone(key){ const st = St.state; delete st.done[key]; for (const [k, v] of Object.entries(st.done)) if (v && v.via === key) delete st.done[k]; St.save(); }
+function tickTask(t, why){ if (!t || St.state.done[t.key]) return; setDone(t.key, { at: new Date().toISOString(), t: t.t || '', m: t.m || 0, auto: true }, t.orig); toast(why || 'Nice. That task is ticked off.'); }
 function showResults(att, info){ const t = takePending(); if (t && att && att.answered >= Math.max(1, Math.ceil((att.n || 1) * 0.6))) tickTask(t); lastResults = { att, info }; const h = '#/results?id=' + att.id; if (location.hash === h) route(); else location.hash = h; }
 /* a saved session as a list the review can draw */
 const itemsOf = att => att.items.map(x => ({ qid: x.q, choice: x.c, ok: x.ok, sec: x.s, statKey: x.k, twinOf: x.tw, blank: !!x.b }));
@@ -543,7 +674,7 @@ ROUTES.results = (parts, params) => {
   <div class="res-sum"><div class="big-n">${att.correct}<small>/${att.n}</small></div><div><b>${pct(att.correct, att.n)}% right</b><br><span class="muted">${mmss(info.used || att.sec)} total · ${mmss((info.used || att.sec) / Math.max(1, att.n))} per question${blank ? ` · ${blank} blank` : ''}${info.timeUp ? ' · time ran out' : ''}</span></div>
   <button class="btn pri" data-act="again">Another set like this</button></div>
   <div class="bars">${Object.entries(byK).map(([k, o]) => `<div class="bar"><span>${esc(St.SHORT[k] || k)}</span><i style="--w:${pct(o.r, o.n)}%"></i><b>${o.r}/${o.n}</b></div>`).join('')}</div>
-  ${les ? `<div class="coach big"><div><b>${worst[1].n - worst[1].r} misses in ${esc((St.SHORT[worst[0]] || worst[0]).toLowerCase())}</b><p>Take the interactive lesson “${esc(les.t)}” (about ${les.m} minutes), then try a fresh set.</p></div><a class="btn sm pri" href="#/lesson/${les.id}">Start the lesson</a></div>` : ''}
+  ${les ? `<div class="coach big"><div><b>${worst[1].n - worst[1].r} misses in ${esc(St.SHORT[worst[0]] || worst[0])}</b><p>Take the interactive lesson “${esc(les.t)}” (about ${les.m} minutes), then try a fresh set.</p></div><a class="btn sm pri" href="#/lesson/${les.id}">Start the lesson</a></div>` : ''}
   ${wrong.length ? `<div class="callout"><b>Before you read the explanations:</b> for each miss, write why you picked your answer and tag the cause. That's the step that moves your score. It saves to your mistake log.</div>` : '<div class="callout good"><b>Clean set.</b> Nothing to log. Try a harder pool or a timed module.</div>'}
   <ol class="review">${items.map((it, k) => reviewItem(it, k)).join('')}</ol>
   <div class="row">${wrong.length ? `<button class="btn" data-act="twinsthese">Practice twins of these misses</button>` : ''}<a class="btn ghost" href="#/practice">Back to practice</a><a class="btn ghost" href="#/mistakes">Mistake log</a></div></section>`;
@@ -569,7 +700,7 @@ function missForm(qid, m){
 
 /* ============ global events ============ */
 document.addEventListener('click', e => {
-  const L = e.target.closest('[data-launch]'); if (L){ e.preventDefault(); pendingTask = L.dataset.task ? { key: L.dataset.task, t: L.dataset.tt || '', m: +L.dataset.tm || 0, at: Date.now() } : null; launch(L.dataset.launch); return; }
+  const L = e.target.closest('[data-launch]'); if (L){ e.preventDefault(); pendingTask = L.dataset.task ? { key: L.dataset.task, t: L.dataset.tt || '', m: +L.dataset.tm || 0, orig: L.dataset.torig || undefined, back: /^#\/calendar/.test(location.hash) ? location.hash : '#/today', at: Date.now() } : null; launch(L.dataset.launch); return; }
   const mk = e.target.closest('[data-mock]'); if (mk){ window.Tests.mockAct(mk.dataset.mock); return; }
   const sec = e.target.closest('[data-sec]'); if (sec){ pracSec = sec.dataset.sec; route(); return; }
   const ex = e.target.closest('[data-ex]'); if (ex){ ex.classList.toggle('open'); return; }
@@ -594,6 +725,7 @@ document.addEventListener('click', e => {
   else if (act === 'pasteold'){ const v = ($('#oldData') || {}).value || ''; if (!v.trim()) return toast('Paste your backup code first.'); St.unpack(v.trim()).then(obj => window.App2.confirmRestore(obj)).catch(() => toast('That code didn\'t work. Copy the whole backup code and try again.')); }
   else if (act === 'delplan'){ modal('Stop using a plan?', '<p>Your plan moves to Past plans. Your practice history, ticked tasks, scores and mistake log all stay. You can make a new plan any time.</p><div class="row"><button class="btn pri" data-m="yes">Stop the plan</button><button class="btn ghost" data-m="no">Cancel</button></div>', v => { if (v === 'yes'){ St.state.plans.push(Object.assign({}, St.state.plan, { ended: St.ymd() })); St.state.plan = null; St.save(); location.hash = '#/today'; } }); }
   else if (act === 'gymgo'){
+    pendingTask = null;
     let pool = ($('input[name=pool]:checked') || {}).value || 'topics';
     if (pool === 'topics'){ const ks = [...document.querySelectorAll('input[name=topic]:checked')].map(x => x.value); pool = ks.length ? ks.join('+') : 'all'; }
     let size = ($('input[name=size]:checked') || {}).value || '10'; if (size === 'custom') size = +$('#sizeCustom').value || 10;
@@ -617,13 +749,25 @@ document.addEventListener('click', e => {
   else if (act === 'daymins'){ const m = +a.dataset.m, today = St.ymd(), p = St.state.plan; if (p && m === P.budgetFor(Object.assign({}, p), today) && !St.state.dayMins[today]) return; if (p && m === +p.minutes && !(p.altDays || []).includes(new Date().getDay())) delete St.state.dayMins[today]; else St.state.dayMins[today] = m; St.save(); toast(`Today's list now fills about ${fmtMin(m)}. Ticked tasks stay ticked.`); route(); }
   else if (act === 'othadd'){ const next = $$('.othone[hidden]')[0]; if (next) next.hidden = false; if (!$$('.othone[hidden]').length) a.hidden = true; planPreview(); }
   else if (act === 'othclear'){ const box = $(`.othone[data-oth="${a.dataset.i}"]`); if (box){ box.querySelectorAll('select[name=othType]').forEach(x => { x.value = ''; }); box.querySelectorAll('input[name=othName]').forEach(x => { x.value = ''; }); box.querySelectorAll('input[type=checkbox]').forEach(x => { x.checked = false; }); if (a.dataset.i !== '0') box.hidden = true; const add = $('[data-act=othadd]'); if (add) add.hidden = false; planPreview(); } }
+  else if (act === 'taskdone'){ const t = takePending(); if (t) tickTask(t); location.hash = t && t.back || '#/today'; }
+  else if (act === 'taskback'){ location.hash = (pendingTask || {}).back || '#/today'; }
+  else if (act === 'taskmenu') taskMenu(a.dataset.key, a.dataset.ds);
+  else if (act === 'daymenu') dayMenu(a.dataset.ds);
+  else if (act === 'unskip'){ const k = a.dataset.key, ty = P.keyType(k), day = k.slice(0, 10); (ty === 'full' ? ['full', 'review', 'score'] : ty === 'dress' ? ['dress', 'dressm', 'dressrev', 'score'] : [ty]).forEach(x => { delete St.state.skip[/^as:/.test(k) ? k : day + ':' + x]; }); St.save(); refresh(); toast('It\'s back on your list.'); }
+  else if (act === 'undayoff'){ const k = a.dataset.ds + ':*', mv = (St.state.skip[k] || {}).mv || []; delete St.state.skip[k]; for (const x of mv) if (!St.state.done[x]) delete St.state.moves[x]; St.save(); refresh(); toast('The day\'s tasks are back.'); }
+  else if (act === 'moveback'){ const p = St.state.plan, ds = a.dataset.ds; if (a.dataset.test) P.moveTest(p, a.dataset.test, ds); else { delete St.state.moves[a.dataset.key]; delete St.state.skip[a.dataset.key]; delete St.state.skip[ds + ':*']; St.save(); } refresh(); toast('Moved back.'); }
+  else if (act === 'mtdone'){ const p = St.state.plan, m = p && P.missedTest(p); if (!m) return refresh(); setDone(m.key, { at: new Date().toISOString(), t: (m.dress ? 'Dress rehearsal' : srcName(m.src, m.bb)) + ': the full test', m: 140 }); if (m.bb) location.hash = '#/log?t=bb' + m.bb; else if (/^mock/.test(m.src || '')) location.hash = '#/mock/' + m.src.slice(-1); else if (m.src === 'modules'){ refresh(); toast('Ticked. Nice work.'); } else location.hash = '#/log?t=' + (m.src === 'princeton' ? 'other' : 'qb'); }
+  else if (act === 'mtskip'){ const t = findTask(a.dataset.key, a.dataset.ds) || { key: a.dataset.key, text: 'Full practice test', mins: 140 }; skipTask(t, a.dataset.ds); }
+  else if (act === 'seentoday'){ St.state.settings.seenToday = St.ymd(); St.save(); refresh(); }
   else if (act === 'keepgoing'){ const t = St.state.plan && P.moreFor(St.state.plan); if (!t) return toast('That\'s everything for today. Rest well.'); toast('Added one more task.'); route(); }
   else if (act === 'registered'){ const d = a.dataset.d; St.state.profile.registered = Object.assign({}, St.state.profile.registered, { [d]: true }); St.save(); route(); }
   else if (window.App3 && window.App3.act && window.App3.act(act, a)) {}
   else if (window.App2 && window.App2.act) window.App2.act(act, a);
 });
 document.addEventListener('change', e => {
-  const d = e.target.closest('[data-done]'); if (d){ if (d.checked) St.state.done[d.dataset.done] = { at: new Date().toISOString(), t: d.dataset.t || '', m: +d.dataset.m || 0 }; else delete St.state.done[d.dataset.done]; St.save(); d.closest('.task').classList.toggle('done', d.checked); const pp = document.getElementById('planProg'); if (pp && St.state.plan) pp.outerHTML = planProgressLine(St.state.plan, location.hash.startsWith('#/calendar')); return; }
+  const d = e.target.closest('[data-done]'); if (d){
+    if (d.checked) setDone(d.dataset.done, { at: new Date().toISOString(), t: d.dataset.t || '', m: +d.dataset.m || 0 }, d.dataset.orig); else unDone(d.dataset.done);
+    const had = !!$('.donebox:not(.plain)'); refresh(); if (d.checked && !had && $('.donebox:not(.plain)')) toast('That\'s everything for today. Nice work.'); return; }
   if (e.target.name === 'topic'){ const r = $('input[name=pool][value=topics]'); if (r) r.checked = true; return; }
   const ck = e.target.closest('[data-ck]'); if (ck){ if (ck.checked) St.state.checklist[ck.dataset.ck] = true; else delete St.state.checklist[ck.dataset.ck]; St.save(); return; }
 });
@@ -657,7 +801,7 @@ async function boot(){
   footer();
   try { await St.loadAll(); }
   catch(e){ main.innerHTML = `<section class="page"><h1>Couldn't load the questions</h1><p>${esc(e.message)}. If you opened the file directly from your computer, run it from a web server or GitHub Pages instead.</p></section>`; return; }
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', () => { const t = $('#toast'); if (t.classList.contains('act')) t.classList.remove('on', 'act'); route(); });
   route();
   if (SITE.GOATCOUNTER){ window.goatcounter = { no_onload: true, allow_local: false }; const s = document.createElement('script'); s.async = true; s.src = 'https://gc.zgo.at/count.js'; s.dataset.goatcounter = `https://${SITE.GOATCOUNTER}.goatcounter.com/count`; s.onload = () => { try { window.goatcounter.count({ path: '/' + location.hash.replace(/^#\/?/, '').split('?')[0] }); } catch(e){} }; document.head.appendChild(s); }
   // offline + install-as-app; skipped inside previews hosted by Claude
@@ -672,6 +816,8 @@ async function boot(){
   if (!St.storageOk) toast('Your browser is blocking storage, so progress won\'t be saved. Private or incognito windows often do this.');
   document.body.classList.toggle('no-qtimer', !!St.state.settings.hideQTimer);
 }
-window.App = { itemsOf, reviewItem, twinsOfThese, readPlanForm, peekTask: () => pendingTask, setTask: t => { pendingTask = t; }, route, ROUTES, afterHooks, toast, modal, copy, launch, showResults, takePending, tickTask, fmtMin, taskRow, assignmentTasks, missForm, CAUSES, plural, pct, startGym, startComebacks, setTitle: t => { pageTitle = t; }, planProgressLine };
+/* what each skill or topic covers, in plain words (used wherever someone has to pick one) */
+const coversTable = sec => `<dl class="coverlist">${(sec === 'Math' ? St.MATH_DOMAINS : sec === 'RW' ? St.RW_ORDER : St.RW_ORDER.concat(St.MATH_DOMAINS)).map(k => `<div><dt>${esc(St.SHORT[k])}</dt><dd>${esc(St.COVERS[k])}</dd></div>`).join('')}</dl>`;
+window.App = { coversTable, refresh, setDone, countDay, itemsOf, reviewItem, twinsOfThese, readPlanForm, peekTask: () => pendingTask, setTask: t => { pendingTask = t; }, route, ROUTES, afterHooks, toast, modal, copy, launch, showResults, takePending, tickTask, fmtMin, taskRow, assignmentTasks, missForm, CAUSES, plural, pct, startGym, startComebacks, setTitle: t => { pageTitle = t; }, planProgressLine };
 document.addEventListener('DOMContentLoaded', () => setTimeout(boot, 0));
 })();

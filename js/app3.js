@@ -13,7 +13,7 @@ const SHORT = k => St.SHORT[k] || k;
 const RW_POS = [[4, 'Words in Context'], [6, 'Text Structure and Purpose'], [7, 'Cross-Text Connections'], [9, 'Central Ideas and Details'], [11, 'Command of Evidence'],
   [12, 'Command of Evidence (Quantitative)'], [14, 'Inferences'], [21, 'SEC'], [24, 'Transitions'], [27, 'Rhetorical Synthesis']];
 const guessRW = n => (RW_POS.find(([max]) => n <= max) || RW_POS[RW_POS.length - 1])[1];
-const SKILL_LABEL = k => k === 'SEC' ? 'Punctuation or grammar' : k === 'Math' ? 'Not sure' : SHORT(k);
+const SKILL_LABEL = k => k === 'SEC' ? 'Punctuation or grammar' : k === 'Math' ? 'Not sure which topic' : SHORT(k);
 const RW_OPTS = St.RW_ORDER.slice(0, 7).concat(['SEC', 'Boundaries', 'Form, Structure, and Sense', 'Transitions', 'Rhetorical Synthesis']);
 const M_OPTS = ['Math'].concat(St.MATH_DOMAINS);
 const WHY_RW = [['', 'Why? (optional)'], ['Vocabulary', 'Didn\'t know a word'], ['Didn\'t fully get the text', 'Didn\'t get the passage'], ['Picked something the text doesn\'t say', 'Picked what the text doesn\'t say'], ['Logic or direction', 'Mixed up the direction'], ['Grammar rule', 'Didn\'t know the rule'], ['Guessed / ran out of time', 'Ran out of time or guessed']];
@@ -23,7 +23,9 @@ const TESTS = { psatp: { label: 'Bluebook PSAT practice test', kind: 'Bluebook P
   sat: { label: 'Real SAT', kind: 'Official SAT', real: true }, psat: { label: 'Real PSAT/NMSQT', kind: 'Official PSAT/NMSQT', real: true }, qb: { label: 'Question Bank set', kind: null, qb: true } };
 const testInfo = id => /^bb\d+$/.test(id) ? { id, label: 'Bluebook Practice Test ' + id.slice(2), kind: 'Bluebook practice test', bb: +id.slice(2), grid: true } : TESTS[id] ? Object.assign({ id }, TESTS[id]) : null;
 let lg = null;
-const newLog = t => ({ test: t || null, date: St.ymd(), rw: '', math: '', picks: {}, counts: {}, saved: null });
+/* the day a test was most likely taken: the day your plan had it, if that was in the last two weeks; otherwise today */
+function likelyDate(t){ const p = St.state.plan, bb = /^bb(\d+)$/.exec(t || ''); if (!p || !bb) return St.ymd(); const I = P.info(p), f = I.fullTests.find(x => x.bb === +bb[1]), d = f ? f.ymd : I.dressTest === +bb[1] ? I.dress : null; return d && d <= St.ymd() && St.daysBetween(St.parseYmd(d), new Date()) <= 14 ? d : St.ymd(); }
+const newLog = t => ({ test: t || null, date: likelyDate(t), rw: '', math: '', picks: {}, counts: {}, saved: null });
 function loggedTests(){ const s = new Set(); St.state.tests.forEach(t => { if (t.bb) s.add('bb' + t.bb); }); St.state.manual.forEach(m => { if (m.test) s.add(m.test); }); return s; }
 R.log = (parts, params) => {
   A.setTitle('Log a test');
@@ -34,10 +36,11 @@ R.log = (parts, params) => {
   const T = lg.test ? testInfo(lg.test) : null;
   let body = '';
   if (T && (T.grid || T.real)){
-    body += `<section class="lg-step"><h2>2. Your scores <small class="muted">(optional)</small></h2><div class="row"><label>Reading and Writing <input type="number" id="lgRw" min="160" max="800" step="10" value="${esc(lg.rw)}" inputmode="numeric"></label><label>Math <input type="number" id="lgMath" min="160" max="800" step="10" value="${esc(lg.math)}" inputmode="numeric"></label><label>Date <input type="date" id="lgDate" value="${esc(lg.date)}"></label></div></section>`;
+    body += `<section class="lg-step"><h2>2. Your scores <small class="muted">(optional)</small></h2><div class="row"><label>Reading and Writing <input type="number" id="lgRw" min="160" max="800" step="10" value="${esc(lg.rw)}" inputmode="numeric"></label><label>Math <input type="number" id="lgMath" min="160" max="800" step="10" value="${esc(lg.math)}" inputmode="numeric"></label><label>Day you took it <input type="date" id="lgDate" max="${St.ymd()}" value="${esc(lg.date)}"></label></div></section>`;
   }
   if (T && T.grid){
-    body += `<section class="lg-step"><h2>3. Tap the questions you missed</h2><p class="muted">Open <a href="${C.LINKS.mypractice}" target="_blank" rel="noopener">My Practice ↗</a> → your test → <b>Score Details</b>. Missed questions are marked there. Tap the same numbers here, module by module. That's it: the skill is filled in for you.</p>
+    body += `<section class="lg-step"><h2>3. Tap the questions you missed</h2><p class="muted">Open <a href="${C.LINKS.mypractice}" target="_blank" rel="noopener">My Practice ↗</a> → your test → <b>Score Details</b>. Missed questions are marked there. Tap the same numbers here, module by module. For Reading and Writing, the skill is filled in for you. For Math, pick the topic if you know it.</p>
+    <details class="covers"><summary>Which math topic is it?</summary>${A.coversTable('Math')}<p class="muted small">These are the same four names My Practice and the Question Bank use. Still not sure? Leave it: you'll get mixed math practice instead.</p></details>
     ${MODS.map(([sec, mod]) => modPanel(sec, mod)).join('')}</section>`;
   }
   if (T && (T.qb || T.real)){
@@ -57,12 +60,13 @@ function modPanel(sec, mod){
   const name = (sec === 'RW' ? 'Reading and Writing' : 'Math') + ', module ' + mod;
   return `<details class="lg-mod" ${mine.length || (sec === 'RW' && mod === 1) ? 'open' : ''}><summary><b>${name}</b>${mine.length ? ` <span class="pill warn">${mine.length} missed</span>` : ''}</summary>
   <div class="lg-grid" role="group" aria-label="${name}: questions you missed">${Array.from({ length: n }, (_, i) => i + 1).map(q => `<button class="lg-q${lg.picks[key + ':' + q] ? ' on' : ''}" data-act="lgq" data-m="${key}" data-q="${q}" aria-pressed="${!!lg.picks[key + ':' + q]}">${q}</button>`).join('')}</div>
-  ${mine.length ? `<ul class="lg-list">${mine.map(x => `<li><b>Q${x.q}</b><select data-lgk="${x.id}" aria-label="Skill for question ${x.q}">${(sec === 'RW' ? RW_OPTS : M_OPTS).map(k => `<option value="${esc(k)}" ${k === x.k ? 'selected' : ''}>${esc(SKILL_LABEL(k))}${sec === 'RW' && k === guessRW(x.q) ? ' (likely)' : ''}</option>`).join('')}</select><select data-lgw="${x.id}" aria-label="Why you missed question ${x.q}">${(sec === 'RW' ? WHY_RW : WHY_M).map(([v, l]) => `<option value="${esc(v)}" ${v === (x.cause || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></li>`).join('')}</ul>
-    <p class="muted small">${sec === 'RW' ? 'The skill is our best guess from the question number. Change it if Score Details shows something else.' : 'Math questions aren\'t in a fixed order. Pick the area if you know it (My Practice shows it when you review the question), or leave "Not sure".'}</p>` : ''}</details>`;
+  ${mine.length ? `<ul class="lg-list">${mine.map(x => `<li><b>Q${x.q}</b><select data-lgk="${x.id}" aria-label="${sec === 'RW' ? 'Skill' : 'Math topic'} for question ${x.q}">${(sec === 'RW' ? RW_OPTS : M_OPTS).map(k => `<option value="${esc(k)}" ${k === x.k ? 'selected' : ''}>${esc(SKILL_LABEL(k))}${sec === 'RW' && k === guessRW(x.q) ? ' (likely)' : ''}</option>`).join('')}</select><select data-lgw="${x.id}" aria-label="Why you missed question ${x.q}">${(sec === 'RW' ? WHY_RW : WHY_M).map(([v, l]) => `<option value="${esc(v)}" ${v === (x.cause || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></li>`).join('')}</ul>
+    <p class="muted small">${sec === 'RW' ? 'The skill is our best guess from the question number. Change it if Score Details shows something else.' : 'Math questions aren\'t in a fixed order. Pick the topic if you know it (My Practice shows it when you review the question), or leave "Not sure which topic".'}</p>` : ''}</details>`;
 }
 function logDone(){
   const s = lg.saved;
   return `<section class="page narrow"><h1>Logged ✓</h1><div class="donebox"><b>${esc(s.label)}</b>${s.score ? ` · score ${s.score}` : ''}<p>${s.n ? `${plural(s.n, 'miss', 'misses')} saved${s.skipped ? ` (${s.skipped} already logged, skipped)` : ''}. They're in your <a href="#/mistakes">mistake log</a> and will come back as new twin questions. Two right twins and a miss is fixed.` : s.skipped ? `${plural(s.skipped, 'question was', 'questions were')} already logged, so nothing new was added.` : 'No misses to save.'}</p></div>
+  ${s.planned ? `<p class="muted">${s.planned === 'ticked' ? 'It\'s ticked off on your plan.' : s.planned === 'moved' ? 'Your plan had this test on another day, so it now counts for the day you took it. The day it was planned for is a normal study day again.' : 'Your plan was saving this test for later, so it picked a different one for that day.'}</p>` : ''}
   ${s.top.length ? `<h2>What this test says</h2><ul class="plain-list">${s.top.map(([k, n]) => `<li><b>${esc(SKILL_LABEL(k))}</b>: ${plural(n, 'miss', 'misses')}</li>`).join('')}</ul><p class="muted">Your daily plan now leans toward these.</p>` : ''}
   <div class="row">${s.n ? `<button class="btn pri big" data-launch="comebacks:all:${Math.min(12, Math.max(3, s.n))}:now">Practice twins now</button>` : ''}<a class="btn ghost" href="#/today">Back to Today</a><button class="btn ghost" data-act="lgnew">Log another test</button></div>
   ${onTrack(false)}</section>`;
@@ -102,9 +106,11 @@ function saveLog(){
     if (old){ const c2 = (sec, mod) => st.manual.filter(m => m.test === testId && m.sec === sec && m.mod === mod).length; Object.assign(old, { rw1: c2('RW', 1), rw2: c2('RW', 2), m1: c2('Math', 1), m2: c2('Math', 2) }); }
   }
   // the plan's own "log it" task for this test ticks itself
-  const p = st.plan; if (p){ for (const t of P.tasksFor(p, St.ymd())) if (t.launch && t.launch.startsWith('log:') && !st.done[t.key]) st.done[t.key] = { at: now, t: t.text.slice(0, 140), m: t.mins || 0, auto: true }; }
+  const p = st.plan; let planned = null;
+  if (p){ if (T.bb) planned = P.tookTest(p, T.bb, lg.date);
+    for (const t of P.tasksFor(p, St.ymd())) if (t.launch === 'log:' + T.id && !st.done[t.key]) A.setDone(t.key, { at: now, t: t.text.slice(0, 140), m: t.mins || 0, auto: true }); }
   St.save(); Ad.invalidate();
-  lg.saved = { label: T.label, n, skipped, score: scoreTxt, top: Object.entries(bySkill).sort((a, b) => b[1] - a[1]).slice(0, 4) };
+  lg.saved = { label: T.label, n, skipped, planned, score: scoreTxt, top: Object.entries(bySkill).sort((a, b) => b[1] - a[1]).slice(0, 4) };
   A.route(); window.scrollTo(0, 0);
 }
 
@@ -135,7 +141,7 @@ function onTrack(compact){
   <p class="muted small">A rough estimate from your own scores, not a promise. Real tests vary by about 30 points per section from one sitting to the next.</p></section>`;
 }
 function chart(f){
-  const W = 600, Hh = 200, padL = 44, padR = 14, padT = 14, padB = 26;
+  const small = innerWidth < 640, W = small ? 340 : 600, Hh = 200, padL = small ? 36 : 44, padR = 14, padT = 14, padB = 26;      // drawn at phone width on a phone, so the labels stay readable
   const pts = f.tests.slice(-10), d0 = St.parseYmd(pts[0].date).getTime();
   const dEnd = f.testDate && f.daysLeft > 0 ? St.parseYmd(f.testDate).getTime() : Math.max(Date.now(), St.parseYmd(pts[pts.length - 1].date).getTime() + 864e5);
   const ys = pts.map(t => t.total).concat(f.target ? [f.target] : []).concat(f.hi ? [f.hi, f.lo] : []);
@@ -143,13 +149,13 @@ function chart(f){
   const X = t => padL + (W - padL - padR) * ((t - d0) / Math.max(1, dEnd - d0)), Y = v => padT + (Hh - padT - padB) * (1 - (v - y0) / Math.max(1, y1 - y0));
   const grid = []; for (let v = y0; v <= y1; v += (y1 - y0 > 400 ? 100 : 50)) grid.push(`<line x1="${padL}" x2="${W - padR}" y1="${Y(v)}" y2="${Y(v)}" class="g"/><text x="${padL - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`);
   const now = Date.now(), lastX = X(Math.min(now, dEnd));
-  const band = f.proj != null && f.slope != null && f.daysLeft > 0 ? `<polygon class="band" points="${lastX},${Y(f.now)} ${X(dEnd)},${Y(f.hi)} ${X(dEnd)},${Y(f.lo)}"/><line class="proj" x1="${lastX}" y1="${Y(f.now)}" x2="${X(dEnd)}" y2="${Y(f.proj)}"/><text class="pl" x="${X(dEnd) - 4}" y="${Y(f.proj) + 14}" text-anchor="end">${f.lo}–${f.hi}</text>` : '';
-  const nowMark = `<rect class="nowm" x="${lastX - 5}" y="${Y(f.now) - 5}" width="10" height="10" transform="rotate(45 ${lastX} ${Y(f.now)})"/><text class="pl" x="${lastX + 9}" y="${Y(f.now) + 16}">now ≈ ${f.now} (average)</text>`;
+  const band = f.proj != null && f.slope != null && f.daysLeft > 0 ? `<polygon class="band" points="${lastX},${Y(f.now)} ${X(dEnd)},${Y(f.hi)} ${X(dEnd)},${Y(f.lo)}"/><line class="proj" x1="${lastX}" y1="${Y(f.now)}" x2="${X(dEnd)}" y2="${Y(f.proj)}"/><text class="pl" x="${X(dEnd) - 4}" y="${Math.min(Hh - padB - 4, Y(f.lo) + 14)}" text-anchor="end">${f.lo}–${f.hi}</text>` : '';
+  const nowMark = `<rect class="nowm" x="${lastX - 5}" y="${Y(f.now) - 5}" width="10" height="10" transform="rotate(45 ${lastX} ${Y(f.now)})"/><text class="pl" x="${lastX + (lastX > W * .55 ? -9 : 9)}" y="${Y(f.now) + 18}" text-anchor="${lastX > W * .55 ? 'end' : 'start'}">now ≈ ${f.now} (average)</text>`;
   const tgt = f.target ? `<line class="tgt" x1="${padL}" x2="${W - padR}" y1="${Y(f.target)}" y2="${Y(f.target)}"/><text class="tl" x="${W - padR}" y="${Y(f.target) - 5}" text-anchor="end">target ${f.target}</text>` : '';
   const dots = pts.map(t => `<circle cx="${X(St.parseYmd(t.date).getTime())}" cy="${Y(t.total)}" r="5" class="${t.w >= .9 ? 'off' : 'oth'}"><title>${esc(t.name)} · ${t.date}: ${t.total}</title></circle>`).join('');
   const line = pts.length > 1 ? `<polyline class="ln" points="${pts.map(t => `${X(St.parseYmd(t.date).getTime())},${Y(t.total)}`).join(' ')}"/>` : '';
   const testMark = f.testDate && f.daysLeft > 0 ? `<line class="td" x1="${X(dEnd)}" x2="${X(dEnd)}" y1="${padT}" y2="${Hh - padB}"/><text x="${X(dEnd)}" y="${Hh - 8}" text-anchor="end">test day</text>` : '';
-  return `<svg class="otchart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Your full test scores${f.proj ? ' and the forecast to test day' : ''}">${grid.join('')}${tgt}${band}${line}${dots}${nowMark}${testMark}<text x="${padL}" y="${Hh - 8}">${St.fmtDate(pts[0].date, { month: 'short', day: 'numeric' })}</text></svg>`;
+  return `<svg class="otchart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Your full test scores${f.proj ? ' and the forecast to test day' : ''}">${grid.join('')}${band}${tgt}${line}${dots}${nowMark}${testMark}<text x="${padL}" y="${Hh - 8}">${St.fmtDate(pts[0].date, { month: 'short', day: 'numeric' })}</text></svg>`;
 }
 
 /* =================== DIFFICULTY PATH: what level the plan uses now, and when it should step up =================== */
@@ -204,15 +210,15 @@ async function shareCode(nick){
   st.share.nick = nick; St.save();
   const days = []; for (let i = 13; i >= 0; i--) days.push(St.minutesOn(St.ymd(St.addDays(new Date(), -i))));
   // plan adherence, last 14 days (tasks due vs ticked)
-  let due = 0, done = 0;
-  if (p){ for (let i = 14; i >= 1; i--){ const ds = St.ymd(St.addDays(new Date(), -i)); if (ds < p.start) continue; for (const t of P.tasksFor(p, ds)){ if (t.bonus) continue; due++; if (st.done[t.key]) done++; } } }
+  let due = 0, done = 0, skip = 0;
+  if (p){ for (let i = 14; i >= 1; i--){ const ds = St.ymd(St.addDays(new Date(), -i)); if (ds < p.start) continue; const c = A.countDay(P.tasksFor(p, ds)); due += c.due; done += c.done; skip += c.skipped; } }
   const causes = {}; Object.values(st.miss).concat(st.manual).forEach(m => { if (m.status !== 'retired' && m.cause) causes[m.cause] = (causes[m.cause] || 0) + 1; });
   const as = st.tutor.assignment, offOpen = st.manual.filter(m => m.status !== 'retired');
   const offBy = {}; offOpen.forEach(m => { const k = m.k2 ? 'SEC' : m.k; if (k) offBy[k] = (offBy[k] || 0) + 1; });
   const obj = { v: 2, t: 'progress', sid: st.share.id, at: new Date().toISOString(), nick: String(nick || '').slice(0, 24),
     plan: p ? { d: p.testDate, l: p.level, g: p.target, m: p.minutes, s: p.start } : null,
     ft: f.now != null ? { now: f.now, rw: f.nowRw, m: f.nowMath, proj: f.proj, lo: f.lo, hi: f.hi, sl: f.slope != null ? Math.round(f.slope) : null, v: f.verdict, need: f.need } : null,
-    adh: p ? [done, due] : null, tot: [tot.n, tot.r, tot.sessions, Math.round(tot.sec / 60)], days,
+    adh: p ? [done, due, skip] : null, tot: [tot.n, tot.r, tot.sessions, Math.round(tot.sec / 60)], days,
     sk: Object.fromEntries(Object.entries(sk).map(([k, o]) => [k, [o.n, o.r, Math.round(o.sec / Math.max(1, o.n))]])),
     weak: Ad.top('RW', 3).map(o => o.k).concat(Ad.top('Math', 2).map(o => o.k)),
     pts: Ad.pointsBySkill().slice(0, 4).map(x => [x.k, Math.round(x.misses * 10) / 10, x.pts]),
@@ -236,7 +242,7 @@ R.share = () => {
   <section class="card"><h2>2. Make your link</h2><button class="btn pri big" data-act="shmake">Make my share link</button><div id="shOut"></div>
   <p class="muted small">The link is a snapshot of right now. Send a new one whenever you want your tutor to see your latest progress: it replaces the old snapshot on their dashboard instead of adding a second copy.</p></section>
   <section class="card"><h2>Got a plan from your tutor?</h2>${as ? `<p>You have one: <b>${esc(as.title || 'From your tutor')}</b>, ${plural(as.tasks.length, 'task')}, starting ${St.fmtDate(as.start)}. Its tasks show up on <a href="#/today">Today</a>.</p>` : '<p>Just open the plan link they send you. Its tasks get added to your Today page, day by day.</p>'}</section>
-  <details><summary>What exactly is in the link?</summary><p>Your test date, target and daily minutes; your logged scores and the on-track forecast; accuracy and speed by skill; your open misses (skill, the reason you wrote, and for official tests the test, module and question number); how many plan tasks you ticked in the last 14 days; minutes practiced per day; your streak. Not included: anything you didn't log here, your answers to practice questions, or any personal details beyond the nickname you type.</p></details></section>`;
+  <details><summary>What exactly is in the link?</summary><p>Your test date, target and daily minutes; your logged scores and the on-track forecast; accuracy and speed by skill; your open misses (skill, the reason you wrote, and for official tests the test, module and question number); how many plan tasks you ticked or skipped in the last 14 days; minutes practiced per day; your streak. Not included: anything you didn't log here, your answers to practice questions, or any personal details beyond the nickname you type.</p></details></section>`;
 };
 async function makeShare(){
   const nick = (($('#shNick') || {}).value || '').trim();
@@ -289,12 +295,12 @@ function detail(o, sid){
   const note = St.state.tutor.notes[sid] || '';
   const mx = Math.max(30, ...(o.days || [1]));
   return `${o.plan ? `<p>Test <b>${St.fmtDate(o.plan.d, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</b> · started at ${esc((P.LEVELS.find(l => l[0] === o.plan.l) || [])[1] || o.plan.l || '?')} · ${o.plan.m} min a day</p>` : '<p class="muted">No plan set.</p>'}
-  ${o.ft ? `<p><b>On track:</b> now about ${o.ft.now} (${o.ft.rw} RW, ${o.ft.m} Math)${o.ft.sl != null ? `, trend ${o.ft.sl >= 0 ? '+' : ''}${o.ft.sl} a week` : ''}${o.ft.lo ? `, heading for ${o.ft.lo}–${o.ft.hi}` : ''}${o.ft.need > 0 ? `; needs about +${o.ft.need} a week to reach the target` : ''}.</p>` : ''}
+  ${o.ft ? `<p><b>On track:</b> now about ${o.ft.now} (${o.ft.rw} Reading and Writing, ${o.ft.m} Math)${o.ft.sl != null ? `, trend ${o.ft.sl >= 0 ? '+' : ''}${o.ft.sl} a week` : ''}${o.ft.lo ? `, heading for ${o.ft.lo}–${o.ft.hi}` : ''}${o.ft.need > 0 ? `; needs about +${o.ft.need} a week to reach the target` : ''}.</p>` : ''}
   ${(o.tests || []).length ? `<h4>Scores</h4><ul class="plain-list">${o.tests.map(t => `<li>${esc(t[0])} · ${esc(t[1])}: <b>${t[2] + t[3]}</b> (${t[2]} / ${t[3]})</li>`).join('')}</ul>` : ''}
   ${(o.pts || []).length ? `<h4>Where their next points are</h4><ul class="plain-list">${o.pts.map(([k, m, p2]) => `<li>${esc(SKILL_LABEL(k))}: about ${m} misses per test, worth roughly +${p2}</li>`).join('')}</ul>` : ''}
-  <div class="spark">${(o.days || []).map(m => `<div title="${m} min"><i style="--h:${Math.round(100 * m / mx)}%"></i></div>`).join('')}</div><p class="muted small">Minutes practiced per day, last 14 days${o.adh ? ` · ${o.adh[0]} of ${o.adh[1]} plan tasks ticked` : ''}${o.streak ? ` · ${o.streak}-day streak` : ''}.</p>
+  <div class="spark">${(o.days || []).map(m => `<div title="${m} min"><i style="--h:${Math.round(100 * m / mx)}%"></i></div>`).join('')}</div><p class="muted small">Minutes practiced per day, last 14 days${o.adh ? ` · ${o.adh[0]} of ${o.adh[1]} plan tasks ticked${o.adh[2] ? ` (${o.adh[2]} more skipped on purpose)` : ''}` : ''}${o.streak ? ` · ${o.streak}-day streak` : ''}.</p>
   <div class="two"><div><h4>Reading and Writing</h4>${St.RW_ORDER.map(row).join('')}</div><div><h4>Math</h4>${St.MATH_DOMAINS.map(row).join('')}</div></div>
-  ${(o.off || []).length ? `<h4>Official misses they logged</h4><div class="table-wrap"><table class="t"><thead><tr><th>Test</th><th>Where</th><th>Skill</th><th>Why (their words)</th></tr></thead><tbody>${o.off.map(r => `<tr><td>${esc(r[0])}</td><td>${r[2] ? `${r[1] === 'RW' ? 'RW' : 'Math'} M${r[2]} Q${r[3]}` : '—'}</td><td>${esc(SKILL_LABEL(r[4]))}</td><td>${esc([r[5], r[6]].filter(Boolean).join(': ') || '—')}</td></tr>`).join('')}</tbody></table></div>` : ''}
+  ${(o.off || []).length ? `<h4>Official misses they logged</h4><div class="table-wrap"><table class="t"><thead><tr><th>Test</th><th>Where</th><th>Skill</th><th>Why (their words)</th></tr></thead><tbody>${o.off.map(r => `<tr><td>${esc(r[0])}</td><td>${r[2] ? `${r[1] === 'RW' ? 'Reading and Writing' : 'Math'}, module ${r[2]}, question ${r[3]}` : '—'}</td><td>${esc(SKILL_LABEL(r[4]))}</td><td>${esc([r[5], r[6]].filter(Boolean).join(': ') || '—')}</td></tr>`).join('')}</tbody></table></div>` : ''}
   ${(o.recent || []).length ? `<h4>Recent misses on this site</h4><ul class="plain-list">${o.recent.map(r => `<li>${esc(SHORT(r[0]) || '')}${r[1] ? ` [${esc(r[1])}]` : ''}${r[2] ? `: “${esc(r[2])}”` : ''}</li>`).join('')}</ul>` : ''}
   ${o.as ? `<p>Your assignment: <b>${o.as.done}/${o.as.total}</b> tasks ticked.</p>` : ''}
   <label>Your private notes <textarea data-tnote="${esc(sid)}" rows="2" placeholder="Only on this device">${esc(note)}</textarea></label>`;
@@ -314,7 +320,7 @@ function suggestFor(o){
     { d: 4, type: 'gym:RW', pool: r2, n: 12, mode: 'check', text: '' },
     { d: 5, type: 'module:RW', text: '' }
   ];
-  return { title: `This week: ${SKILL_LABEL(rw[0] || r1).toLowerCase()} and ${SHORT(m1).toLowerCase()}`, note: `Based on your progress link: your weakest areas right now are ${[rw[0], m1].filter(Boolean).map(SKILL_LABEL).join(' and ').toLowerCase()}. One focused task a day.`, tasks };
+  return { title: `This week: ${SKILL_LABEL(rw[0] || r1)} + ${SHORT(m1)}`, note: `Based on your progress link: your weakest areas right now are ${[rw[0], m1].filter(Boolean).map(SKILL_LABEL).join(' + ')}. One focused task a day.`, tasks };
 }
 async function tutorAdd(params){
   const box = $('#tdAddBox'); if (!box || !params.add) return;
@@ -360,7 +366,7 @@ function weekSummary(){
   const st = St.state, now = new Date();
   const span = (from, to) => { let q = 0, r = 0, sec = 0, tasks = 0, fixed = 0;
     for (const a of st.attempts){ const t = new Date(a.at); if (t < from || t >= to) continue; sec += a.sec || 0; for (const it of a.items) if (it.c != null){ q++; if (it.ok) r++; } }
-    for (const v of Object.values(st.done)){ const t = new Date(v && v.at ? v.at : v); if (t >= from && t < to) tasks++; }
+    for (const v of Object.values(st.done)){ if (v && v.via) continue; const t = new Date(v && v.at ? v.at : v); if (t >= from && t < to) tasks++; }
     for (const m of Object.values(st.miss).concat(st.manual)) if (m.retiredAt){ const t = new Date(m.retiredAt); if (t >= from && t < to) fixed++; }
     return { q, acc: q ? Math.round(100 * r / q) : null, mins: Math.round(sec / 60), tasks, fixed }; };
   const d7 = St.addDays(now, -7), d14 = St.addDays(now, -14), a = span(d7, now), b = span(d14, d7);
@@ -374,7 +380,7 @@ function recap(){
   const st = St.state, now = new Date(), d7 = St.addDays(now, -7), d14 = St.addDays(now, -14);
   const wk = (from, to) => { const k = {}; let q = 0, r = 0, sec = 0; const days = new Set();
     for (const a of st.attempts){ const t = new Date(a.at); if (t < from || t >= to) continue; sec += a.sec || 0; days.add(St.ymd(t)); for (const it of a.items){ if (it.c == null && !it.b) continue; q++; if (it.ok) r++; if (!it.k || !SHORT(it.k)) continue; const o = k[it.k] || (k[it.k] = { n: 0, r: 0 }); o.n++; if (it.ok) o.r++; } }
-    let tasks = 0; for (const v of Object.values(st.done)){ const t = new Date(v && v.at ? v.at : v); if (t >= from && t < to){ tasks++; days.add(St.ymd(t)); } }
+    let tasks = 0; for (const v of Object.values(st.done)){ if (v && v.via) continue; const t = new Date(v && v.at ? v.at : v); if (t >= from && t < to){ tasks++; days.add(St.ymd(t)); } }
     let fixed = 0; for (const m of Object.values(st.miss).concat(st.manual)) if (m.retiredAt){ const t = new Date(m.retiredAt); if (t >= from && t < to) fixed++; }
     return { k, q, r, mins: Math.round(sec / 60), days: days.size, tasks, fixed }; };
   const a = wk(d7, now), b = wk(d14, d7), known = Object.keys(a.k).filter(k => St.RW_ORDER.includes(k) || St.MATH_DOMAINS.includes(k));
@@ -414,7 +420,7 @@ function resultCard(){
 
 /* =================== actions =================== */
 function act(name, el){
-  if (name === 'recapfocus' || name === 'recapok'){ const st = St.state; st.meta.recapAt = St.ymd(); if (name === 'recapfocus'){ st.focus = { k: el.dataset.k, until: St.ymd(St.addDays(new Date(), 7)) }; Ad.invalidate(); A.toast(`Your plan leans toward ${SHORT(el.dataset.k).toLowerCase()} this week, starting tomorrow.`); } St.save(); A.route(); return true; }
+  if (name === 'recapfocus' || name === 'recapok'){ const st = St.state; st.meta.recapAt = St.ymd(); if (name === 'recapfocus'){ st.focus = { k: el.dataset.k, until: St.ymd(St.addDays(new Date(), 7)) }; Ad.invalidate(); A.toast(`Your plan leans toward ${SHORT(el.dataset.k)} this week, starting tomorrow.`); } St.save(); A.route(); return true; }
   if (name === 'lgtest'){ if (lg && !lg.saved) readLogInputs(); const t = el.dataset.t; if (!lg || lg.test !== t){ const keep = lg && !lg.saved ? { rw: lg.rw, math: lg.math, date: lg.date } : {}; lg = Object.assign(newLog(t), keep); } try { history.replaceState(null, '', '#/log?t=' + t); } catch(e){} A.route(); return true; }
   if (name === 'lgq'){ readLogInputs(); const id = el.dataset.m + ':' + el.dataset.q; if (lg.picks[id]) delete lg.picks[id]; else lg.picks[id] = { k: el.dataset.m.startsWith('RW') ? guessRW(+el.dataset.q) : 'Math', cause: '' }; const y = window.scrollY; A.route(); window.scrollTo(0, y); return true; }
   if (name === 'lgplus' || name === 'lgminus'){ readLogInputs(); const k = el.dataset.k; lg.counts[k] = Math.max(0, (lg.counts[k] || 0) + (name === 'lgplus' ? 1 : -1)); const y = window.scrollY; A.route(); window.scrollTo(0, y); return true; }

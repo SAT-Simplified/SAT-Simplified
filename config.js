@@ -19,5 +19,5 @@ self.SITE = {
   RESULT_FIELDS: { start: 'entry.2074085952', latest: 'entry.887099448', latestKind: 'entry.764616499', weeks: 'entry.1793764978', tests: 'entry.1699460537' },
   // If the site ever moves: the new address (e.g. 'https://example.com/'). Shows a "Move my progress" banner here.
   MOVE_TO: '',
-  VERSION: '1.7.0'
+  VERSION: '1.8.0'
 };

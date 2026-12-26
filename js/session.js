@@ -208,7 +208,7 @@ function start(cfg){
   cur = {
     cfg, title: cfg.title || 'Practice', section: cfg.section || St.q(items[0].qid).s, kind: cfg.kind || 'gym',
     mode: cfg.mode || 'check', i: 0, paused: false, reading: false, hideClock: false, elim: false, hlOn: false,
-    items: items.map(newItem), limit: cfg.limitSec || null, used: 0, last: Date.now(), away: 0, hash: location.hash
+    items: items.map(newItem), limit: cfg.limitSec ? cfg.limitSec * St.extraTime() : null, used: 0, last: Date.now(), away: 0, hash: location.hash
   };
   if (cur.mode === 'timed' && !cur.limit) cur.limit = cur.items.reduce((s, it) => s + St.timing(St.q(it.qid))[0], 0);
   open();

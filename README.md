@@ -54,7 +54,7 @@ GoatCounter uses no cookies and collects no personal data. The About page tells 
 | `index.html` | The page shell |
 | `config.js` | Settings and the version number |
 | `css/style.css` | All styles |
-| `js/core.js` | Math and text rendering, charts, figures, and the math question generator (65 question types) |
+| `js/core.js` | Math and text rendering, charts, figures, and the math question generator (114 question types) |
 | `js/store.js` | Saving and loading progress, migrations, combine/replace/delete, stats, backup and share codes |
 | `js/explain.js` | The full explanation shown after each question (answer, why, trap, method, key terms) |
 | `js/coach.js` | "Your next best step": suggestions worked out from the student's own history |

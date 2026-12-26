@@ -13,6 +13,8 @@ const blank = () => ({
   plan: null,             // built by plan.js
   plans: [],              // past plans (kept when a new plan is made)
   done: {},               // taskKey -> {at, t: task text, m: minutes} (older saves: an ISO time)
+  skip: {},               // taskKey -> {at, t, m}: tasks skipped on purpose (they don't count as missed and never come back as catch-up)
+  moves: {},              // taskKey -> {from, to, pid, at, t: the task}: tasks moved to another day (full tests move with plan.testMoves instead)
   attempts: [],           // practice sessions (newest first)
   seen: {},               // qid -> {r, w, last}
   miss: {},               // qid -> mistake-log entry for a site question
@@ -41,7 +43,7 @@ const SCHEMA = 2;
 function migrate(obj){
   const b = blank(), o = (obj && typeof obj === 'object') ? obj : {};
   const out = Object.assign(b, o);
-  for (const k of ['profile', 'done', 'seen', 'miss', 'words', 'saved', 'grammar', 'checklist', 'stop', 'mocks', 'days', 'dayMins', 'lessons']) if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
+  for (const k of ['profile', 'done', 'seen', 'miss', 'words', 'saved', 'grammar', 'checklist', 'stop', 'mocks', 'days', 'dayMins', 'lessons', 'skip', 'moves']) if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
   for (const k of ['attempts', 'manual', 'tests', 'plans']) if (!Array.isArray(out[k])) out[k] = [];
   if (out.plan && !out.plan.id) out.plan.id = 'p' + String(out.plan.created || '').replace(/-/g, '');
   out.tutor = Object.assign({ assignment: null, students: [], notes: {} }, o.tutor || {}); if (!Array.isArray(out.tutor.students)) out.tutor.students = []; if (!out.tutor.notes || typeof out.tutor.notes !== 'object') out.tutor.notes = {};
@@ -90,7 +92,9 @@ function merge(obj){
   for (const [k, v] of Object.entries(o.miss)) s.miss[k] = s.miss[k] ? newer(s.miss[k], v) : v;
   for (const [k, v] of Object.entries(o.words)) s.words[k] = s.words[k] ? newer(s.words[k], v) : v;
   for (const [k, v] of Object.entries(o.grammar)){ const a = s.grammar[k]; s.grammar[k] = a ? Object.assign({}, a, v, { best: Math.max(a.best || 0, v.best || 0), runs: Math.max(a.runs || 0, v.runs || 0) }) : v; }
-  for (const k of ['done', 'saved', 'checklist', 'dayMins']) Object.assign(s[k], o[k]);
+  for (const k of ['done', 'saved', 'checklist', 'dayMins', 'skip']) Object.assign(s[k], o[k]);
+  for (const [k, v] of Object.entries(o.moves || {})) s.moves[k] = s.moves[k] ? newer(s.moves[k], v) : v;
+  for (const k of Object.keys(s.done)) delete s.skip[k];      // done on either device beats skipped
   for (const [k, v] of Object.entries(o.lessons || {})) if (!s.lessons[k]) s.lessons[k] = v;
   if (o.diag && (!s.diag || String(o.diag.at) > String(s.diag.at))) s.diag = o.diag;
   for (const [d, v] of Object.entries(o.days || {})) if (!s.days[d]) s.days[d] = v;
@@ -111,7 +115,7 @@ const PARTS = {
   mistakes: ['Mistake log', 'every logged miss, your reasons, cause tags and rules, and misses you added by hand', s => { s.miss = {}; s.manual = []; }],
   scores: ['Scores', 'every score you logged', s => { s.tests = []; }],
   words: ['Word progress', 'which words you know and your Word Match history', s => { s.words = {}; }],
-  plan: ['Study plan', 'your plan, past plans, test date and ticked tasks', s => { s.plan = null; s.plans = []; s.profile = {}; s.done = {}; s.days = {}; s.dayMins = {}; }],
+  plan: ['Study plan', 'your plan, past plans, test date, and every ticked, skipped or moved task', s => { s.plan = null; s.plans = []; s.profile = {}; s.done = {}; s.skip = {}; s.moves = {}; s.days = {}; s.dayMins = {}; }],
   saved: ['Saved questions', 'your bookmarked questions', s => { s.saved = {}; }],
   tutor: ['Tutor data', 'an assignment from your tutor, and (for tutors) saved students and your notes on them', s => { s.tutor = { assignment: null, students: [], notes: {} }; }],
   extras: ['Tools', 'lesson and Grammar Lab results, test-day checklist ticks and your retake-guide answers', s => { s.grammar = {}; s.lessons = {}; s.checklist = {}; s.stop = {}; }]
@@ -166,17 +170,30 @@ const RW_DOMAIN = { 'Words in Context':'Craft and Structure', 'Text Structure an
   'Central Ideas and Details':'Information and Ideas', 'Command of Evidence':'Information and Ideas', 'Command of Evidence (Quantitative)':'Information and Ideas', 'Inferences':'Information and Ideas',
   'Boundaries':'Standard English Conventions', 'Form, Structure, and Sense':'Standard English Conventions', 'Transitions':'Expression of Ideas', 'Rhetorical Synthesis':'Expression of Ideas' };
 const MATH_DOMAINS = ['Algebra','Advanced Math','Problem-Solving and Data Analysis','Geometry and Trigonometry'];
-const SHORT = { 'Words in Context':'Words in context', 'Text Structure and Purpose':'Structure and purpose', 'Cross-Text Connections':'Cross-text', 'Central Ideas and Details':'Main idea and details',
-  'Command of Evidence':'Evidence (text)', 'Command of Evidence (Quantitative)':'Evidence (graphs and tables)', 'Inferences':'Inferences', 'Boundaries':'Punctuation (boundaries)',
-  'Form, Structure, and Sense':'Grammar (form and sense)', 'Transitions':'Transitions', 'Rhetorical Synthesis':'Notes questions', 'Algebra':'Algebra', 'Advanced Math':'Advanced math',
-  'Problem-Solving and Data Analysis':'Data and statistics', 'Geometry and Trigonometry':'Geometry and trig' };
+/* Every skill and topic is shown under College Board's own name, so it matches Bluebook, My Practice and the Question Bank word for word.
+   A plain-English tag follows when the official name doesn't explain itself. */
+const SHORT = { 'Words in Context':'Words in Context', 'Text Structure and Purpose':'Text Structure and Purpose', 'Cross-Text Connections':'Cross-Text Connections', 'Central Ideas and Details':'Central Ideas and Details',
+  'Command of Evidence':'Command of Evidence (text)', 'Command of Evidence (Quantitative)':'Command of Evidence (graphs and tables)', 'Inferences':'Inferences', 'Boundaries':'Boundaries (punctuation)',
+  'Form, Structure, and Sense':'Form, Structure, and Sense (grammar)', 'Transitions':'Transitions', 'Rhetorical Synthesis':'Rhetorical Synthesis (notes)', 'Algebra':'Algebra', 'Advanced Math':'Advanced Math',
+  'Problem-Solving and Data Analysis':'Problem-Solving and Data Analysis', 'Geometry and Trigonometry':'Geometry and Trigonometry' };
+/* what each one covers, in a few plain words */
+const COVERS = { 'Words in Context':'Pick the word that fits the blank, or what a word means here', 'Text Structure and Purpose':'What a sentence does, or why the text was written', 'Cross-Text Connections':'Two short texts: how would one author answer the other?',
+  'Central Ideas and Details':'The main idea, or a detail the text states', 'Command of Evidence':'Which finding or quotation supports the claim?', 'Command of Evidence (Quantitative)':'Which choice uses the graph or table correctly?', 'Inferences':'Finish the last sentence logically',
+  'Boundaries':'Commas, semicolons, colons, dashes, periods', 'Form, Structure, and Sense':'Verbs, pronouns, apostrophes, modifiers', 'Transitions':'However, therefore, for example...', 'Rhetorical Synthesis':'Bullet-point notes and a goal',
+  'Algebra':'Lines, linear equations and systems, inequalities', 'Advanced Math':'Quadratics, exponents, polynomials, functions, radicals', 'Problem-Solving and Data Analysis':'Percentages, ratios, rates and units, averages, probability, graphs of data',
+  'Geometry and Trigonometry':'Angles, triangles, circles, area and volume, sine and cosine' };
+/* what to call a logged miss: some only know "punctuation or grammar", or have no topic yet */
+const missName = m => m.k2 ? 'Punctuation or grammar' : SHORT[m.k] || (m.s === 'Math' ? 'Math, topic not set' : m.skill || '');
 /* the "skill" used for stats: RW by skill, math by domain */
 const statKey = qq => qq.s === 'RW' ? (RW_DOMAIN[qq.k] ? qq.k : 'Words in Context') : (MATH_DOMAINS.includes(qq.d) ? qq.d : 'Algebra');
 /* per-question time targets [target, bail] in seconds, by skill (RW) or tier (math) */
 const QT = { 'Words in Context':[50,90], 'Text Structure and Purpose':[65,110], 'Cross-Text Connections':[85,140], 'Central Ideas and Details':[70,120], 'Command of Evidence':[80,135],
   'Command of Evidence (Quantitative)':[85,140], 'Inferences':[85,140], 'Boundaries':[35,70], 'Form, Structure, and Sense':[35,70], 'Transitions':[35,65], 'Rhetorical Synthesis':[45,80] };
 const QT_M = { 1:[35,75], 2:[55,110], 3:[90,165], 4:[115,210] };
-function timing(qq){
+/* approved extra time (My data → Settings): 1, 1.5 or 2 */
+const extraTime = () => +state.settings.xt || 1;
+function timing(qq){ const x = extraTime(); return x === 1 ? timing1(qq) : timing1(qq).map(s => Math.round(s * x)); }
+function timing1(qq){
   if (qq.tSec) return [qq.tSec, qq.maxSec || Math.round(qq.tSec * 1.8)];
   if (qq.s === 'RW') return QT[qq.k] || [60, 100];
   return QT_M[qq.t] || [90, 165];
@@ -252,9 +269,11 @@ function weakest(section, howMany = 3){
 function streak(){
   const days = new Set(state.attempts.map(a => ymd(new Date(a.at))));
   for (const t of Object.values(state.done)) days.add(ymd(new Date(t && t.at ? t.at : t)));
+  // rest days in the plan and days taken off on purpose don't break a streak (they don't add to it either)
+  const p = state.plan, off = x => { const k = ymd(x); return !!p && k >= p.start && (!!state.skip[k + ':*'] || !(p.days || []).includes(x.getDay())); };
   let n = 0, d = new Date();
   if (!days.has(ymd(d))) d = addDays(d, -1);
-  while (days.has(ymd(d))){ n++; d = addDays(d, -1); }
+  for (let i = 0; i < 1000 && (days.has(ymd(d)) || off(d)); i++){ if (days.has(ymd(d))) n++; d = addDays(d, -1); }
   return n;
 }
 function minutesOn(dayStr){
@@ -294,7 +313,7 @@ async function unpack(code){
 window.Store = {
   get state(){ return state; }, save, saveNow, reset, replace, merge, migrate, clearParts, counts, PARTS, markBackup, KEY, get storageOk(){ return storageOk; },
   DATA, loadAll, loadWords, q, fromGen, byId,
-  RW_ORDER, RW_DOMAIN, MATH_DOMAINS, SHORT, statKey, timing,
+  RW_ORDER, RW_DOMAIN, MATH_DOMAINS, SHORT, COVERS, missName, statKey, timing, extraTime,
   record, twinInfo, TWIN_WAIT, skillStats, totals, weakest, streak, minutesOn,
   ymd, parseYmd, daysBetween, addDays, fmtDate,
   pack, unpack

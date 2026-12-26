@@ -129,9 +129,9 @@ R.mistakes = () => {
 /* where a miss is on its way to being fixed */
 function twinPill(m){ const t = St.twinInfo(m), n = t.n ? '1 of 2 right' : 'not fixed yet'; return `${n} · ${t.due ? 'twin due' : 'twin ' + (t.on === St.ymd(St.addDays(new Date(), 1)) ? 'tomorrow' : St.fmtDate(t.on, { weekday: 'short', day: 'numeric', month: 'short' }))}`; }
 function mRow(m){
-  if (m.manual){ const kOpts = (m.s === 'Math' ? ['Math'].concat(St.MATH_DOMAINS) : St.RW_ORDER); const kNow = m.k || (m.s === 'Math' ? 'Math' : '');
-    return `<li class="mi manual"><div class="mi-h"><b>${esc(m.source || 'Outside practice')}</b>${m.mod ? ` · ${m.sec === 'Math' ? 'Math' : 'Reading and Writing'} module ${m.mod}, question ${m.n}` : ''} · ${esc(m.skill || '')} <span class="muted">${esc(m.date || '')}</span>${m.status === 'retired' ? ' <span class="pill good">fixed</span>' : m.k ? ` <span class="pill">${twinPill(m)}</span>` : ''}</div>
-    ${m.note && !m.mod ? `<p>${esc(m.note)}</p>` : ''}${m.status !== 'retired' && m.k ? `<p><button class="btn sm" data-launch="twins:man:${esc(m.id)}">Practice 3 twins</button> <span class="muted small">New questions that test the same skill. Get one right now and another in a few days, and this miss is fixed.</span></p>` : ''}<div class="missform manualform" data-man="${esc(m.id)}"><label>Skill <select data-mf2="k">${kOpts.map(k => `<option value="${esc(k)}" ${k === kNow ? 'selected' : ''}>${esc(k === 'Math' ? 'Not sure' : St.SHORT[k] || k)}</option>`).join('')}</select></label><label>Why did you pick your answer? <textarea data-mf2="reason" rows="2">${esc(m.reason || '')}</textarea></label><div class="row"><label>Cause <select data-mf2="cause"><option value="">Pick one…</option>${A.CAUSES.map(c => `<option ${m.cause === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label><label>My rule <input data-mf2="rule" value="${esc(m.rule || '')}"></label></div>
+  if (m.manual){ const kOpts = (m.s === 'Math' ? ['Math'].concat(St.MATH_DOMAINS) : St.RW_ORDER.slice(0, 7).concat(['SEC'], St.RW_ORDER.slice(7))); const kNow = m.k2 ? 'SEC' : m.k || (m.s === 'Math' ? 'Math' : '');
+    return `<li class="mi manual"><div class="mi-h"><b>${esc(m.source || 'Outside practice')}</b>${m.mod ? ` · ${m.sec === 'Math' ? 'Math' : 'Reading and Writing'} module ${m.mod}, question ${m.n}` : ''} · ${esc(St.missName(m))} <span class="muted">${m.date ? St.fmtDate(m.date, { month: 'short', day: 'numeric', year: 'numeric' }) : ''}</span>${m.status === 'retired' ? ' <span class="pill good">fixed</span>' : m.k ? ` <span class="pill">${twinPill(m)}</span>` : ''}</div>
+    ${m.note && !m.mod ? `<p>${esc(m.note)}</p>` : ''}${m.status !== 'retired' && m.k ? `<p><button class="btn sm" data-launch="twins:man:${esc(m.id)}">Practice 3 twins</button> <span class="muted small">New questions that test the same skill. Get one right now and another in a few days, and this miss is fixed.</span></p>` : ''}<div class="missform manualform" data-man="${esc(m.id)}"><label>${m.s === 'Math' ? 'Math topic' : 'Skill'} <select data-mf2="k">${kOpts.map(k => `<option value="${esc(k)}" ${k === kNow ? 'selected' : ''}>${esc(k === 'Math' ? 'Not sure which topic' : k === 'SEC' ? 'Punctuation or grammar (not sure which)' : St.SHORT[k] || k)}</option>`).join('')}</select></label><label>Why did you pick your answer? <textarea data-mf2="reason" rows="2">${esc(m.reason || '')}</textarea></label><div class="row"><label>Cause <select data-mf2="cause"><option value="">Pick one…</option>${A.CAUSES.map(c => `<option ${m.cause === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label><label>My rule <input data-mf2="rule" value="${esc(m.rule || '')}"></label></div>
     <div class="row"><button class="btn sm ghost" data-act="manretire" data-id="${esc(m.id)}">${m.status === 'retired' ? 'Reopen' : 'Mark fixed'}</button><button class="btn sm ghost" data-act="mandel" data-id="${esc(m.id)}">Delete</button></div></div></li>`; }
   const qq = St.q(m.id); if (!qq) return '';
   const k = St.SHORT[St.statKey(qq)] || St.statKey(qq);
@@ -158,7 +158,7 @@ R.scores = () => {
   <a class="olink" href="${C.LINKS.studentScores}" target="_blank" rel="noopener"><b>Real SAT and PSAT scores ↗</b><span>Your official scores are in College Board's <b>Student Score Reports</b>.</span></a>
   <a class="olink" href="${C.LINKS.scoreDates}" target="_blank" rel="noopener"><b>When do real scores come out? ↗</b><span>College Board's score release dates for every test date.</span></a></div>
   <p class="muted small">Bluebook practice tests taken so far: ${C.BLUEBOOK_TESTS.map(n => taken.includes(n) ? `<span class="pill good">Test ${n} ✓</span>` : `<span class="pill">Test ${n}</span>`).join(' ')} · More official pages: <a href="#/links">Official SAT links</a></p>
-  ${avg ? `<div class="stats"><div><b>${avg}</b><span>average of last ${prac.length} Bluebook practice</span></div>${target ? `<div><b>${target}</b><span>your target</span></div><div><b>${avg >= target ? '✓' : (target - avg)}</b><span>${avg >= target ? 'at or above target' : 'points to go'}</span></div>` : ''}</div>` : ''}
+  ${avg ? `<div class="stats"><div><b>${avg}</b><span>${prac.length === 1 ? 'your Bluebook practice test' : `average of your last ${prac.length} Bluebook practice tests`}</span></div>${target ? `<div><b>${target}</b><span>your target</span></div><div><b>${avg >= target ? '✓' : (target - avg)}</b><span>${avg >= target ? 'at or above target' : 'points to go'}</span></div>` : ''}</div>` : ''}
   <p><a class="btn pri" href="#/log">Log a test: scores + the questions you missed</a> <span class="muted small">The fastest way. Or type just the scores below.</span></p>
   ${window.App3 ? window.App3.onTrack(false) : tests.length >= 2 ? scoreChart(tests, target) : ''}
   <details class="addtest" ${tests.length ? '' : 'open'}><summary class="btn pri">+ Add a score</summary><form id="testForm" class="form" onsubmit="return false">
@@ -166,10 +166,10 @@ R.scores = () => {
   <label id="tfBbWrap">Which practice test? <select name="bb">${C.BLUEBOOK_TESTS.map(n => `<option value="${n}" ${n === C.BLUEBOOK_TESTS.find(x => !taken.includes(x)) ? 'selected' : ''}>Practice Test ${n}${taken.includes(n) ? ' (logged)' : ''}</option>`).join('')}</select></label>
   <label>Name (optional) <input name="name" placeholder="e.g. School mock"></label></div>
   <div class="row"><label>Reading and Writing <input type="number" name="rw" min="160" max="800" step="10" required></label><label>Math <input type="number" name="math" min="160" max="800" step="10" required></label></div>
-  <div class="row"><label>RW misses, module 1 <input type="number" name="rw1" min="0" max="27"></label><label>RW misses, module 2 <input type="number" name="rw2" min="0" max="27"></label><label>Math misses, module 1 <input type="number" name="m1" min="0" max="22"></label><label>Math misses, module 2 <input type="number" name="m2" min="0" max="22"></label></div>
+  <div class="row"><label>Reading and Writing, module 1: how many missed <input type="number" name="rw1" min="0" max="27" placeholder="optional"></label><label>Reading and Writing, module 2: how many missed <input type="number" name="rw2" min="0" max="27" placeholder="optional"></label><label>Math, module 1: how many missed <input type="number" name="m1" min="0" max="22" placeholder="optional"></label><label>Math, module 2: how many missed <input type="number" name="m2" min="0" max="22" placeholder="optional"></label></div>
   <label>Notes <input name="note" placeholder="How did it feel? Timing? Anything odd?"></label>
   <button class="btn pri" data-act="addtest">Save score</button></form></details>
-  ${tests.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Date</th><th>Test</th><th>Total</th><th>RW</th><th>Math</th><th>Misses (M1/M2)</th><th></th></tr></thead><tbody>${tests.slice().reverse().map(t => `<tr><td>${esc(t.date)}</td><td>${esc(t.name || t.kind)}${t.est ? ' <span class="pill">estimate</span>' : ''}</td><td><b>${(+t.rw) + (+t.math)}</b></td><td>${t.rw}</td><td>${t.math}</td><td class="muted">${t.rw1 != null || t.rw2 != null ? `RW ${t.rw1 ?? '?'}/${t.rw2 ?? '?'}` : ''} ${t.m1 != null || t.m2 != null ? `M ${t.m1 ?? '?'}/${t.m2 ?? '?'}` : ''}${t.note ? ` · ${esc(t.note)}` : ''}</td><td class="nowrap"><button class="lnk" data-act="edittest" data-id="${esc(t.id)}">Edit</button> · <button class="lnk" data-act="deltest" data-id="${esc(t.id)}">Delete</button></td></tr>`).join('')}</tbody></table></div>` : ''}
+  ${tests.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Date</th><th>Test</th><th>Total</th><th>Reading and Writing</th><th>Math</th><th>Missed (module 1 / module 2)</th><th></th></tr></thead><tbody>${tests.slice().reverse().map(t => `<tr><td class="nowrap">${/^\d{4}-\d\d-\d\d$/.test(t.date || '') ? St.fmtDate(t.date, { month: 'short', day: 'numeric', year: 'numeric' }) : esc(t.date || '')}</td><td>${esc(t.name || t.kind)}${t.est ? ' <span class="pill">estimate</span>' : ''}</td><td><b>${(+t.rw) + (+t.math)}</b></td><td>${t.rw}</td><td>${t.math}</td><td class="muted">${t.rw1 != null || t.rw2 != null ? `Reading and Writing ${t.rw1 ?? '?'} / ${t.rw2 ?? '?'}` : ''}${(t.rw1 != null || t.rw2 != null) && (t.m1 != null || t.m2 != null) ? '<br>' : ''}${t.m1 != null || t.m2 != null ? `Math ${t.m1 ?? '?'} / ${t.m2 ?? '?'}` : ''}${t.note ? ` · ${esc(t.note)}` : ''}</td><td class="nowrap"><button class="lnk" data-act="edittest" data-id="${esc(t.id)}">Edit</button> · <button class="lnk" data-act="deltest" data-id="${esc(t.id)}">Delete</button></td></tr>`).join('')}</tbody></table></div>` : ''}
   <p class="muted">PSAT sections top out at 760, so PSAT scores sit a little below SAT scores for the same skill. Count misses per module too: almost everyone's misses cluster in module 2, and the count is steadier than the scaled score.</p>
   ${window.App3 ? window.App3.resultCard() : ''}</section>`;
 };
@@ -211,7 +211,7 @@ R.progress = () => {
 
 /* everything ticked off, across every plan (kept when a plan is edited or replaced) */
 function planHistory(){
-  const st = St.state, rows = Object.entries(st.done).map(([k, v]) => ({ k, ds: k.slice(0, 10), at: v && v.at ? v.at : v, t: v && v.t ? v.t : '', m: v && v.m ? v.m : 0 }));
+  const st = St.state, rows = Object.entries(st.done).filter(([, v]) => !(v && v.via)).map(([k, v]) => ({ k, ds: st.moves[k] ? st.moves[k].to : /^\d{4}-/.test(k) ? k.slice(0, 10) : St.ymd(new Date(v && v.at ? v.at : v)), at: v && v.at ? v.at : v, t: v && v.t ? v.t : '', m: v && v.m ? v.m : 0 }));
   if (!rows.length && !st.plan) return '';
   const days = new Set(rows.map(r => r.ds)), mins = rows.reduce((s, r) => s + r.m, 0);
   const byDay = {}; for (const r of rows) (byDay[r.ds] = byDay[r.ds] || []).push(r);
@@ -229,12 +229,12 @@ function aiText(){
   const lines = ['Here is my SAT prep context. Use it to help me study (explain, quiz, plan). Don\'t do my practice for me.', ''];
   if (p) lines.push(`Test date: ${p.testDate} (${St.daysBetween(new Date(), St.parseYmd(p.testDate))} days away). Level when I started: ${(P.LEVELS.find(l => l[0] === p.level) || [])[1] || p.level}. Target: ${p.target || 'not set'}. I study about ${p.minutes} minutes a day.`);
   const tests = st.tests.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 6);
-  if (tests.length){ lines.push('', 'Recent full tests:'); tests.forEach(t => lines.push(`- ${t.date} ${t.name || t.kind}: ${(+t.rw) + (+t.math)} (RW ${t.rw}, Math ${t.math})${t.rw1 != null ? `, RW misses M1/M2 ${t.rw1}/${t.rw2}` : ''}${t.m1 != null ? `, Math misses M1/M2 ${t.m1}/${t.m2}` : ''}${t.note ? `. Note: ${t.note}` : ''}`)); }
+  if (tests.length){ lines.push('', 'Recent full tests:'); tests.forEach(t => lines.push(`- ${t.date} ${t.name || t.kind}: ${(+t.rw) + (+t.math)} (Reading and Writing ${t.rw}, Math ${t.math})${t.rw1 != null ? `, Reading and Writing misses in modules 1 and 2: ${t.rw1} and ${t.rw2}` : ''}${t.m1 != null ? `, Math misses in modules 1 and 2: ${t.m1} and ${t.m2}` : ''}${t.note ? `. Note: ${t.note}` : ''}`)); }
   if (tot.n){ lines.push('', `Practice on a question bank that adapts to my level: ${tot.n} answered, ${pct(tot.r, tot.n)}% right. By skill (accuracy, number answered):`);
     St.RW_ORDER.concat(St.MATH_DOMAINS).forEach(k => { const o = sk[k]; if (o && o.n) lines.push(`- ${St.SHORT[k]}: ${pct(o.r, o.n)}% of ${o.n}, ${mmss(o.sec / o.n)} per question`); }); }
   const misses = Object.entries(st.miss).filter(([, m]) => m.status === 'open').sort((a, b) => String(b[1].last).localeCompare(String(a[1].last))).slice(0, 12);
   if (misses.length){ lines.push('', 'Recent misses (skill, my cause tag, my reason):'); misses.forEach(([id, m]) => { const qq = St.q(id); lines.push(`- ${qq ? St.SHORT[St.statKey(qq)] : m.k}${m.cause ? ` [${m.cause}]` : ''}${m.pressed ? ' [pressed for time]' : ''}: ${m.reason ? m.reason : '(no reason written yet)'}${m.rule ? ` · my rule: ${m.rule}` : ''}`); }); }
-  st.manual.filter(m => m.status !== 'retired').slice(0, 8).forEach(m => lines.push(`- ${m.source || 'Outside'} ${m.skill || ''}${m.cause ? ` [${m.cause}]` : ''}: ${m.reason || m.note || ''}`));
+  st.manual.filter(m => m.status !== 'retired').slice(0, 8).forEach(m => lines.push(`- ${m.source || 'Outside'}: ${St.missName(m)}${m.cause ? ` [${m.cause}]` : ''}: ${m.reason || m.note || ''}`));
   const causes = {}; Object.values(st.miss).concat(st.manual).forEach(m => { if (m.status !== 'retired' && m.cause) causes[m.cause] = (causes[m.cause] || 0) + 1; });
   const top = Object.entries(causes).sort((a, b) => b[1] - a[1]);
   if (top.length) lines.push('', 'My mistakes by cause: ' + top.map(([c, n]) => `${c} ${n}`).join(', ') + '.');
@@ -282,7 +282,7 @@ const TASK_TYPES = [
 ];
 function newDraft(){ return { title: '', note: '', from: '', start: St.ymd(St.addDays(new Date(), 1)), tasks: [{ d: 0, type: 'gym:RW', pool: 'all', n: 10, mode: 'check', text: '' }], prompts: [] }; }
 function taskAuto(t){
-  if (t.type === 'gym:RW' || t.type === 'gym:Math'){ const sec = t.type.split(':')[1]; return { text: `${t.n} ${sec === 'RW' ? 'Reading and Writing' : 'math'} questions: ${(t.pool === 'all' ? 'mixed' : (St.SHORT[t.pool] || t.pool)).toLowerCase()} (${t.mode === 'timed' ? 'timed' : t.mode === 'test' ? 'test mode' : 'check each'})`, launch: `gym:${sec}:${t.pool}:${t.n}:${t.mode}`, mins: Math.round(t.n * (sec === 'RW' ? 1.3 : 1.8)) }; }
+  if (t.type === 'gym:RW' || t.type === 'gym:Math'){ const sec = t.type.split(':')[1]; return { text: `${t.n} ${sec === 'RW' ? 'Reading and Writing' : 'math'} questions: ${t.pool === 'all' ? 'mixed' : ({ weak: 'your weakest skills', hand: 'the hand-written hard set', fig: 'figures and graphs' })[t.pool] || St.SHORT[t.pool] || t.pool} (${t.mode === 'timed' ? 'timed' : t.mode === 'test' ? 'test mode' : 'check each'})`, launch: `gym:${sec}:${t.pool}:${t.n}:${t.mode}`, mins: Math.round(t.n * (sec === 'RW' ? 1.3 : 1.8)) }; }
   if (t.type === 'module:RW') return { text: 'Timed Reading and Writing module (27 questions, 32 min), then review', launch: 'module:RW', mins: 45 };
   if (t.type === 'module:Math') return { text: 'Timed math module (22 questions, 35 min), then review', launch: 'module:Math', mins: 50 };
   if (/^mock:/.test(t.type)) return { text: `Full practice test ${t.type.slice(-1)} on this site`, launch: t.type, mins: 140 };
@@ -410,7 +410,8 @@ R.me = () => {
     <li><b>Each browser keeps its own copy.</b> Chrome and Safari on the same laptop don't share progress, and neither do your phone and your laptop. To use more than one, move your data with a backup (below).</li>
     <li><b>Site updates never delete it.</b> When the site gets new questions or fixes, your progress stays exactly as it was.</li>
     <li><b>Things that do delete it:</b> clearing your browser's history or site data, using a private or incognito window (it's wiped when you close it), or uninstalling the browser.</li>
-    <li><b>Safari (iPhone, iPad, Mac):</b> Safari can erase a site's saved data if you don't open it for 7 days. Adding the site to your Home Screen (Share → Add to Home Screen) prevents that. Either way, keep a backup.</li>
+    <li><b>Safari (iPhone, iPad, Mac):</b> Safari can erase a site's saved data if you don't open it for 7 days. Using the site from your Home Screen (Share → Add to Home Screen) avoids that.</li>
+    <li><b>Home Screen on iPhone and iPad:</b> the Home Screen version keeps <b>its own copy and starts empty</b>. If you already have progress in Safari, copy a backup code here first, then open the new icon, come to My data and paste it.</li>
   </ul>
   <p class="muted">Right now this browser holds ${Math.round(bytes / 1024)} KB of your progress. Last backup: <b>${ago2(st.meta.lastBackup)}</b>.</p></section>
 
@@ -442,6 +443,8 @@ R.me = () => {
 
   <section class="card"><h2>Use it with AI</h2><p>Copies your plan, scores, accuracy by skill and recent mistakes as plain text, ready to paste into any AI tutor.</p><button class="btn" data-act="copyai">Copy my progress for AI</button></section>
   <section class="card"><h2>Settings</h2><label class="chk"><input type="checkbox" id="setHideTimer" ${st.settings.hideQTimer ? 'checked' : ''}> Hide the per-question timer in practice</label>
+  <label>Time on timed practice <select id="setXt"><option value="1">Standard time</option><option value="1.5" ${st.settings.xt === 1.5 ? 'selected' : ''}>Time and a half (1.5×)</option><option value="2" ${st.settings.xt === 2 ? 'selected' : ''}>Double time (2×)</option></select></label>
+  <p class="muted small">For students with approved extra time on the real SAT. It changes the clock in timed modules, timed sets and full practice tests.</p>
   <label class="chk"><input type="checkbox" id="setNoNag" ${st.settings.noBackupNag ? 'checked' : ''}> Don't remind me to make backups</label></section></section>`;
 };
 H.scores = () => {
@@ -452,11 +455,12 @@ H.scores = () => {
 H.me = () => {
   const f = $('#bkFile'); if (f) f.onchange = async () => { const file = f.files[0]; if (!file) return; try { const obj = JSON.parse(await file.text()); confirmRestore(obj.data || obj); } catch(e){ A.toast('That file isn\'t a backup from this site.'); } f.value = ''; };
   const h = $('#setHideTimer'); if (h) h.onchange = () => { St.state.settings.hideQTimer = h.checked; St.save(); document.body.classList.toggle('no-qtimer', h.checked); };
+  const xt = $('#setXt'); if (xt) xt.onchange = () => { St.state.settings.xt = +xt.value; St.save(); A.toast(+xt.value === 1 ? 'Standard time.' : 'Timed practice now gives you extra time.'); };
   const n = $('#setNoNag'); if (n) n.onchange = () => { St.state.settings.noBackupNag = n.checked; St.save(); };
 };
 function confirmRestore(obj){
+  if (obj && (obj.t === 'progress' || obj.t === 'assign')){ A.toast(obj.t === 'assign' ? 'That\'s a plan from a tutor, not a backup. Open its link instead.' : 'That\'s a progress code for a tutor, not a backup. A backup code comes from My data on your other device.'); return; }
   if (!obj || typeof obj !== 'object' || !('attempts' in obj)){ A.toast('That isn\'t a backup from this site.'); return; }
-  if (obj.t === 'progress' || obj.t === 'assign'){ A.toast('That\'s a tutor code, not a backup. Paste it on the Tutor page.'); return; }
   const o = St.migrate(JSON.parse(JSON.stringify(obj))), c = St.counts(o), here = St.counts();
   const line = x => `${plural(x.practice, 'session')}, ${plural(x.scores, 'score')}, ${plural(x.mistakes, 'logged miss', 'logged misses')}, ${plural(x.words, 'word')}${x.ticks ? ', ' + plural(x.ticks, 'ticked plan task') : ''}${x.plan ? ', a plan' : ''}`;
   // a fresh browser (new device, new site address): nothing to lose, so one button
@@ -540,15 +544,16 @@ function act(name, el){
   if (name === 'flip'){ card.flip = !card.flip; return A.route(); }
   if (name === 'addmiss') return A.modal('Add a miss by hand', `<p>For questions from Bluebook, the Question Bank or anywhere else. Don't copy the question; describe it.</p>
     <label>Where <select id="amSrc"><option>Bluebook practice test</option><option>Question Bank</option><option>Official test (from memory)</option><option>Other</option></select></label>
-    <label>Skill <select id="amSkill">${St.RW_ORDER.concat(St.MATH_DOMAINS).map(k => `<option value="${esc(k)}">${esc(St.SHORT[k])}</option>`).join('')}</select></label>
-    <label>Which question / what it was about <input id="amNote" placeholder="e.g. Practice Test 5, RW module 2, Q14: inference about a fossil study"></label>
+    <label>Skill or topic <select id="amSkill"><optgroup label="Reading and Writing">${St.RW_ORDER.map(k => `<option value="${esc(k)}">${esc(St.SHORT[k])}</option>`).join('')}</optgroup><optgroup label="Math">${St.MATH_DOMAINS.concat('Math').map(k => `<option value="${esc(k)}">${esc(St.SHORT[k] || 'Not sure which math topic')}</option>`).join('')}</optgroup></select></label>
+    <details class="covers"><summary>Which one is it?</summary>${A.coversTable()}</details>
+    <label>Which question, or what it was about <input id="amNote" placeholder="e.g. Practice Test 5, Reading and Writing module 2, question 14: inference about a fossil study"></label>
     <label>Why I picked my answer <textarea id="amReason" rows="2"></textarea></label>
     <label>Cause <select id="amCause"><option value="">Pick one…</option>${A.CAUSES.map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
     <button class="btn pri" data-m="save">Save</button>`, (v, vals) => {
       if (v !== 'save') return;
       const skill = vals.amSkill || '';
-      st.manual.unshift({ id: 'm' + Date.now().toString(36), date: St.ymd(), source: vals.amSrc, skill: St.SHORT[skill] || skill, k: skill, s: St.MATH_DOMAINS.includes(skill) ? 'Math' : 'RW', note: vals.amNote, reason: vals.amReason, cause: vals.amCause, status: 'open', last: new Date().toISOString() });
-      St.save(); A.route();
+      st.manual.unshift({ id: 'm' + Date.now().toString(36), date: St.ymd(), source: vals.amSrc, skill: St.SHORT[skill] || (skill === 'Math' ? 'Math, topic not set' : skill), k: skill, s: skill === 'Math' || St.MATH_DOMAINS.includes(skill) ? 'Math' : 'RW', twins: 0, note: vals.amNote, reason: vals.amReason, cause: vals.amCause, status: 'open', last: new Date().toISOString() });
+      St.save(); A.toast('Added. It comes back as new practice tomorrow.'); A.route();
     });
   if (name === 'manretire'){ const m = st.manual.find(x => x.id === el.dataset.id); if (m){ m.status = m.status === 'retired' ? 'open' : 'retired'; St.save(); A.route(); } return; }
   if (name === 'mandel'){ return A.modal('Delete this entry?', '<div class="row"><button class="btn pri" data-m="yes">Delete</button><button class="btn ghost" data-m="no">Cancel</button></div>', v => { if (v === 'yes'){ st.manual = st.manual.filter(x => x.id !== el.dataset.id); St.save(); A.route(); } }); }
@@ -583,7 +588,7 @@ function act(name, el){
     return A.modal('Edit score', `<div class="form"><div class="row"><label>Date <input type="date" id="etDate" value="${esc(t.date || '')}"></label><label>Type <select id="etKind">${KINDS.map(k => `<option ${k === t.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label></div>
       <label>Name <input id="etName" value="${esc(t.name || '')}"></label>
       <div class="row"><label>Reading and Writing <input type="number" id="etRw" min="160" max="800" step="10" value="${t.rw}"></label><label>Math <input type="number" id="etMath" min="160" max="800" step="10" value="${t.math}"></label></div>
-      <div class="row">${nf('etRw1', 'RW misses, M1', t.rw1, 27)}${nf('etRw2', 'RW misses, M2', t.rw2, 27)}${nf('etM1', 'Math misses, M1', t.m1, 22)}${nf('etM2', 'Math misses, M2', t.m2, 22)}</div>
+      <div class="row">${nf('etRw1', 'Reading and Writing, module 1 misses', t.rw1, 27)}${nf('etRw2', 'Reading and Writing, module 2 misses', t.rw2, 27)}${nf('etM1', 'Math, module 1 misses', t.m1, 22)}${nf('etM2', 'Math, module 2 misses', t.m2, 22)}</div>
       <label>Notes <input id="etNote" value="${esc(t.note || '')}"></label><button class="btn pri" data-m="save">Save changes</button></div>`, (v, x) => {
       if (v !== 'save') return; const rw = +x.etRw, math = +x.etMath;
       if (!(rw >= 160 && rw <= 800 && math >= 160 && math <= 800)){ A.toast('Section scores must be 160–800. Nothing changed.'); return; }
@@ -603,7 +608,7 @@ document.addEventListener('change', e => {
   const pp = e.target.closest('#pPreset'); if (pp && pp.value !== ''){ readDraft(); draft.prompts.push(C.PROMPTS[+pp.value][1]); A.route(); return; }
 });
 document.addEventListener('input', e => {
-  const m2 = e.target.closest('[data-mf2]'); if (m2){ const id = m2.closest('[data-man]').dataset.man; const m = St.state.manual.find(x => x.id === id); if (m){ if (m2.dataset.mf2 === 'k'){ const k = m2.value; m.k = k === 'Math' ? '' : k; m.k2 = undefined; m.skill = k === 'Math' ? 'Not sure' : St.SHORT[k] || k; if (window.Adapt) window.Adapt.invalidate(); } else m[m2.dataset.mf2] = m2.value; St.save(); } }
+  const m2 = e.target.closest('[data-mf2]'); if (m2){ const id = m2.closest('[data-man]').dataset.man; const m = St.state.manual.find(x => x.id === id); if (m){ if (m2.dataset.mf2 === 'k'){ const k = m2.value; m.k = k === 'SEC' ? 'Boundaries' : k; m.k2 = k === 'SEC' ? 'Form, Structure, and Sense' : undefined; m.skill = St.missName(m); if (window.Adapt) window.Adapt.invalidate(); } else m[m2.dataset.mf2] = m2.value; St.save(); } }
 });
 
 window.App2 = { prefillDraft, setAutoWM: n => { autoWM = n; }, act, copyAI, progressCode, aiText, makeProgressCode, backupNag, confirmRestore };

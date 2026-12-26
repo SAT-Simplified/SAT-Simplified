@@ -45,6 +45,8 @@ function edit(old, opts, done){
     p.resched = today;
     for (const f of taken) if (f.src === 'bluebook' && f.bb && !p.bbDone.includes(f.bb)) p.bbDone.push(f.bb);
   }
+  if (old.testMoves){ const J = info(p), days = J.fullTests.filter(f => !f.past).map(f => f.ymd).concat(J.dress || []), keep = Object.entries(old.testMoves).filter(([d, m]) => days.includes(d) && m.to >= today);
+    if (keep.length) p.testMoves = Object.fromEntries(keep); }
   return p;
 }
 function info(p){
@@ -98,7 +100,12 @@ function info(p){
   const usedExtras = fullTests.filter(f => f.src !== 'bluebook').map(f => f.src);
   const dressSrc = dressTest ? 'bluebook' : !dressYmd ? null : extras && ['mockA', 'mockB', 'mockC'].find(x => !usedExtras.includes(x)) || 'modules';
   const leftOver = pool.slice(fullTests.filter(f => f.src === 'bluebook' && !f.past).length);
-  return { totalDays, weeks, fullTests, dress: dressYmd, dressTest, dressSrc, avail, done, all: ALL, wanted, dropped: wanted - slots.length, leftOver, pace, extras };
+  // tests the student moved to another day: plan.testMoves = {scheduled day: {to, at}}. The rest of the schedule stays where it was.
+  const mv = p.testMoves || {}; let dress = dressYmd;
+  for (const f of fullTests) if (!f.past && mv[f.ymd]){ f.was = f.ymd; f.ymd = mv[f.ymd].to; }
+  fullTests.sort((a, b) => a.ymd < b.ymd ? -1 : a.ymd > b.ymd ? 1 : 0);
+  if (dress && mv[dress]) dress = mv[dress].to;
+  return { totalDays, weeks, fullTests, dress, dressWas: dressYmd, dressTest, dressSrc, avail, done, all: ALL, wanted, dropped: wanted - slots.length, leftOver, pace, extras };
 }
 /* the level to plan for on a date: the one picked at the start, moved by results (and by the forecast for future days) */
 function levelOn(p, dateStr){
@@ -130,13 +137,11 @@ function srcText(src, n, bb){
   if (src === 'bluebook') return { text: `Bluebook Practice Test ${bb}: the full test, timed, in one sitting (about 2 hours 15 minutes). Open the Bluebook app → Practice and Prepare → Full-Length Practice.`, ext: window.Content.LINKS.bluebookDownload, mins: 140 };
   if (/^mock/.test(src)) return { text: `Full practice test ${src.slice(-1)} on this site (timed, with a full score report)`, launch: 'mock:' + src.slice(-1), mins: 140 };
   if (src === 'princeton') return { text: 'Princeton Review free full-length test', ext: window.Content.LINKS.princeton, mins: 140 };
-  return { text: 'Build a full test from the Question Bank: 2 RW modules of 27 + 2 math modules of 22, Hard, timed', ext: window.Content.LINKS.qb, mins: 140 };
+  return { text: 'Build a full test from the Question Bank: 2 Reading and Writing modules of 27 questions + 2 math modules of 22, Hard, timed', ext: window.Content.LINKS.qb, mins: 140 };
 }
 const RW_TYPES = ['Words in Context', 'Text Structure and Purpose', 'Central Ideas and Details', 'Command of Evidence', 'Command of Evidence (Quantitative)', 'Inferences', 'Boundaries', 'Form, Structure, and Sense', 'Transitions', 'Rhetorical Synthesis', 'Cross-Text Connections'];
 const PB_ID = { 'Words in Context':'wic', 'Text Structure and Purpose':'tsp', 'Cross-Text Connections':'ctc', 'Central Ideas and Details':'cid', 'Command of Evidence':'coe-t', 'Command of Evidence (Quantitative)':'coe-q', 'Inferences':'inf', 'Boundaries':'bnd', 'Form, Structure, and Sense':'fss', 'Transitions':'trn', 'Rhetorical Synthesis':'rs' };
-const short = k => St.SHORT[k] || k;
-const PLAIN = { 'Boundaries': 'punctuation', 'Form, Structure, and Sense': 'grammar', 'Command of Evidence': 'evidence questions', 'Command of Evidence (Quantitative)': 'graphs and tables', 'Rhetorical Synthesis': 'notes questions', 'Cross-Text Connections': 'cross-text questions', 'Text Structure and Purpose': 'structure and purpose', 'Central Ideas and Details': 'main idea questions' };
-const plainName = k => PLAIN[k] || short(k).toLowerCase();
+const plainName = k => St.SHORT[k] || k;      // official names everywhere, so a task matches what Bluebook and the Question Bank call it
 /* one line on why each kind of task is on the list (shown under the task) */
 const WHY = {
   test: 'Your brain needs rest more than one more question. Trust the work.',
@@ -188,7 +193,7 @@ function computeDay(p, dateStr, live){
     add('score', ds === 'bluebook' ? { text: 'Log it here: your scores, then tap the numbers of the questions you missed', launch: `log:bb${I.dressTest}`, mins: 3 } : { text: 'Check the score on the Scores page', launch: 'scores', mins: 1 });
     return T;
   }
-  if (ph === 'testweek'){
+  if (ph === 'testweek' && !full){
     const left = St.daysBetween(date, St.parseYmd(p.testDate));
     if (left === 1){ add('pack', { text: 'Night-before checklist: pack your bag, finish Bluebook exam setup, early night', launch: 'learn:testday', mins: 15 }); add('rules', { text: 'Read the Reading and Writing rules and your mistake log once. No new questions.', launch: 'learn:rw', mins: 15 }); return T; }
     add('cb', { text: 'Comebacks: 8 twins of your recent misses (check mode)', launch: 'comebacks:all:8', mins: 15 });
@@ -310,7 +315,7 @@ function buildDay(p, ds, ph, studyIndex, live, budget, turnNo = 0, lessonNo = nu
   const bandFor = ks => { if (!A || !live) return ''; const b = [...new Set(ks.map(k => A.bandName(k, weeks)))]; return b.length === 1 ? `, ${b[0]}` : ', at your level'; };
   const newRW = !(live && A && A.hasData('RW')), newM = !(live && A && A.hasData('Math'));
   const whyKeys = keys => live && A && !weeks ? A.why(keys) : '';
-  const names = ks => ks.map(plainName).join(' and ');
+  const names = ks => ks.map(plainName).join(' + ');
   const L = window.Content.LINKS;
   const F0 = live && A ? A.forecast() : null, N0 = live && A ? A.now() : null;
   const wd = St.parseYmd(ds).getDay();
@@ -329,25 +334,25 @@ function buildDay(p, ds, ph, studyIndex, live, budget, turnNo = 0, lessonNo = nu
   const Q = (key, per, minN, maxN, base, fn) => ({ key, per, minN, maxN, base, min: Math.round(minN * per), max: Math.round(maxN * per), fn });
   const F = (key, mins, fn) => ({ key, fixed: true, base: mins, min: mins, max: mins, fn: () => fn() });
   const lib = {
-    weakrw: Q('weakrw', 1.4, 5, 25, 18, n => ({ hp: { ty: 'weakrw', n }, lab: `${newRW ? 'R&W' : 'Weakest R&W'} · ${n}`, text: `Practice: ${n} Reading and Writing questions (${names(R2)}${bandFor(R2)})`, launch: `gym:RW:${live ? R2.join('+') : 'weak'}:${n}:check`, why: [newRW ? WHY.start : WHY.weakrw, whyKeys(R2)].filter(Boolean).join(' ') })),
-    weakm: Q('weakm', 2, 4, 20, 20, n => ({ hp: { ty: 'weakm', n }, lab: `${newM ? 'Math' : 'Weak math'} · ${n}`, text: `Practice: ${n} math questions (${names(M2)}${bandFor(M2)})`, launch: `gym:Math:${live ? M2.join('+') : 'weak'}:${n}:check`, why: [newM ? WHY.start : WHY.weakm, whyKeys(M2)].filter(Boolean).join(' ') })),
+    weakrw: Q('weakrw', 1.4, 5, 25, 18, n => ({ hp: { ty: 'weakrw', n }, lab: `Reading and Writing · ${n}`, text: `Practice: ${n} Reading and Writing questions on ${names(R2)}${bandFor(R2)}`, launch: `gym:RW:${live ? R2.join('+') : 'weak'}:${n}:check`, why: [newRW ? WHY.start : WHY.weakrw, whyKeys(R2)].filter(Boolean).join(' ') })),
+    weakm: Q('weakm', 2, 4, 20, 20, n => ({ hp: { ty: 'weakm', n }, lab: `Math · ${n}`, text: `Practice: ${n} math questions on ${names(M2)}${bandFor(M2)}`, launch: `gym:Math:${live ? M2.join('+') : 'weak'}:${n}:check`, why: [newM ? WHY.start : WHY.weakm, whyKeys(M2)].filter(Boolean).join(' ') })),
     cb: live ? (due ? Q('cb', 1.5, Math.min(3, due), Math.min(16, due), Math.min(10, due) * 1.5, n => ({ lab: 'Comebacks', text: `Comebacks: ${n} new twin${n > 1 ? 's' : ''} of your misses${offOpen ? ' (your official misses too)' : ''}`, launch: `comebacks:all:${n}`, why: WHY.cb })) : null) : null,
-    qb: Q('qb', 1.5, 5, 30, 15, n => ({ hp: { ty: 'qb', sk: qbSkill, lv: lvlFor(qbSkill), n }, lab: `QB: ${plainName(qbSkill)}`, text: `Question Bank: ${n} ${plainName(qbSkill)} questions, ${lvlFor(qbSkill)}${ph === 'sharpen' ? ', timed' : ''}`, ext: L.qb, why: [WHY.qb, whyKeys([qbSkill])].filter(Boolean).join(' ') })),
-    qbm: Q('qbm', 2, 4, 20, 16, n => ({ hp: { ty: 'qbm', dom: qbDom, lv: lvlFor(qbDom), n }, lab: 'QB: ' + plainName(qbDom), text: `Question Bank: ${n} ${plainName(qbDom)} questions, ${lvlFor(qbDom)}`, ext: L.qb, why: [WHY.qbm, whyKeys([qbDom])].filter(Boolean).join(' ') })),
-    qbg: Q('qbg', 1.2, 6, 20, 15, n => ({ hp: { ty: 'qbg', lv: lvlFor('Boundaries'), n }, lab: 'QB: grammar', text: `Question Bank: ${n} punctuation and grammar questions, ${lvlFor('Boundaries')}`, ext: L.qb, why: WHY.qbg })),
-    skill: Q('skill', 1.3, 5, 20, 12, n => ({ hp: { ty: 'skill', n, les: !!les }, lab: `Practice: ${plainName(skillK)}`, text: `Practice: ${n} ${plainName(skillK)}${/questions?$/.test(plainName(skillK)) ? '' : ' questions'} on this site${bandFor([skillK]).replace(', ', ' (').replace(/$/, live && A ? ')' : '')}`, launch: `gym:RW:${skillK}:${n}:check`, why: les ? 'Use the method from the lesson on fresh questions while it\'s still in your head.' : 'One question type at a time, so its method sticks. Every type gets a turn.' })),
+    qb: Q('qb', 1.5, 5, 30, 15, n => ({ hp: { ty: 'qb', sk: qbSkill, lv: lvlFor(qbSkill), n }, lab: `Question Bank: ${plainName(qbSkill)}`, text: `Question Bank: ${n} ${plainName(qbSkill)} questions, ${lvlFor(qbSkill)}${ph === 'sharpen' ? ', timed' : ''}`, ext: L.qb, why: [WHY.qb, whyKeys([qbSkill])].filter(Boolean).join(' ') })),
+    qbm: Q('qbm', 2, 4, 20, 16, n => ({ hp: { ty: 'qbm', dom: qbDom, lv: lvlFor(qbDom), n }, lab: 'Question Bank: ' + plainName(qbDom), text: `Question Bank: ${n} ${plainName(qbDom)} questions, ${lvlFor(qbDom)}`, ext: L.qb, why: [WHY.qbm, whyKeys([qbDom])].filter(Boolean).join(' ') })),
+    qbg: Q('qbg', 1.2, 6, 20, 15, n => ({ hp: { ty: 'qbg', lv: lvlFor('Boundaries'), n }, lab: 'Question Bank: grammar', text: `Question Bank: ${n} punctuation and grammar questions, ${lvlFor('Boundaries')}`, ext: L.qb, why: WHY.qbg })),
+    skill: Q('skill', 1.3, 5, 20, 12, n => ({ hp: { ty: 'skill', n, les: !!les }, lab: `Practice: ${plainName(skillK)}`, text: `Practice: ${n} ${plainName(skillK)} questions on this site${bandFor([skillK]).replace(', ', ' (').replace(/$/, live && A ? ')' : '')}`, launch: `gym:RW:${skillK}:${n}:check`, why: les ? 'Use the method from the lesson on fresh questions while it\'s still in your head.' : 'One question type at a time, so its method sticks. Every type gets a turn.' })),
     sec: Q('sec', 1, 6, 25, 12, n => ({ hp: { ty: 'sec', n }, lab: 'Grammar set', text: `Practice: ${n} punctuation and grammar questions${bandFor(['Boundaries', 'Form, Structure, and Sense']).replace(', ', ' (').replace(/$/, live && A ? ')' : '')}`, launch: `gym:RW:Standard English Conventions:${n}:check`, why: WHY.sec })),
-    trn: Q('trn', 1.1, 5, 20, 10, n => ({ hp: { ty: 'trn', n }, lab: 'Transitions + notes', text: `Practice: ${n} transitions and notes questions${bandFor(['Transitions', 'Rhetorical Synthesis']).replace(', ', ' (').replace(/$/, live && A ? ')' : '')}`, launch: `gym:RW:Expression of Ideas:${n}:check`, why: WHY.trn })),
-    wic: Q('wic', 1.1, 6, 25, 12, n => ({ hp: { ty: 'wic', n }, lab: 'Words in context', text: `Practice: ${n} words in context questions${bandFor(['Words in Context']).replace(', ', ' (').replace(/$/, live && A ? ')' : '')}`, launch: `gym:RW:Words in Context:${n}:check`, why: WHY.wic })),
+    trn: Q('trn', 1.1, 5, 20, 10, n => ({ hp: { ty: 'trn', n }, lab: 'Transitions + notes', text: `Practice: ${n} Transitions and Rhetorical Synthesis (notes) questions${bandFor(['Transitions', 'Rhetorical Synthesis']).replace(', ', ' (').replace(/$/, live && A ? ')' : '')}`, launch: `gym:RW:Expression of Ideas:${n}:check`, why: WHY.trn })),
+    wic: Q('wic', 1.1, 6, 25, 12, n => ({ hp: { ty: 'wic', n }, lab: 'Words in Context', text: `Practice: ${n} Words in Context questions${bandFor(['Words in Context']).replace(', ', ' (').replace(/$/, live && A ? ')' : '')}`, launch: `gym:RW:Words in Context:${n}:check`, why: WHY.wic })),
     vocab: Q('vocab', .67, 10, 30, 10, n => ({ hp: { ty: 'vocab', n }, lab: `Word Match · ${n}`, text: `Words: Word Match, ${n} words`, launch: `words:match:${n}`, why: WHY.vocab })),
-    weak: Q('weak', 1.3, 6, 25, 20, n => ({ hp: { ty: 'weak', n }, lab: 'Timed R&W set', text: `Timed practice: ${n} Reading and Writing questions (${names(R2)}${bandFor(R2)})`, launch: `gym:RW:${live ? R2.join('+') : 'weak'}:${n}:timed`, why: [WHY.weak, whyKeys(R2)].filter(Boolean).join(' ') })),
+    weak: Q('weak', 1.3, 6, 25, 20, n => ({ hp: { ty: 'weak', n }, lab: 'Timed Reading and Writing set', text: `Timed practice: ${n} Reading and Writing questions on ${names(R2)}${bandFor(R2)}`, launch: `gym:RW:${live ? R2.join('+') : 'weak'}:${n}:timed`, why: [WHY.weak, whyKeys(R2)].filter(Boolean).join(' ') })),
     m: Q('m', 2, 4, 14, 16, n => ({ hp: { ty: 'm', n }, lab: 'Timed math', text: `Timed practice: ${n} mixed math questions${bandFor(St.MATH_DOMAINS).replace(', ', ' (').replace(/$/, live && A ? ')' : '')}`, launch: `gym:Math:all:${n}:timed`, why: WHY.m })),
     log: live && untagged ? Q('log', 2, Math.min(2, untagged), Math.min(8, untagged), Math.min(5, untagged) * 2, n => ({ lab: 'Mistake log', text: `Mistake log: write why you missed ${n} question${n > 1 ? 's' : ''} and tag a cause`, launch: 'mistakes', why: WHY.log })) : null,
     lesson: les ? F('lesson', les.m, () => ({ hp: { ty: 'lesson' }, lab: 'Lesson: ' + les.t.toLowerCase(), text: `Interactive lesson: ${les.t}`, launch: 'lesson:' + les.id, why: [WHY.lesson, whyKeys(les.sk.slice(0, 1))].filter(Boolean).join(' ') })) : null,
-    khan: F('khan', 25, () => getReady ? ({ hp: { ty: 'khan', gr: true }, lab: 'Khan: math basics', text: 'Khan Academy, Get Ready for SAT Prep: Math: the next lesson you haven\'t finished (watch the video, then do its practice questions)', ext: L.khanGRMath, why: 'Khan Academy made this course for students who find the basics hard. Each unit ends with a quiz that tells you when you\'re ready to move on.' })
-      : ({ hp: { ty: 'khan', dom: focusM, lvl: khanLvl }, lab: 'Khan: math', text: `Khan Academy, SAT Math: the next ${khanLvl} lesson in ${plainName(focusM)} (watch the video, then do its practice questions)`, ext: L.khan, why: [WHY.khan, whyKeys([focusM])].filter(Boolean).join(' ') })),
-    khan2: F('khan2', 20, () => ({ hp: { ty: 'khan2', gr: getReadyR, sk: focusR }, lab: 'Khan: R&W', text: `Khan Academy, ${getReadyR ? 'Get Ready for SAT Prep: ' : 'SAT '}Reading and Writing: the lesson on ${plainName(focusR)} (read the lesson, then do its practice questions)`, ext: L.khan, why: WHY.khan2 })),
-    khanch: Q('khanch', 1, 8, 20, 12, n => ({ hp: { ty: 'khanch', n }, lab: 'Khan: Challenge', text: `Khan Academy: ${n} questions from the SAT Reading and Writing Challenge units (the hardest level), timed`, ext: L.khan, why: 'For 1400+ scores you need lots of the hardest questions. Khan Academy\'s Challenge units are free, official-partner practice at that level.' })),
+    khan: F('khan', 25, () => getReady ? ({ hp: { ty: 'khan', gr: true }, lab: 'Khan Academy: math basics', text: 'Khan Academy, Get Ready for SAT Prep: Math: the next lesson you haven\'t finished (watch the video, then do its practice questions)', ext: L.khanGRMath, why: 'Khan Academy made this course for students who find the basics hard. Each unit ends with a quiz that tells you when you\'re ready to move on.' })
+      : ({ hp: { ty: 'khan', dom: focusM, lvl: khanLvl }, lab: 'Khan Academy: math', text: `Khan Academy, SAT Math: the next ${khanLvl} lesson in ${plainName(focusM)} (watch the video, then do its practice questions)`, ext: L.khan, why: [WHY.khan, whyKeys([focusM])].filter(Boolean).join(' ') })),
+    khan2: F('khan2', 20, () => ({ hp: { ty: 'khan2', gr: getReadyR, sk: focusR }, lab: 'Khan Academy: Reading and Writing', text: `Khan Academy, ${getReadyR ? 'Get Ready for SAT Prep: ' : 'SAT '}Reading and Writing: the lesson on ${plainName(focusR)} (read the lesson, then do its practice questions)`, ext: L.khan, why: WHY.khan2 })),
+    khanch: Q('khanch', 1, 8, 20, 12, n => ({ hp: { ty: 'khanch', n }, lab: 'Khan Academy: Challenge', text: `Khan Academy: ${n} questions from the SAT Reading and Writing Challenge units (the hardest level), timed`, ext: L.khan, why: 'For 1400+ scores you need lots of the hardest questions. Khan Academy\'s Challenge units are free, official-partner practice at that level.' })),
     bas: F('bas', 10, () => ({ hp: { ty: 'bas' }, lab: 'Basics: ' + bm[1].toLowerCase(), text: `Basics page: ${bm[1]} (read the short lesson and try the example)`, launch: `learn:basics#b-${bm[0]}`, why: 'Every SAT question builds on a few basic skills. A few minutes on one of them each day makes everything after it easier.' })),
     basr: F('basr', 10, () => ({ hp: { ty: 'bas' }, lab: 'Basics: ' + br[1].toLowerCase(), text: `Basics page: ${br[1]} (read the short lesson and try the example)`, launch: `learn:basics#b-${br[0]}`, why: 'Clear sentences and main ideas are what the whole Reading and Writing section is built on.' })),
     basicm: Q('basicm', 1.3, 6, 20, 12, n => ({ hp: { ty: 'basicm', n }, lab: 'Math basics', text: day.lead === 'R' && !day.M.includes('bas') || slot === 5 ? `Basics practice: ${n} mixed math questions (fractions, negatives, percents, simple equations)` : `Basics practice: ${n} questions on ${bm[1].toLowerCase()}`, launch: day.lead === 'R' && !day.M.includes('bas') || slot === 5 ? `gen:fracop,negops,orderops,pctbasic,decfrac,onestep:${n}` : `${bm[2]}:${n}`, why: 'Short, easy questions build accuracy and confidence before the SAT-level ones.' })),
@@ -355,8 +360,8 @@ function buildDay(p, ds, ph, studyIndex, live, budget, turnNo = 0, lessonNo = nu
     read: Q('read', 1, 10, 20, 10, n => ({ hp: { ty: 'read', site: rd[0], what: rd[2], n }, lab: 'Reading habit', text: `Reading habit: read one ${rd[0] === 'Project Gutenberg' ? 'short story' : 'article'} on ${rd[0]} for ${n} minutes, then write its main idea in 8 words or fewer`, ext: rd[1], why: 'Reading real articles every day is the slow, sure way to raise Reading and Writing: SAT passages come from the same kinds of writing.' })),
     gl: rule ? F('gl', 10, () => ({ lab: 'Grammar Lab', text: `Grammar Lab: ${S_plain(rule.title)} + its drill`, launch: `grammar:${rule.id}`, why: WHY.gl })) : null,
     chk: budget >= 40 ? F('chk', 3, () => ({ lab: 'Math checklist', text: 'Reread the math checking routine before you start', launch: 'learn:math', why: WHY.chk })) : null,
-    modrw: budget >= 42 ? F('modrw', 45, () => ({ lab: 'Timed R&W module', text: 'Timed Reading and Writing module (27 questions, 32 minutes), then review', launch: 'module:RW', why: WHY.modrw }))
-      : Q('modrw', 1.25, 8, 20, 18, n => ({ lab: 'Mini R&W module', text: `Mini timed module: ${n} Reading and Writing questions at test pace (about 71 seconds each), then review`, launch: `gym:RW:all:${n}:timed`, why: WHY.modrw })),
+    modrw: budget >= 42 ? F('modrw', 45, () => ({ lab: 'Timed Reading and Writing module', text: 'Timed Reading and Writing module (27 questions, 32 minutes), then review', launch: 'module:RW', why: WHY.modrw }))
+      : Q('modrw', 1.25, 8, 20, 18, n => ({ lab: 'Mini Reading and Writing module', text: `Mini timed module: ${n} Reading and Writing questions at test pace (about 71 seconds each), then review`, launch: `gym:RW:all:${n}:timed`, why: WHY.modrw })),
     modm: budget >= 47 ? F('modm', 50, () => ({ lab: 'Timed math module', text: 'Timed math module (22 questions, 35 minutes), then review', launch: 'module:Math', why: WHY.modm }))
       : Q('modm', 2, 5, 14, 20, n => ({ lab: 'Mini math module', text: `Mini timed module: ${n} math questions at test pace (about 95 seconds each), then review`, launch: `gym:Math:all:${n}:timed`, why: WHY.modm }))
   };
@@ -365,9 +370,9 @@ function buildDay(p, ds, ph, studyIndex, live, budget, turnNo = 0, lessonNo = nu
   if (live && ds === today && budget >= 40){
     for (let back = 1; back <= 3 && !catchT; back++){
       const pd = St.ymd(St.addDays(St.parseYmd(ds), -back)), sn = St.state.days && St.state.days[pd];
-      if (!sn || !sn.tasks || !sn.tasks.length) continue;
-      const miss = sn.tasks.find(t => !t.bonus && (t.launch || t.ext) && !St.state.done[t.key] && !/^(full|dress|dressm|review|dressrev|score|pack|rules|kit|test|catch|cb|oth\d)$/.test(t.key.split(':')[1] || ''));
-      if (miss) catchT = { key: ds + ':catch', text: `Catch-up from ${DAYNAMES[St.parseYmd(pd).getDay()]}: ${miss.text}`, launch: miss.launch, ext: miss.ext, hp: miss.hp, lab: miss.lab, sec: miss.sec, mins: Math.min(miss.mins || 15, 20), why: `You didn't get to this on ${DAYNAMES[St.parseYmd(pd).getDay()]}. Only the single most useful missed task carries over, so nothing piles up.` };
+      if (!sn || !sn.tasks || !sn.tasks.length || St.state.skip[pd + ':*']) continue;      // a day taken off on purpose isn't "missed"
+      const miss = tasksFor(p, pd).find(t => !t.bonus && (t.launch || t.ext) && !St.state.done[t.key] && !isSkipped(t.key) && !/^(full|dress|dressm|review|dressrev|score|pack|rules|kit|test|catch|cb|oth\d)$/.test(t.key.split(':')[1] || ''));
+      if (miss) catchT = { key: ds + ':catch', orig: miss.key, text: `Catch-up from ${DAYNAMES[St.parseYmd(pd).getDay()]}: ${miss.text}`, launch: miss.launch, ext: miss.ext, hp: miss.hp, lab: miss.lab, sec: miss.sec, mins: Math.min(miss.mins || 15, 20), why: `You didn't get to this on ${DAYNAMES[St.parseYmd(pd).getDay()]}. Only the single most useful missed task carries over, so nothing piles up. Don't want it back? Press "Skip or move".` };
       break;   // only look at the most recent study day that has a list
     }
   }
@@ -431,18 +436,95 @@ function stretch(out, left, cap = 99){
   }
   return left;
 }
-/* the list for one date. Past days and today use the list as it was first shown (saved), so ticks always line up;
+/* ---------- skipping and moving ----------
+   state.skip[key]          one task skipped on purpose;  state.skip['YYYY-MM-DD:*'] = the whole day off
+   state.moves[key]         one task moved to another day, with a copy of the task (future days are rebuilt, so the copy is what shows)
+   plan.testMoves[day]      a full test (or the dress rehearsal) moved: its review and logging go with it
+   Keys never change when a task moves, so a tick always stays with its task. */
+const keyDay = k => String(k).slice(0, 10), keyType = k => String(k).split(':')[1] || '';
+const TEST_KEYS = /^(full|dress|dressm|dressrev|review|score)$/;
+const isSkipped = k => !!(St.state.skip[k] || (/^\d{4}-/.test(k) && !/:more\d+$/.test(k) && !St.state.moves[k] && St.state.skip[keyDay(k) + ':*']));
+const isDayOff = ds => !!St.state.skip[ds + ':*'];
+/* one day's list after moves: tasks moved away are gone, tasks moved here are added */
+function arrange(T, ds, pid){
+  const mv = Object.entries(St.state.moves).filter(([, m]) => m.pid === pid);
+  if (!mv.length) return T;
+  const away = new Set(mv.filter(([, m]) => m.to !== ds).map(([k]) => k)), have = new Set(T.map(t => t.key));
+  return T.filter(t => !away.has(t.key)).concat(mv.filter(([k, m]) => m.to === ds && !have.has(k)).map(([k, m]) => Object.assign({}, m.t, { key: k, from: m.from })));
+}
+function tasksFor(p, ds){
+  if (!p) return [];
+  let T = baseFor(p, ds);
+  const tm = p.testMoves && p.testMoves[ds];
+  if (tm && ds < St.ymd()){ const snap = St.state.days[ds];      // a missed test that was moved later: that day no longer owes it
+    T = snap && snap.pid === p.id ? T.filter(t => !TEST_KEYS.test(keyType(t.key))) : tm.at > ds ? [] : T; }
+  T = T.filter(t => !t.orig || St.state.done[t.key] || !(St.state.done[t.orig] || isSkipped(t.orig) || St.state.moves[t.orig]));      // a catch-up whose original has been dealt with
+  return arrange(T, ds, p.id);
+}
+/* tasks that left this day, to show where they went */
+const movedFrom = (pid, ds) => Object.entries(St.state.moves).filter(([, m]) => m.pid === pid && m.from === ds && m.to !== ds).map(([k, m]) => ({ key: k, to: m.to, t: m.t }));
+function moveTask(t, pid, from, to){
+  const old = St.state.moves[t.key], home = old ? old.from : from;
+  delete St.state.skip[t.key];
+  if (to === home) delete St.state.moves[t.key];
+  else { const c = {}; for (const k of ['text', 'launch', 'ext', 'hp', 'lab', 'sec', 'mins', 'why', 'bonus', 'orig', 'how']) if (t[k] !== undefined) c[k] = t[k];
+    St.state.moves[t.key] = { from: home, to, pid, at: new Date().toISOString(), t: c }; }
+  const ks = Object.entries(St.state.moves); if (ks.length > 400) ks.sort((a, b) => a[1].to < b[1].to ? -1 : 1).slice(0, ks.length - 400).forEach(([k]) => { if (St.state.moves[k].to < St.ymd()) delete St.state.moves[k]; });
+  St.save();
+}
+/* the test on a day: {day it was scheduled for, what it is} */
+function testOn(p, ds){ const I = info(p), f = I.fullTests.find(x => !x.past && x.ymd === ds); return f ? { was: f.was || f.ymd, f } : I.dress === ds ? { was: I.dressWas, dress: true } : null; }
+function moveTest(p, ds, to){
+  const t = testOn(p, ds); if (!t) return false;
+  const m = Object.assign({}, p.testMoves);
+  if (to === t.was) delete m[t.was]; else m[t.was] = { to, at: St.ymd() };
+  p.testMoves = m; if (!Object.keys(m).length) delete p.testMoves;
+  for (const k of ['full', 'dress', 'dressm', 'dressrev', 'review', 'score']){ delete St.state.skip[ds + ':' + k]; delete St.state.skip[to + ':' + k]; }
+  delete St.state.skip[to + ':*'];
+  St.save(); return true;
+}
+/* can a test go on this day? */
+function testSlot(p, ds){ if (ds < St.ymd() || St.daysBetween(St.parseYmd(ds), St.parseYmd(p.testDate)) < 2) return false; const I = info(p); return I.dress !== ds && !I.fullTests.some(f => f.ymd === ds); }
+/* a full test whose day has passed without being ticked, skipped, moved or logged (looks back two weeks) */
+function missedTest(p){
+  const st = St.state, today = St.ymd(), I = info(p), logged = bb => st.tests.some(t => t.bb === bb) || st.manual.some(m => m.test === 'bb' + bb);
+  const cand = I.fullTests.filter(f => !f.past).map(f => ({ ymd: f.ymd, src: f.src, bb: f.bb, key: f.ymd + ':full' })).concat(I.dress ? [{ ymd: I.dress, src: I.dressSrc, bb: I.dressTest, key: I.dress + ':dress', dress: true }] : []);
+  return cand.filter(f => f.ymd < today && today < p.testDate && St.daysBetween(St.parseYmd(f.ymd), new Date()) <= 14 && !st.done[f.key] && !isSkipped(f.key)
+    && !(f.bb && logged(f.bb)) && !(/^mock/.test(f.src || '') && st.mocks[f.src.slice(-1)] && st.mocks[f.src.slice(-1)].stage === 'done')).sort((a, b) => a.ymd < b.ymd ? 1 : -1)[0] || null;
+}
+/* a Bluebook test was logged: tick it on the plan, wherever it was scheduled. Taken on another day? Then that's the day it counts for. */
+function tookTest(p, bb, date){
+  const st = St.state, today = St.ymd(), I = info(p), f = I.fullTests.find(x => !x.past && x.bb === bb), now = new Date().toISOString();
+  const tick = (k, t, m) => { if (!st.done[k]) st.done[k] = { at: now, t, m, auto: true }; delete st.skip[k]; };
+  const name = `Bluebook Practice Test ${bb}`, log = `Logged ${name}`;
+  if (f){
+    if (f.ymd !== date){
+      if (date < p.start || date > today || !(!I.fullTests.some(x => x.ymd === date) && I.dress !== date)){ if (f.ymd >= today && !p.bbDone.includes(bb)){ p.bbDone.push(bb); if (f.ymd === today) delete st.days[today]; return 'swapped'; } return null; }
+      const was = f.was || f.ymd; p.testMoves = Object.assign({}, p.testMoves, { [was]: { to: date, at: today } });
+    }
+    tick(date + ':full', name + ': the full test', 140); tick(date + ':score', log, 3);
+    return f.ymd !== date ? 'moved' : 'ticked';
+  }
+  if (I.dressTest === bb && I.dress){
+    if (I.dress === date){ tick(date + ':dress', 'Dress rehearsal: ' + name, 140); tick(date + ':score', log, 3); return 'ticked'; }
+    if (I.dress >= today && !p.bbDone.includes(bb)){ p.bbDone.push(bb); if (I.dress === today) delete st.days[today]; return 'swapped'; }
+  }
+  return null;
+}
+const minsOn = (p, ds) => tasksFor(p, ds).filter(t => !t.bonus && !isSkipped(t.key)).reduce((a, t) => a + (t.mins || 0), 0);
+/* the list for one date before any moves. Past days and today use the list as it was first shown (saved), so ticks always line up;
    future days are a live preview that adapts as the student practices. */
-function tasksFor(p, dateStr){
+function baseFor(p, dateStr){
   if (!p) return [];
   const today = St.ymd(), st = St.state, snap = st.days && st.days[dateStr];
   if (snap && snap.pid === p.id && dateStr < today) return snap.tasks;
   if (dateStr < today) return computeDay(p, dateStr, false);
   if (dateStr > today || !p.id) return computeDay(p, dateStr, true);
   const sig = [p.id, p.edited || '', p.minutes, p.minutesAlt || '', (p.altDays || []).join(''), p.level, p.pace, (p.days || []).join(''), p.testDate, budgetFor(p, dateStr), JSON.stringify(p.others || [])].join('|');
-  if (snap && snap.pid === p.id && snap.sig === sig) return snap.tasks;
-  const T = computeDay(p, dateStr, true);
-  const keep = snap && snap.pid === p.id ? (snap.tasks || []).filter(t => /:more\d+$/.test(t.key)) : [];   // "keep going" extras survive a refresh
+  const isTest = t => /^(full|dress)$/.test(keyType(t.key));
+  if (snap && snap.pid === p.id && snap.sig === sig && snap.tasks.some(isTest) === !!testOn(p, dateStr)) return snap.tasks;      // (a test moved to or away from today rebuilds the list)
+  const T = computeDay(p, dateStr, true), got = new Set(T.map(t => t.key));
+  const keep = snap && snap.pid === p.id ? (snap.tasks || []).filter(t => !got.has(t.key) && (/:more\d+$/.test(t.key) || st.done[t.key])) : [];   // "keep going" extras and anything already ticked survive a rebuild
   st.days[dateStr] = { sig, pid: p.id, tasks: T.concat(keep) };
   const ks = Object.keys(st.days).sort(); while (ks.length > 200) delete st.days[ks.shift()];
   St.save();
@@ -463,7 +545,7 @@ function moreFor(p){
 function S_plain(s){ return window.SAT.plain(s).replace(/\.$/, ''); }
 function weekView(p){
   const out = []; const today = St.parseYmd(St.ymd());
-  for (let d = 0; d < 7; d++){ const date = St.addDays(today, d); const ds = St.ymd(date); out.push({ ds, day: DAYNAMES[date.getDay()], tasks: tasksFor(p, ds), phase: phaseOf(p, ds) }); }
+  for (let d = 0; d < 7; d++){ const date = St.addDays(today, d); const ds = St.ymd(date); out.push({ ds, day: DAYNAMES[date.getDay()], tasks: tasksFor(p, ds), phase: phaseOf(p, ds), off: isDayOff(ds) }); }
   return out;
 }
 function outline(p){
@@ -477,6 +559,6 @@ function outline(p){
   return { I, phases };
 }
 /* how today's minutes split between the sections: {R, M, both} */
-function split(tasks){ const o = { R: 0, M: 0, both: 0 }; for (const t of tasks) if (!t.bonus) o[t.sec === 'R' || t.sec === 'M' ? t.sec : 'both'] += t.mins || 0; return o; }
-window.Plan = { READS, split, levelOn, PACES, srcText, LEVELS, LEVEL_SCORE, DAYNAMES, MIN_OPTS, OTHER_TYPES, BASIC_SECS, budgetFor, moreFor, make, edit, info, phaseOf, tasksFor, weekView, outline, PHASE_NAMES, PHASE_GOALS };
+function split(tasks){ const o = { R: 0, M: 0, both: 0 }; for (const t of tasks) if (!t.bonus && !isSkipped(t.key)) o[t.sec === 'R' || t.sec === 'M' ? t.sec : 'both'] += t.mins || 0; return o; }
+window.Plan = { READS, split, levelOn, PACES, srcText, LEVELS, LEVEL_SCORE, DAYNAMES, MIN_OPTS, OTHER_TYPES, BASIC_SECS, budgetFor, moreFor, make, edit, info, phaseOf, isSkipped, isDayOff, arrange, movedFrom, moveTask, testOn, moveTest, testSlot, missedTest, tookTest, minsOn, keyType, tasksFor, weekView, outline, PHASE_NAMES, PHASE_GOALS };
 })();

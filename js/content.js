@@ -177,7 +177,7 @@ const PAGES = [
   ['ai', 'Studying with AI', 'How to use AI as a tutor without letting it think for you. Copy-paste prompts.', 'spark'],
   ['resources', 'Resources, ranked', 'What to use first, what to pay for (if anything) and what to skip.', 'list'],
   ['dates', 'Test dates', 'Upcoming SAT dates and registration deadlines.', 'cal'],
-  ['faq', 'FAQ', 'Short answers to the questions everyone asks.', 'q']
+  ['faq', 'FAQ', 'Answers about this site, your plan, moving tasks, your data and the SAT, plus what every word here means.', 'q']
 ];
 function hub(){
   return `<section class="page"><h1>Learn</h1><p class="lede">Everything you need to know about the Digital SAT, in the order you'll need it. New here? Start with the first two. If the SAT feels hard right now, start with <a href="#/learn/basics">Basics</a>.</p>
@@ -261,6 +261,12 @@ ${TASK_GROUPS.map(([g, items]) => `<h3>${g}</h3>${items.filter(([k]) => W[k]).ma
 <p>These all publish the kind of writing the SAT uses, and all of them are free without a subscription (last checked December 2026). Some show ads or ask for donations; you can ignore those. If one ever asks you to pay, pick another.</p>
 <div class="table-wrap"><table class="t"><thead><tr><th>Site</th><th>Good for</th><th>What to pick</th></tr></thead><tbody>${READS.map(r => `<tr><td class="nowrap"><a href="${r[1]}" target="_blank" rel="noopener">${esc(r[0])} ↗</a></td><td>${esc(r[3])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table></div>
 <p class="muted">Does your school or library pay for The New York Times or The Economist? Use them too, they're excellent. They're not on the list because most people would have to pay. Reuters now charges as well.</p>
+<h2>When life gets in the way</h2>
+<ul><li><b>Move a task:</b> press <b>Skip or move</b> under it and pick a day. Full practice tests move the same way, and take their review with them.</li>
+<li><b>Skip a task on purpose:</b> same button. It doesn't count as missed, and it doesn't come back.</li>
+<li><b>Can't study at all:</b> press <b>Can't study today?</b> on Today, or open any future day on <a href="#/calendar">your calendar</a>. Make the day shorter, move everything, or take it off.</li>
+<li><b>Just didn't get to it:</b> leave it unticked. Only the most useful missed task comes back, on your next study day.</li>
+<li><b>Took a test early, late, or a different one:</b> <a href="#/log">log it</a> with the real date, and the plan adjusts around it.</li></ul>
 <h2>What it can't do</h2>
 <p>It works from your answers here and the scores you log, so it can only be as good as those. It can't see your Bluebook tests by itself: <a href="#/log">log each one</a>, and the plan gets much sharper.</p>`);
 }
@@ -465,7 +471,7 @@ const PROMPTS = [
   ['New practice like a miss', 'Write 5 new SAT-style [skill] questions with the same trap as this mistake: [describe it]. Make them as hard as the hardest Digital SAT module. Mix up the answer letters, don\'t make the right answer the longest choice, and explain why each wrong choice is wrong. Put the answers at the end.'],
   ['Vocabulary quiz', 'Quiz me on these words one at a time: give me a definition and four words, I pick, then tell me if I\'m right and use the word in a sentence: [list].'],
   ['Math method check', 'I solved this problem like this: [problem + your steps]. Is my method right? If there\'s a faster method that doesn\'t need a calculator, show it step by step, and tell me how to check my answer in under 20 seconds.'],
-  ['Weekly plan', 'My SAT is on [date]. My last practice test was [score] ([RW] Reading and Writing, [Math] Math). My weakest areas are [list]. I can study [minutes] a day. Build me a week-by-week plan that uses official Bluebook practice tests sparingly and saves one for a dress rehearsal.']
+  ['Weekly plan', 'My SAT is on [date]. My last practice test was [total score] ([score] in Reading and Writing, [score] in Math). My weakest areas are [list]. I can study [minutes] a day. Build me a week-by-week plan that uses official Bluebook practice tests sparingly and saves one for a dress rehearsal.']
 ];
 function ai(){
   return wrap('ai', 'Studying with AI', `
@@ -500,7 +506,7 @@ function resources(){
 <li><b>My Practice in Bluebook</b>: after each practice test, review every question there.</li>
 <li><b>${ext(LINKS.khan, 'Khan Academy Official Digital SAT Prep')}</b>: free lessons and practice for every skill, made with College Board.</li></ul>
 <h2>2. This site</h2>
-<ul class="res"><li><a href="#/practice">Practice</a>: 500+ original hard Reading and Writing questions, hand-written and generated math with every key checked by code, timed modules and three full practice tests with score reports (harder than the real thing).</li>
+<ul class="res"><li><a href="#/practice">Practice</a>: ${window.Store.DATA.bank.rw.length} original Reading and Writing questions at every level, hand-written and generated math with every key checked by code, timed modules and three full practice tests with score reports (harder than the real thing).</li>
 <li><a href="#/mistakes">Mistake log</a>, <a href="#/scores">scores</a>, <a href="#/today">a daily plan</a> and <a href="#/words">vocabulary</a>. Everything saves on your device.</li></ul>
 <h2>3. Free extras</h2>
 <ul class="res"><li><b>${ext(LINKS.princeton, 'Princeton Review free practice test')}</b>: one free full-length digital test. Good extra practice; less predictive than Bluebook.</li>
@@ -553,28 +559,63 @@ function dates(){
 <h2>Picking a date</h2>
 <ul><li>Leave yourself a backup date before your applications are due.</li><li>Avoid weeks with big exams or deadlines.</li><li>Many schools give the PSAT/NMSQT in October; an SAT a few days before or after lets the same preparation count twice.</li></ul>`);
 }
-const FAQ = [
+/* questions in groups; FAQ is the flat list (used by search) */
+const FAQ_GROUPS = [
+['Your plan and daily tasks', [
+  ['Where do I start?', 'Take the <a href="#/check">15-minute check</a>: 14 questions that show roughly where you\'d score and which three skills cost you the most points. Then pick your test date and how much time you have. After that, open <a href="#/today">Today</a> each day and do what\'s on the list. Already have a score? <a href="#/start">Build your plan from it</a>.'],
+  ['Why do some tasks tick themselves and others don\'t?', 'Tasks with a <b>Start</b> button happen on this site, so they tick themselves once you\'ve answered most of the questions. Reading tasks have a <b>Done</b> button at the top of the page. Tasks with <b>Open ↗</b> happen somewhere else (Bluebook, the Question Bank, Khan Academy), and this site can\'t see what you did there. Come back and tick the box yourself.'],
+  ['Can I move a task to another day?', 'Yes. Press <b>Skip or move</b> under the task, then pick a day. You can move it later, earlier, or back again, and open any day on <a href="#/calendar">your calendar</a> to rearrange it ahead of time.'],
+  ['What\'s the difference between skipping a task and leaving it unticked?', '<b>Skipping</b> means you decided not to do it: it doesn\'t count as missed, and it won\'t come back. <b>Leaving it unticked</b> means you didn\'t get to it: it counts as not done, and the most useful one comes back on your next study day as a "Catch-up". Both are fine, and you can undo a skip at any time.'],
+  ['I can\'t study today (or I\'m going away). What do I do?', 'On <a href="#/today">Today</a>, press <b>Can\'t study today?</b> You can make the list shorter, move everything to another day, or take the day off. For a trip, open those days on <a href="#/calendar">your calendar</a> and press <b>Can\'t study this day?</b> Days off don\'t count as missed and don\'t break your streak.'],
+  ['I missed a few days. Am I behind?', 'No. Old tasks don\'t pile up. Your plan builds each day\'s list from your latest results, and at most one useful task carries over. Just open Today and do today\'s list. If you\'ve been away for weeks, <a href="#/start">edit your plan</a> and check that your test date and daily time still fit.'],
+  ['I can\'t take a full practice test on the day my plan picked.', 'Open that day (on Today or on <a href="#/calendar">your calendar</a>), press <b>Skip or move</b> on the test, and pick another day. Its review and logging move with it, and your other tests stay where they are. Forgot to take one? Today asks you about it the next day, with a button to move it.'],
+  ['I took a practice test on a different day than planned.', '<a href="#/log">Log it</a> with the day you really took it. The plan notices, counts it for that day, and won\'t give you the same test again.'],
+  ['Do I have to do every task, in order?', 'No. Any order works, and the first few on the list matter most. If the list is always too long, <a href="#/start">edit your plan</a> and lower your minutes a day: a short list you finish beats a long one you don\'t.'],
+  ['Can I do tomorrow\'s tasks today?', 'Yes. When today\'s list is done, press <b>Keep going</b> for one more task, or open tomorrow on <a href="#/calendar">your calendar</a> and start from there.'],
+  ['How do I change my test date, study days or daily time?', '<a href="#/start">Edit your plan</a>. Everything you\'ve done stays. For one day only, use <b>Different time today?</b> on Today.'],
+  ['What are twins and comebacks?', 'A <b>twin</b> is a new question that tests the same thing as one you missed. <b>Comebacks</b> are the twins that are due today. Get one right, then another at least 3 days later, and that miss is fixed. You never get the same question back, because you\'d remember the answer instead of the method.'],
+  ['How do I log the questions I missed on a Bluebook test?', 'Go to <a href="#/log">Log a test</a> and pick the test. Then open My Practice, choose the test, and press <b>Score Details</b>: it marks every question you missed. Tap those same numbers here. It takes about two minutes, and each miss turns into new practice.'],
+  ['Which math topic is my question?', 'My Practice shows it when you review the question. The four topics are <b>Algebra</b> (lines, linear equations and systems, inequalities), <b>Advanced Math</b> (quadratics, exponents, polynomials, functions), <b>Problem-Solving and Data Analysis</b> (percentages, ratios, rates and units, averages, probability, graphs of data), and <b>Geometry and Trigonometry</b> (angles, triangles, circles, area and volume, sine and cosine). Not sure? Leave it on "Not sure which topic".'],
+  ['Will my questions get harder?', 'Yes, when your results show you\'re ready. Every topic has its own level. Get most questions right, or log a higher test score, and it steps up. If a level is too hard, it steps back. On the calendar, future days show the level the site <b>expects</b> you to be at by then. See <a href="#/learn/plan">How your plan works</a>.'],
+  ['Why do I have to do a certain task a certain way?', 'Every task has a <b>Why and how</b> button with the steps and the reason for each one. They\'re all listed on <a href="#/learn/plan">How your plan works</a>.'],
+  ['What does the day streak count?', 'Days in a row when you practiced or ticked a task. Your plan\'s rest days, and days you take off with <b>Can\'t study today?</b>, don\'t break it.'],
+  ['I get extra time on the real SAT. Can I practice with it?', 'Yes. Go to <a href="#/me?find=Settings">My data → Settings</a> and choose time and a half or double time. Timed modules, timed sets and full practice tests then use it. (On the real test, extra time has to be approved by College Board ahead of time: see <a href="#/links">Official SAT links</a>.)']
+]],
+['Studying for the SAT', [
   ['How many practice tests should I take?', 'As many as you can review properly. A test you don\'t review mostly measures you; it doesn\'t raise your score. Bluebook\'s official tests are limited, so space them out and save one for a dress rehearsal.'],
   ['I\'m scoring under 800. Where do I start?', 'On the <a href="#/learn/basics">Basics</a> page: one section a day (fractions, negative numbers, percents, equations, sentences, main ideas), then easy practice. When you make your plan, pick "Under 800, or basic math and reading feel hard" and it will walk you through it day by day. Also: never leave a question blank on the real test. There\'s no penalty for guessing.'],
   ['Do I need a prep book (like a math prep book)?', 'Not to start. Bluebook, the Question Bank, Khan Academy and this site are free and cover everything. A book helps most if your misses are mostly <b>"I didn\'t know how to do it"</b> (often math scores below about 600): its lessons teach the topics step by step. If your misses are mostly careless mistakes or running out of time, a book won\'t fix that; reviewing your mistakes and timed practice will. If you do get one, add it under "Anything else you\'re using?" when you make your plan: the plan gives it its own time, points you to the chapter for your weakest area, and fills the rest of your time with what the book doesn\'t cover. Save the book\'s full-length tests for after your free Bluebook tests, which match the real test best.'],
   ['Do I need to pay for SAT prep?', 'No. Bluebook, the Question Bank and Khan Academy are free and official, and so is this site.'],
-  ['Will my questions get harder?', 'Yes, when your results show you\'re ready. Every topic has its own level. Get most questions right, or log a higher test score, and it steps up. If a level is too hard, it steps back. On the calendar, future days show the level the site <b>expects</b> you to be at by then. See <a href="#/learn/plan">How your plan works</a>.'],
-  ['Why do I have to do a certain task a certain way?', 'Every task has a <b>Why and how</b> button with the steps and the reason for each one. They\'re all listed on <a href="#/learn/plan">How your plan works</a>.'],
   ['How much should I study each day?', 'About an hour, consistently. Short, focused sessions beat long ones you can\'t keep up.'],
   ['I\'m stuck at the same score. What now?', 'Stop taking full tests for a week. Go through your last two or three tests, tag every mistake by cause, and practice only the top cause. Most plateaus break when you change how you study, not how much.'],
   ['Should I jump around in a module?', 'You can move freely inside a module. Some people do better going in order and using the bail rule (1:30 in reading, 2:30 in math) so one question can\'t eat their time.'],
   ['Is the PSAT worth preparing for?', 'In junior year, yes, if you might qualify for National Merit. It\'s also good SAT practice: the format is the same.'],
   ['How do I get better at vocabulary?', 'Less memorizing, more reading the clue in the text, splitting unknown words into parts, and never picking a word you know doesn\'t fit. See the Vocabulary page.'],
-  ['Is using AI to study cheating?', 'No, as long as you do the thinking first. Using it during the test is cheating. See Studying with AI.'],
-  ['Are this site\'s questions like the real test?', 'They follow the real format, question types, passage lengths and mix of graphs and tables. They come in four levels, and the site picks the one that fits you; the hardest are at least as hard as the hardest real module. They\'re original, not copied from the test. For a real score prediction, use Bluebook.'],
+  ['Is using AI to study cheating?', 'No, as long as you do the thinking first. Using it during the test is cheating. See Studying with AI.']
+]],
+['Your progress and devices', [
   ['Where is my data stored?', 'Only in this browser on this device. Nothing is sent to a server, and nobody else can see it. Each browser keeps its own copy, so Chrome and Safari (or your phone and laptop) don\'t share progress unless you move it with a backup.'],
+  ['My progress is gone!', 'It\'s almost always still there, just in a different place. Each browser keeps its own copy, so check that you\'re using the same browser (and the same device) as before, and not a private window. On an iPhone or iPad, the Home Screen icon and Safari each keep their own copy too. Open the one you used before, go to <a href="#/me">My data</a>, copy a backup code, and paste it into the other one.'],
   ['How do I use the site on two devices?', 'On the first device, go to My data and copy a backup code (or download a backup file). On the second, open My data, paste the code and choose Combine. Combining keeps everything from both. Do it again whenever you switch.'],
-  ['Will an update delete my progress?', 'No. Updates change the site\'s questions and pages, never your saved progress. What does delete it: clearing your browser data, a private or incognito window, or Safari erasing site data after 7 days without a visit (adding the site to your Home Screen prevents that). Keep a backup.'],
-  ['Can I edit or delete my data?', 'Yes. Edit scores on the Scores page, reasons and causes in the mistake log, and your plan under My plan. On My data you can delete one kind of data (like your scores or word progress) or everything.'],
+  ['Can I put it on my phone like an app?', 'Yes. <b>iPhone or iPad:</b> open the site in Safari, tap Share, then Add to Home Screen. <b>Android:</b> open it in Chrome, tap the menu (⋮), then Add to Home screen or Install app. <b>Computer:</b> in Chrome or Edge, press the install icon in the address bar. <br><b>Already have progress on an iPhone or iPad?</b> The Home Screen version starts empty. Before you switch, copy a backup code from <a href="#/me">My data</a> in Safari, then paste it into My data in the Home Screen version.'],
+  ['Does it work without internet?', 'Mostly. Once you\'ve opened the site, practice, lessons, words and your plan work offline. The calculator, Bluebook, the Question Bank and Khan Academy need a connection.'],
+  ['Will an update delete my progress?', 'No. Updates change the site\'s questions and pages, never your saved progress. What does delete it: clearing your browser data, a private or incognito window, or Safari erasing site data after 7 days without a visit (using it from your Home Screen avoids that). Keep a backup.'],
+  ['Can I edit or delete my data?', 'Yes. Edit scores on the Scores page, reasons and causes in the mistake log, and your plan under My plan. On My data you can delete one kind of data (like your scores or word progress) or everything.']
+]],
+['About the questions and the site', [
+  ['Are this site\'s questions like the real test?', 'They follow the real format, question types, passage lengths and mix of graphs and tables. They come in four levels, and the site picks the one that fits you; the hardest are at least as hard as the hardest real module. They\'re original, not copied from the test. For a real score prediction, use Bluebook.'],
+  ['I think a question or an answer is wrong.', 'Please report it: after you check a question, press <b>Report a problem with this question</b> under the explanation. The question\'s code is filled in for you. For anything else, use <b>Report a problem</b> at the bottom of any page.'],
+  ['Something looks broken. What do I do?', 'Refresh the page first: that also loads the newest version. Your progress stays. Still broken? Press <b>Report a problem</b> at the bottom of any page and say what you tapped and what happened.'],
   ['Is this site affiliated with College Board?', 'No. SAT, PSAT/NMSQT and Bluebook are trademarks of College Board, which isn\'t involved with this site.']
+]]
 ];
+const FAQ = FAQ_GROUPS.flatMap(g => g[1]);
+/* the words this site uses, in one place */
+const WORDS_USED = [['Module', 'One timed part of the test. Each section has two: 27 questions in Reading and Writing, 22 in Math.'], ['Miss', 'A question you got wrong or left blank. It goes into your mistake log by itself.'], ['Twin', 'A new question that tests the same thing as one you missed.'], ['Comebacks', 'The twins that are due today.'], ['Catch-up', 'The one most useful task you didn\'t get to on your last study day.'], ['Cause', 'Why you missed a question: a word you didn\'t know, a misread, a grammar rule, and so on. You pick it.'], ['Bail rule', 'Stuck past 1:30 in reading or 2:30 in math? Guess, mark it, move on, and come back later.'], ['Bluebook', 'College Board\'s free app for the real test and the official practice tests.'], ['My Practice', 'College Board\'s website that shows your Bluebook practice scores and every question you missed.'], ['Question Bank', 'College Board\'s free website with thousands of official questions, sorted by topic and difficulty.'], ['Dress rehearsal', 'Your last full practice test, 4 days before the real one, at the same time of day.'], ['Desmos', 'The graphing calculator built into the real test, and into the practice screen here.']];
 function faq(){
-  return wrap('faq', 'FAQ', FAQ.map(([qq, a]) => `<details class="faq"><summary>${qq}</summary><p>${a}</p></details>`).join(''));
+  return wrap('faq', 'FAQ', `<p class="lede">Every question people ask about this site and the SAT. Can't find yours? Use Search at the top: it looks through the whole site.</p>
+${FAQ_GROUPS.map(([g, qs]) => `<h2>${g}</h2>${qs.map(([qq, a]) => `<details class="faq"><summary>${qq}</summary><p>${a}</p></details>`).join('')}`).join('')}
+<h2>Words this site uses</h2><dl class="coverlist wide">${WORDS_USED.map(([w, d]) => `<div><dt>${w}</dt><dd>${d}</dd></div>`).join('')}</dl>`);
 }
 function referenceSheet(){
   return `<div class="ref"><p class="muted">The same facts as the official reference sheet, written out.</p>
@@ -588,5 +629,5 @@ function directions(section, mode){
   return `<p>Each question has one passage (or two, or a table or graph) and one best answer. Read the passage, then pick the choice that the passage supports best.</p><p>Tools: Mark for Review, the answer eliminator (the struck-out ABC button), and Highlight (turn it on, then select words). ${mode === 'check' ? 'Tap Check to see if you\'re right; the clock stops while you read.' : 'Your answers are checked when you submit.'}</p>`;
 }
 
-window.Content = { DATES, etDeadline, fmtLocal, localTZ, inET, BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { lessons: () => window.Lessons ? window.Lessons.page() : '', plan: planPage, basics, test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, stopVerdict, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
+window.Content = { FAQ_GROUPS, DATES, etDeadline, fmtLocal, localTZ, inET, BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { lessons: () => window.Lessons ? window.Lessons.page() : '', plan: planPage, basics, test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, stopVerdict, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
 })();

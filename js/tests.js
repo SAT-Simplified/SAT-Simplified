@@ -106,7 +106,8 @@ H.check = () => { const d = $('#pfDate'); if (d) d.onchange = () => { $('#pfCust
 /* ================= FULL PRACTICE TESTS ================= */
 const FLOW = ['rw1', 'rw2', 'break', 'm1', 'm2', 'done'];
 const NAME = { rw1: 'Section 1, Module 1: Reading and Writing', rw2: 'Section 1, Module 2: Reading and Writing', m1: 'Section 2, Module 1: Math', m2: 'Section 2, Module 2: Math' };
-const LIMIT = { rw1: 32, rw2: 32, m1: 35, m2: 35 };
+const LIMIT0 = { rw1: 32, rw2: 32, m1: 35, m2: 35 };
+const LIMIT = new Proxy(LIMIT0, { get: (o, k) => Math.round(o[k] * St.extraTime()) });      // minutes on screen, with approved extra time if it's set
 const RW_EST = [800, 790, 780, 770, 760, 750, 740, 730, 720, 710, 700, 690, 680, 670, 660, 650, 640, 630, 620, 610, 600];
 const M_EST = [800, 790, 780, 770, 750, 740, 730, 720, 710, 700, 690, 680, 670, 660, 650, 640, 630, 620, 610, 600, 590];
 const est1 = (wrong, T) => wrong < T.length ? T[wrong] : Math.max(200, T[T.length - 1] - (wrong - T.length + 1) * 10);
@@ -149,7 +150,7 @@ function moduleItems(id, m, stage){
 }
 function startModule(id){
   const m = St.state.mocks[id], stage = m.stage, isRW = stage[0] === 'r';
-  Ss.start(Object.assign({ title: NAME[stage], section: isRW ? 'RW' : 'Math', kind: 'mock', mode: 'timed', limitSec: LIMIT[stage] * 60, items: moduleItems(id, m, stage) }, mockCfg(id, stage)));
+  Ss.start(Object.assign({ title: NAME[stage], section: isRW ? 'RW' : 'Math', kind: 'mock', mode: 'timed', limitSec: LIMIT0[stage] * 60, items: moduleItems(id, m, stage) }, mockCfg(id, stage)));
 }
 function mockAct(spec){
   const [id, act] = spec.split(':'), st = St.state;
@@ -218,7 +219,7 @@ function report(id, m){
   const modW = k => m.res[k].total - m.res[k].correct;
   // three things to do next, from what this test actually shows
   const todo = [];
-  if (cost[0]) cost.slice(0, 2).forEach(c => { const les = window.Lessons ? window.Lessons.forSkill(c.k) : null; todo.push([`Fix ${SHORT(c.k).toLowerCase()}`, `${c.w} of ${c.n} missed, worth roughly +${c.pts}.`, les ? `<a class="btn sm pri" href="#/lesson/${les.id}">${les.m}-minute lesson</a>` : '', `<button class="btn sm" data-launch="gym:${c.sec}:${esc(c.k)}:10:check">Practice 10</button>`]); });
+  if (cost[0]) cost.slice(0, 2).forEach(c => { const les = window.Lessons ? window.Lessons.forSkill(c.k) : null; todo.push([`Work on ${SHORT(c.k)}`, `${c.w} of ${c.n} missed, worth roughly +${c.pts}.`, les ? `<a class="btn sm pri" href="#/lesson/${les.id}">${les.m}-minute lesson</a>` : '', `<button class="btn sm" data-launch="gym:${c.sec}:${esc(c.k)}:10:check">Practice 10</button>`]); });
   if (blank >= 2) todo.push(['Never leave a blank', `${blank} questions had no answer. A guess costs nothing and is right about one time in four.`, '<a class="btn sm" href="#/learn/timing">Timing guide</a>', '']);
   else if (rushed >= 3) todo.push(['Slow down where it\'s quick', `${rushed} misses took you less than half the time they should. Reread the question before you pick.`, '<a class="btn sm" href="#/learn/timing">Timing guide</a>', '']);
   else if (easyMiss >= 3) todo.push(['Bank the easier ones', `${easyMiss} misses were easier or medium questions. Those are the fastest points to get back.`, `<button class="btn sm" data-act="mocktwins" data-id="${id}">Twins of my misses</button>`, '']);
@@ -237,8 +238,8 @@ function report(id, m){
   <h2>Do these ${todo.length === 1 ? 'first' : todo.length + ' things'} next</h2><ol class="costly">${todo.slice(0, 3).map((t, i) => `<li><span class="cs-n">${i + 1}</span><div><b>${esc(t[0])}</b><p>${esc(t[1])}</p><div class="row">${t[2]}${t[3]}</div></div></li>`).join('')}</ol>
   <h2>Skill by skill</h2><div class="two"><div><h3>Reading and Writing</h3>${secBars('RW')}</div><div><h3>Math</h3>${secBars('Math')}</div></div>
   <h2>By difficulty and by module</h2><div class="two"><div>${Object.keys(df).sort().map(t => `<div class="bar"><span>${DIFF[t]}</span><i style="--w:${pct(df[t].r, df[t].n)}%"></i><b>${df[t].r}/${df[t].n}</b></div>`).join('')}</div>
-    <div><table class="t"><thead><tr><th>Module</th><th>Missed</th><th>Time used</th></tr></thead><tbody>${['rw1', 'rw2', 'm1', 'm2'].map(k => `<tr><td class="nowrap">${k[0] === 'r' ? 'R&amp;W' : 'Math'} module ${k.slice(-1)}</td><td>${modW(k)} of ${m.res[k].total}</td><td>${mmss(m.res[k].sec)} of ${LIMIT[k]}:00${m.res[k].up ? ' <span class="pill warn">ran out</span>' : ''}</td></tr>`).join('')}</tbody></table></div></div>
-  <h2>Timing</h2><ul class="plain-list">${slow.length ? `<li><b>${plural(slow.length, 'question')}</b> ran well past the time they should take. The slowest: ${slow.slice(0, 3).map(r => `${r.mod[0] === 'r' ? 'R&W' : 'Math'} module ${r.mod.slice(-1)}, question ${r.n} (${mmss(r.s)})`).join('; ')}.</li>` : '<li>No question ran far past its time. Good pacing.</li>'}<li>${rushed ? `<b>${plural(rushed, 'miss', 'misses')}</b> came from answering very fast.` : 'You didn\'t lose points by rushing.'}</li>${blank ? `<li><b>${blank}</b> left blank.</li>` : ''}</ul>
+    <div><table class="t"><thead><tr><th>Module</th><th>Missed</th><th>Time used</th></tr></thead><tbody>${['rw1', 'rw2', 'm1', 'm2'].map(k => `<tr><td class="nowrap">${k[0] === 'r' ? 'Reading and Writing' : 'Math'} module ${k.slice(-1)}</td><td>${modW(k)} of ${m.res[k].total}</td><td>${mmss(m.res[k].sec)} of ${LIMIT[k]}:00${m.res[k].up ? ' <span class="pill warn">ran out</span>' : ''}</td></tr>`).join('')}</tbody></table></div></div>
+  <h2>Timing</h2><ul class="plain-list">${slow.length ? `<li><b>${plural(slow.length, 'question')}</b> ran well past the time they should take. The slowest: ${slow.slice(0, 3).map(r => `${r.mod[0] === 'r' ? 'Reading and Writing' : 'Math'} module ${r.mod.slice(-1)}, question ${r.n} (${mmss(r.s)})`).join('; ')}.</li>` : '<li>No question ran far past its time. Good pacing.</li>'}<li>${rushed ? `<b>${plural(rushed, 'miss', 'misses')}</b> came from answering very fast.` : 'You didn\'t lose points by rushing.'}</li>${blank ? `<li><b>${blank}</b> left blank.</li>` : ''}</ul>
   ${topTraps.length ? `<h3>Traps that caught you more than once</h3><ul class="plain-list">${topTraps.map(([t, n]) => `<li><b>${n}×</b> ${esc(t)}</li>`).join('')}</ul>` : ''}
   <h2>Every question</h2><p class="muted">Green is right, red is missed, gray is blank. Tap a number to see the question and its full explanation. Every miss is already in your <a href="#/mistakes">mistake log</a> and will come back as new practice.</p>
   ${['rw1', 'rw2', 'm1', 'm2'].map(k => `<h3>${NAME[k]}</h3>${strip(k)}<div class="mq" id="mq-${k}"></div>`).join('')}`}

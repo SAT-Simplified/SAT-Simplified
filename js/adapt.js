@@ -180,7 +180,7 @@ function track(){
 function why(keys){
   const M = model();
   const bits = keys.filter(k => M[k]).map(k => {
-    const o = M[k], name = ({ 'Boundaries': 'punctuation', 'Form, Structure, and Sense': 'grammar', 'Command of Evidence (Quantitative)': 'graphs and tables', 'Rhetorical Synthesis': 'notes questions' })[k] || (St.SHORT[k] || k).toLowerCase();
+    const o = M[k], name = St.SHORT[k] || k;
     const parts = [];
     if (o.eff >= 3) parts.push(`${Math.round(o.rawAcc * 100)}% right lately`);
     if (o.offN) parts.push(`${o.offN} official miss${o.offN > 1 ? 'es' : ''} logged`);
@@ -188,7 +188,7 @@ function why(keys){
     if (!parts.length && o.start != null) parts.push('from your starting check');
     return parts.length ? `${name} (${parts.join(', ')})` : null;
   }).filter(Boolean);
-  return bits.length ? 'Picked from your numbers: ' + bits.join(' and ') + '.' : '';
+  return bits.length ? 'Picked from your numbers: ' + bits.join(' + ') + '.' : '';
 }
 /* has this student given the site anything to go on yet? */
 function hasData(section){ return Object.values(model()).some(o => (!section || o.sec === section) && (o.eff > 0 || o.offN || o.start != null)); }
