@@ -19,7 +19,7 @@ self.SITE = {
   RESULT_FIELDS: { start: 'entry.2074085952', latest: 'entry.887099448', latestKind: 'entry.764616499', weeks: 'entry.1793764978', tests: 'entry.1699460537' },
   // If the site ever moves: the new address (e.g. 'https://example.com/'). Shows a "Move my progress" banner here.
   MOVE_TO: '',
-  VERSION: '1.9.2',
+  VERSION: '1.9.3',
   /* every script, in loading order. index.html and sw.js both read this list, so a page always loads one matching set, even in the minutes after an update */
   FILES: ['js/core.js', 'js/store.js', 'js/content.js', 'js/plan.js', 'js/howto.js', 'js/explain.js', 'js/session.js', 'js/coach.js', 'js/adapt.js', 'js/search.js', 'js/app.js', 'js/app2.js', 'js/access.js', 'js/lessons.js', 'js/app3.js', 'js/tests.js']
 };

@@ -56,13 +56,15 @@ function placeLR(){
   const bar = $('.lr-bar', el), under = lr.y + lr.h + 46 <= H0; bar.style.top = (under ? lr.y + lr.h + 4 : Math.max(0, lr.y - 42)) + 'px';
   bar.setAttribute('aria-valuenow', Math.round(100 * lr.y / Math.max(1, H0 - lr.h)));
 }
+/* put the strip on the first line of the text */
+function startLR(){ if (!lr) return; const b = $('#ssBody'), t = $('#ssPass .psg') || $('#ssQ .prompt'); lr.y = t && b ? t.getBoundingClientRect().top - b.getBoundingClientRect().top - 2 : 24; placeLR(); }
 function lineReader(on){
   const was = !!$('#ssLR'); if (on === undefined) on = !was; if (on === was) return;
   if (!on){ $('#ssLR').remove(); lr = null; menuState(); return; }
   const el = document.createElement('div'); el.id = 'ssLR'; el.className = 'lr';
   el.innerHTML = `<div class="lr-m lr-t"></div><div class="lr-m lr-b"></div><div class="lr-bar"><span class="lr-grip" tabindex="0" role="slider" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Line reader. Up and down arrows move it, left and right change its height."><span aria-hidden="true">⠿</span> Line reader <small>drag me</small></span><button data-lr="-" aria-label="Show fewer lines">−</button><button data-lr="+" aria-label="Show more lines">+</button><button data-lr="x" aria-label="Close the line reader">✕</button></div>`;
   $('.ss').appendChild(el);
-  const z = set().zoom || 1; lr = { y: 24, h: set().lrH || Math.round(62 * z) }; placeLR();
+  const z = set().zoom || 1; lr = { y: 0, h: set().lrH || Math.round(62 * z) }; startLR();
   el.addEventListener('click', e => { const b = e.target.closest('[data-lr]'); if (!b) return; e.stopPropagation(); if (b.dataset.lr === 'x') return lineReader(false); size(b.dataset.lr === '+' ? 30 : -30); });
   const size = d => { lr.h += d; placeLR(); set().lrH = lr.h; St.save(); };
   const g = $('.lr-grip', el);
@@ -287,7 +289,7 @@ const hooks = {
   open(){ T.open = false; T.click = false; T.at = null; T.state = 'idle'; lastSec = null; lr = null; applyLook(); const b = $('#ssBody'); b.addEventListener('click', clickRead, true); if (set().lr) lineReader(true); if (window.ResizeObserver){ const o = new ResizeObserver(() => placeLR()); o.observe(b); } },
   /* fresh = a different question (or the review page) is on screen now */
   drawn(fresh, sec){
-    if (fresh){ closeNote(); if (T.state !== 'idle') stopTTS(); }
+    if (fresh){ closeNote(); startLR(); if (T.state !== 'idle') stopTTS(); }
     else if (T.state !== 'idle'){ const n = build(); if (n.length >= T.i){ T.list = n; if (n[T.i]) glow(n[T.i]); } }
     if (sec !== lastSec){ lastSec = sec; const want = set().tts === 'all' || (set().tts === 'math' && sec === 'Math'); if (want && !T.open) toggleTTS(true); else if (!want && set().tts === 'math' && T.open) toggleTTS(false); }
   },
