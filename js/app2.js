@@ -283,14 +283,14 @@ const TASK_TYPES = [
 function newDraft(){ return { title: '', note: '', from: '', start: St.ymd(St.addDays(new Date(), 1)), tasks: [{ d: 0, type: 'gym:RW', pool: 'all', n: 10, mode: 'check', text: '' }], prompts: [] }; }
 function taskAuto(t){
   if (t.type === 'gym:RW' || t.type === 'gym:Math'){ const sec = t.type.split(':')[1]; return { text: `${t.n} ${sec === 'RW' ? 'Reading and Writing' : 'math'} questions: ${t.pool === 'all' ? 'mixed' : ({ weak: 'your weakest skills', hand: 'the hand-written hard set', fig: 'figures and graphs' })[t.pool] || St.SHORT[t.pool] || t.pool} (${t.mode === 'timed' ? 'timed' : t.mode === 'test' ? 'test mode' : 'check each'})`, launch: `gym:${sec}:${t.pool}:${t.n}:${t.mode}`, mins: Math.round(t.n * (sec === 'RW' ? 1.3 : 1.8)) }; }
-  if (t.type === 'module:RW') return { text: 'Timed Reading and Writing module (27 questions, 32 min), then review', launch: 'module:RW', mins: 45 };
-  if (t.type === 'module:Math') return { text: 'Timed math module (22 questions, 35 min), then review', launch: 'module:Math', mins: 50 };
-  if (/^mock:/.test(t.type)) return { text: `Full practice test ${t.type.slice(-1)} on this site`, launch: t.type, mins: 140 };
+  if (t.type === 'module:RW') return { text: `Timed Reading and Writing module (27 questions, ${St.modMin('RW')} min), then review`, launch: 'module:RW', mins: 13 + St.modMin('RW') };
+  if (t.type === 'module:Math') return { text: `Timed math module (22 questions, ${St.modMin('Math')} min), then review`, launch: 'module:Math', mins: 15 + St.modMin('Math') };
+  if (/^mock:/.test(t.type)) return { text: `Full practice test ${t.type.slice(-1)} on this site`, launch: t.type, mins: St.testTask() };
   if (t.type === 'comebacks') return { text: `Comebacks: ${t.n} twins of your misses`, launch: `comebacks:all:${t.n}`, mins: t.n * 1.5 | 0 };
   if (t.type === 'words:match') return { text: 'Word Match, 15 words', launch: 'words:match', mins: 10 };
   if (t.type === 'grammar'){ const r = St.DATA.content.rules.find(x => x.id === t.pool) || St.DATA.content.rules[0]; return { text: `Grammar Lab: ${S.plain(r.title)} + drill`, launch: `grammar:${r.id}`, mins: 10 }; }
   if (t.type === 'learn'){ const pg = C.PAGES.find(x => x[0] === t.pool) || C.PAGES[1]; return { text: `Read: ${pg[1]}`, launch: `learn:${pg[0]}`, mins: 10 }; }
-  if (t.type === 'bluebook') return { text: 'Full Bluebook practice test, timed, in one sitting; log the score', ext: C.LINKS.bluebook, mins: 140 };
+  if (t.type === 'bluebook') return { text: 'Full Bluebook practice test, timed, in one sitting; log the score', ext: C.LINKS.bluebook, mins: St.testTask() };
   if (t.type === 'qb') return { text: `Question Bank: ${t.n} questions (${t.pool === 'all' ? 'any skill' : St.SHORT[t.pool] || t.pool}), Hard, "Exclude active questions" ticked`, ext: C.LINKS.qb, mins: t.n * 1.5 | 0 };
   return { text: t.text || 'Task', mins: 15 };
 }
@@ -443,8 +443,7 @@ R.me = () => {
 
   <section class="card"><h2>Use it with AI</h2><p>Copies your plan, scores, accuracy by skill and recent mistakes as plain text, ready to paste into any AI tutor.</p><button class="btn" data-act="copyai">Copy my progress for AI</button></section>
   <section class="card"><h2>Settings</h2><label class="chk"><input type="checkbox" id="setHideTimer" ${st.settings.hideQTimer ? 'checked' : ''}> Hide the per-question timer in practice</label>
-  <label>Time on timed practice <select id="setXt"><option value="1">Standard time</option><option value="1.5" ${st.settings.xt === 1.5 ? 'selected' : ''}>Time and a half (1.5×)</option><option value="2" ${st.settings.xt === 2 ? 'selected' : ''}>Double time (2×)</option></select></label>
-  <p class="muted small">For students with approved extra time on the real SAT. It changes the clock in timed modules, timed sets and full practice tests.</p>
+  ${window.Access.line()}
   <label class="chk"><input type="checkbox" id="setNoNag" ${st.settings.noBackupNag ? 'checked' : ''}> Don't remind me to make backups</label></section></section>`;
 };
 H.scores = () => {
@@ -455,7 +454,6 @@ H.scores = () => {
 H.me = () => {
   const f = $('#bkFile'); if (f) f.onchange = async () => { const file = f.files[0]; if (!file) return; try { const obj = JSON.parse(await file.text()); confirmRestore(obj.data || obj); } catch(e){ A.toast('That file isn\'t a backup from this site.'); } f.value = ''; };
   const h = $('#setHideTimer'); if (h) h.onchange = () => { St.state.settings.hideQTimer = h.checked; St.save(); document.body.classList.toggle('no-qtimer', h.checked); };
-  const xt = $('#setXt'); if (xt) xt.onchange = () => { St.state.settings.xt = +xt.value; St.save(); A.toast(+xt.value === 1 ? 'Standard time.' : 'Timed practice now gives you extra time.'); };
   const n = $('#setNoNag'); if (n) n.onchange = () => { St.state.settings.noBackupNag = n.checked; St.save(); };
 };
 function confirmRestore(obj){
@@ -518,10 +516,11 @@ R.more = () => {
     ${tile(C.LINKS.studentScores, 'My real scores', 'Official SAT and PSAT score reports.', true)}
     ${tile('#/links', 'All official links', 'Registration, dates, fee waivers, sending scores and more.')}</div>
   <h2>Help and tools</h2><div class="mtiles">
+    ${tile('#/learn/faq', 'FAQ', 'Answers to every question about the site, your plan and the SAT.')}
+    ${tile('#/accommodations', 'Accommodations and test tools', 'Extra time, breaks, read aloud, line reader, text size and colors.')}
     ${tile('#/me', 'My data', 'Back up, move to another device, edit or delete your progress.')}
     ${tile('#/tutor', 'Tutor tools', 'For tutors and students: plan links and progress codes.')}
     ${tile('#/learn/dates', 'Test dates', 'Upcoming SAT dates and registration deadlines.')}
-    ${tile('#/learn/faq', 'FAQ', 'Answers to common questions.')}
     ${tile('#/about', 'About', 'Who made this site, and privacy.')}
     ${window.SITE.FEEDBACK_URL ? tile(esc(window.SITE.FEEDBACK_URL), 'Report a problem', 'Found a mistake or a bug? Tell us.', true) : ''}</div></section>`;
 };

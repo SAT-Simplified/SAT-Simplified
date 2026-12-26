@@ -107,7 +107,8 @@ H.check = () => { const d = $('#pfDate'); if (d) d.onchange = () => { $('#pfCust
 const FLOW = ['rw1', 'rw2', 'break', 'm1', 'm2', 'done'];
 const NAME = { rw1: 'Section 1, Module 1: Reading and Writing', rw2: 'Section 1, Module 2: Reading and Writing', m1: 'Section 2, Module 1: Math', m2: 'Section 2, Module 2: Math' };
 const LIMIT0 = { rw1: 32, rw2: 32, m1: 35, m2: 35 };
-const LIMIT = new Proxy(LIMIT0, { get: (o, k) => Math.round(o[k] * St.extraTime()) });      // minutes on screen, with approved extra time if it's set
+const secOf = k => k[0] === 'r' ? 'RW' : 'Math';
+const LIMIT = new Proxy(LIMIT0, { get: (o, k) => St.modMin(secOf(k)) });      // minutes on screen, with approved extended time if it's set
 const RW_EST = [800, 790, 780, 770, 760, 750, 740, 730, 720, 710, 700, 690, 680, 670, 660, 650, 640, 630, 620, 610, 600];
 const M_EST = [800, 790, 780, 770, 750, 740, 730, 720, 710, 700, 690, 680, 670, 660, 650, 640, 630, 620, 610, 600, 590];
 const est1 = (wrong, T) => wrong < T.length ? T[wrong] : Math.max(200, T[T.length - 1] - (wrong - T.length + 1) * 10);
@@ -125,13 +126,15 @@ R.mock = parts => {
   if (m && m.stage === 'done') return report(id, m);
   const mods = St.DATA.bank.mocks[id], stage = m ? m.stage : null, lv = liveFor(id);
   const row = k => `<tr><td>${NAME[k]}</td><td>${mods[k].length} questions · ${LIMIT[k]} min</td><td>${m && m.res && m.res[k] ? '✓ done' : lv && lv.resume.stage === k ? '<b>in progress</b>' : stage === k ? '<b>next</b>' : ''}</td></tr>`;
-  const label = lv ? 'Continue where you left off' : !m ? 'Start the test' : stage === 'break' ? 'Go to the break' : `Start ${NAME[stage]}`;
+  const brkRow = n => n ? `<tr><td colspan="3" class="muted">${n}-minute break</td></tr>` : '';
+  const label = lv ? 'Continue where you left off' : !m ? 'Start the test' : stage === 'break' || m.mb ? 'Go to the break' : `Start ${NAME[stage]}`;
   return `<section class="page narrow"><a class="crumb" href="#/practice">← Practice</a><h1>Full practice test ${id}</h1>
-  <p class="lede">Built like the real SAT: two Reading and Writing modules, a 10-minute break, two Math modules, all timed. The second module of each section adapts to how you did on the first, like test day. You see your results at the end, not between modules.</p>
-  <div class="table-wrap"><table class="t"><tbody>${row('rw1')}${row('rw2')}<tr><td colspan="3" class="muted">10-minute break</td></tr>${row('m1')}${row('m2')}</tbody></table></div>
+  <p class="lede">Built like the real SAT: two Reading and Writing modules, a break, two Math modules, all timed. The second module of each section adapts to how you did on the first, like test day. You see your results at the end, not between modules.</p>
+  <div class="table-wrap"><table class="t"><tbody>${row('rw1')}${brkRow(St.breaks().rw)}${row('rw2')}${brkRow(St.breaks().mid)}${row('m1')}${brkRow(St.breaks().math)}${row('m2')}</tbody></table></div>
+  ${window.Access.line()}
   <button class="btn pri big" data-mock="${id}:${m || lv ? 'next' : 'start'}">${label}</button>
   <h2>What you get at the end</h2><ul class="plain-list"><li>An estimated score with a range, for the total and each section</li><li>Which skills cost you points, and what each is worth</li><li>Your timing: where you ran slow and where you rushed</li><li>Every question with a full explanation, and each miss turned into future practice</li></ul>
-  <p class="muted small">Plan about 2 hours 15 minutes in one sitting. You can stop between modules, and every answer is saved as you go. Official Bluebook tests predict your real score better, so use those first and these for extra practice.</p></section>`;
+  <p class="muted small">Plan ${St.testLen()} in one sitting. You can pause at any time or stop and come back later: every answer and the clock are saved as you go. Official Bluebook tests predict your real score better, so use those first and these for extra practice.</p></section>`;
 };
 function mockCfg(id, stage){
   return { extra: { mock: id, module: stage }, resume: { type: 'mock', id, stage }, onDone: (att, info) => moduleDone(id, stage, att, info) };
@@ -158,22 +161,24 @@ function mockAct(spec){
   if (act === 'start' && !st.mocks[id]){ st.mocks[id] = { stage: 'rw1', res: {}, route: {}, startedAt: new Date().toISOString() }; St.save(); }
   const m = st.mocks[id]; if (!m || m.stage === 'done') return A.route();
   if (liveFor(id) && Ss.resume()) return;
-  if (m.stage === 'break') return breakScreen(id);
+  if (m.stage === 'break' || m.mb) return breakScreen(id);
   const other = Ss.live();
   if (other){ A.modal('You have an unfinished session', `<p><b>${esc(other.title)}</b> is still open. Starting this test closes it, and only its answered questions will count.</p><div class="row"><button class="btn pri" data-m="yes">Start the test</button><button class="btn ghost" data-m="no">Go back</button></div>`, v => { if (v === 'yes'){ Ss.dropLive(); startModule(id); } }); return; }
   startModule(id);
 }
 function moduleDone(id, stage, att, info){
   const st = St.state, m = st.mocks[id]; if (!m) return A.route();
-  m.res[stage] = { correct: att.correct, total: att.n, sec: att.sec, attempt: att.id, up: info.timeUp ? 1 : 0 };
+  m.res[stage] = { correct: att.correct, total: att.n, sec: att.sec, attempt: att.id, up: info.timeUp ? 1 : 0, lim: info.limit ? Math.round(info.limit / 60) : undefined };
   if (stage === 'rw1') m.route.rw = att.correct >= 16 ? 'harder' : 'lower';
   if (stage === 'm1') m.route.math = att.correct >= 14 ? 'harder' : 'lower';
   m.stage = FLOW[FLOW.indexOf(stage) + 1];
-  if (m.stage === 'break') m.breakAt = Date.now();
+  const B = St.breaks(), rest = stage === 'rw1' ? B.rw : stage === 'm1' ? B.math : 0;
+  if (m.stage === 'break'){ m.breakAt = Date.now(); m.breakMin = B.mid; }
+  if (rest) m.mb = { at: Date.now(), min: rest };                      // approved extra break between the two modules of a section
   if (m.stage === 'done') score(id, m);
   St.save();
   if (m.stage === 'done'){ const t = A.takePending(); if (t) A.tickTask(t); over('You\'re all done', 'All your work has been saved. Your score report is ready.', 'See my score report', () => { shut(); if (location.hash === '#/mock/' + id) A.route(); else location.hash = '#/mock/' + id; }); return; }
-  if (m.stage === 'break') return breakScreen(id);
+  if (m.stage === 'break' || m.mb) return breakScreen(id);
   over('This module is over', `All your work has been saved.${info.timeUp ? ' Time ran out.' : ''} Next: ${NAME[m.stage]}.`, 'Start the next module', () => { shut(); startModule(id); }, id);
 }
 function score(id, m){
@@ -195,10 +200,11 @@ function over(title, text, btn, fn, id){
   setTimeout(() => { const b = $('#ovGo'); if (b) b.focus(); }, 40);
 }
 function breakScreen(id){
-  const m = St.state.mocks[id]; if (!m.breakAt) m.breakAt = Date.now();
-  const left = () => Math.max(0, 600 - Math.round((Date.now() - m.breakAt) / 1000));
-  over('10-minute break', '', 'Start the Math section', () => { m.stage = 'm1'; St.save(); shut(); startModule(id); }, id);
-  const paint = () => { const t = $('#ovText'); if (!t){ clearInterval(brk); return; } const s = left(); t.innerHTML = s ? `<span class="brk">${mmss(s)}</span><br>Stand up, drink some water, rest your eyes. No phone, like test day.` : 'Break time is over. Start when you\'re ready.'; };
+  const m = St.state.mocks[id], mb = m.mb; if (!mb && !m.breakAt) m.breakAt = Date.now();
+  const min = mb ? mb.min : m.breakMin || 10, at = mb ? mb.at : m.breakAt;
+  const left = () => Math.max(0, min * 60 - Math.round((Date.now() - at) / 1000));
+  over(`${min}-minute break`, '', mb ? 'Start Module 2' : 'Start the Math section', () => { if (mb) delete m.mb; else m.stage = 'm1'; St.save(); shut(); startModule(id); }, id);
+  const paint = () => { const t = $('#ovText'); if (!t){ clearInterval(brk); return; } const s = left(); t.innerHTML = s ? `<span class="brk">${mmss(s)}</span><br>Stand up, drink some water, rest your eyes. No phone, like test day.<br><small>On test day you stay on this screen until the break ends. Here you can start whenever you\'re ready.</small>` : 'Break time is over. Start when you\'re ready.'; };
   paint(); brk = setInterval(paint, 500);
 }
 
@@ -238,7 +244,7 @@ function report(id, m){
   <h2>Do these ${todo.length === 1 ? 'first' : todo.length + ' things'} next</h2><ol class="costly">${todo.slice(0, 3).map((t, i) => `<li><span class="cs-n">${i + 1}</span><div><b>${esc(t[0])}</b><p>${esc(t[1])}</p><div class="row">${t[2]}${t[3]}</div></div></li>`).join('')}</ol>
   <h2>Skill by skill</h2><div class="two"><div><h3>Reading and Writing</h3>${secBars('RW')}</div><div><h3>Math</h3>${secBars('Math')}</div></div>
   <h2>By difficulty and by module</h2><div class="two"><div>${Object.keys(df).sort().map(t => `<div class="bar"><span>${DIFF[t]}</span><i style="--w:${pct(df[t].r, df[t].n)}%"></i><b>${df[t].r}/${df[t].n}</b></div>`).join('')}</div>
-    <div><table class="t"><thead><tr><th>Module</th><th>Missed</th><th>Time used</th></tr></thead><tbody>${['rw1', 'rw2', 'm1', 'm2'].map(k => `<tr><td class="nowrap">${k[0] === 'r' ? 'Reading and Writing' : 'Math'} module ${k.slice(-1)}</td><td>${modW(k)} of ${m.res[k].total}</td><td>${mmss(m.res[k].sec)} of ${LIMIT[k]}:00${m.res[k].up ? ' <span class="pill warn">ran out</span>' : ''}</td></tr>`).join('')}</tbody></table></div></div>
+    <div><table class="t"><thead><tr><th>Module</th><th>Missed</th><th>Time used</th></tr></thead><tbody>${['rw1', 'rw2', 'm1', 'm2'].map(k => `<tr><td class="nowrap">${k[0] === 'r' ? 'Reading and Writing' : 'Math'} module ${k.slice(-1)}</td><td>${modW(k)} of ${m.res[k].total}</td><td>${mmss(m.res[k].sec)} of ${m.res[k].lim || LIMIT0[k]}:00${m.res[k].up ? ' <span class="pill warn">ran out</span>' : ''}</td></tr>`).join('')}</tbody></table></div></div>
   <h2>Timing</h2><ul class="plain-list">${slow.length ? `<li><b>${plural(slow.length, 'question')}</b> ran well past the time they should take. The slowest: ${slow.slice(0, 3).map(r => `${r.mod[0] === 'r' ? 'Reading and Writing' : 'Math'} module ${r.mod.slice(-1)}, question ${r.n} (${mmss(r.s)})`).join('; ')}.</li>` : '<li>No question ran far past its time. Good pacing.</li>'}<li>${rushed ? `<b>${plural(rushed, 'miss', 'misses')}</b> came from answering very fast.` : 'You didn\'t lose points by rushing.'}</li>${blank ? `<li><b>${blank}</b> left blank.</li>` : ''}</ul>
   ${topTraps.length ? `<h3>Traps that caught you more than once</h3><ul class="plain-list">${topTraps.map(([t, n]) => `<li><b>${n}×</b> ${esc(t)}</li>`).join('')}</ul>` : ''}
   <h2>Every question</h2><p class="muted">Green is right, red is missed, gray is blank. Tap a number to see the question and its full explanation. Every miss is already in your <a href="#/mistakes">mistake log</a> and will come back as new practice.</p>

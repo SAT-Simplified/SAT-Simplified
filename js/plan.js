@@ -134,10 +134,10 @@ const PHASE_GOALS = {
   test: 'Test day. You\'ve done the work.', after: 'Log your score and decide: stop or retake.'
 };
 function srcText(src, n, bb){
-  if (src === 'bluebook') return { text: `Bluebook Practice Test ${bb}: the full test, timed, in one sitting (about 2 hours 15 minutes). Open the Bluebook app → Practice and Prepare → Full-Length Practice.`, ext: window.Content.LINKS.bluebookDownload, mins: 140 };
-  if (/^mock/.test(src)) return { text: `Full practice test ${src.slice(-1)} on this site (timed, with a full score report)`, launch: 'mock:' + src.slice(-1), mins: 140 };
-  if (src === 'princeton') return { text: 'Princeton Review free full-length test', ext: window.Content.LINKS.princeton, mins: 140 };
-  return { text: 'Build a full test from the Question Bank: 2 Reading and Writing modules of 27 questions + 2 math modules of 22, Hard, timed', ext: window.Content.LINKS.qb, mins: 140 };
+  if (src === 'bluebook') return { text: `Bluebook Practice Test ${bb}: the full test, timed, in one sitting (${St.testLen()}). Open the Bluebook app → Practice and Prepare → Full-Length Practice.`, ext: window.Content.LINKS.bluebookDownload, mins: St.testTask() };
+  if (/^mock/.test(src)) return { text: `Full practice test ${src.slice(-1)} on this site (timed, with a full score report)`, launch: 'mock:' + src.slice(-1), mins: St.testTask() };
+  if (src === 'princeton') return { text: 'Princeton Review free full-length test', ext: window.Content.LINKS.princeton, mins: St.testTask() };
+  return { text: 'Build a full test from the Question Bank: 2 Reading and Writing modules of 27 questions + 2 math modules of 22, Hard, timed', ext: window.Content.LINKS.qb, mins: St.testTask() };
 }
 const RW_TYPES = ['Words in Context', 'Text Structure and Purpose', 'Central Ideas and Details', 'Command of Evidence', 'Command of Evidence (Quantitative)', 'Inferences', 'Boundaries', 'Form, Structure, and Sense', 'Transitions', 'Rhetorical Synthesis', 'Cross-Text Connections'];
 const PB_ID = { 'Words in Context':'wic', 'Text Structure and Purpose':'tsp', 'Cross-Text Connections':'ctc', 'Central Ideas and Details':'cid', 'Command of Evidence':'coe-t', 'Command of Evidence (Quantitative)':'coe-q', 'Inferences':'inf', 'Boundaries':'bnd', 'Form, Structure, and Sense':'fss', 'Transitions':'trn', 'Rhetorical Synthesis':'rs' };
@@ -185,10 +185,10 @@ function computeDay(p, dateStr, live){
   const full = I.fullTests.find(f => f.ymd === dateStr);
   if (dateStr === I.dress){
     const ds = I.dressSrc;
-    add('dress', ds === 'bluebook' ? { text: `Dress rehearsal: Bluebook Practice Test ${I.dressTest}, the one you saved, at the same time of day as the real test`, ext: window.Content.LINKS.bluebookDownload, mins: 140 }
-      : /^mock/.test(ds || '') ? { text: `Dress rehearsal: full practice test ${ds.slice(-1)} on this site, at the same time of day as the real test`, launch: 'mock:' + ds.slice(-1), mins: 140 }
-      : { text: 'Dress rehearsal, part 1: a timed Reading and Writing module at test-day time', launch: 'module:RW', mins: 40 });
-    if (ds !== 'bluebook' && !/^mock/.test(ds || '')) add('dressm', { text: 'Dress rehearsal, part 2: straight after a 10-minute break, a timed math module', launch: 'module:Math', mins: 45, why: WHY.dress });
+    add('dress', ds === 'bluebook' ? { text: `Dress rehearsal: Bluebook Practice Test ${I.dressTest}, the one you saved, at the same time of day as the real test`, ext: window.Content.LINKS.bluebookDownload, mins: St.testTask() }
+      : /^mock/.test(ds || '') ? { text: `Dress rehearsal: full practice test ${ds.slice(-1)} on this site, at the same time of day as the real test`, launch: 'mock:' + ds.slice(-1), mins: St.testTask() }
+      : { text: 'Dress rehearsal, part 1: a timed Reading and Writing module at test-day time', launch: 'module:RW', mins: 8 + St.modMin('RW') });
+    if (ds !== 'bluebook' && !/^mock/.test(ds || '')) add('dressm', { text: `Dress rehearsal, part 2: straight after a ${St.breaks().mid}-minute break, a timed math module`, launch: 'module:Math', mins: 10 + St.modMin('Math'), why: WHY.dress });
     add('dressrev', ds === 'bluebook' ? { text: 'Review it the same day in My Practice (Score Details)', ext: window.Content.LINKS.mypractice, mins: 30 } : { text: 'Review it the same day: write a reason and a cause tag for every miss', launch: 'mistakes', mins: 30 });
     add('score', ds === 'bluebook' ? { text: 'Log it here: your scores, then tap the numbers of the questions you missed', launch: `log:bb${I.dressTest}`, mins: 3 } : { text: 'Check the score on the Scores page', launch: 'scores', mins: 1 });
     return T;
@@ -360,10 +360,10 @@ function buildDay(p, ds, ph, studyIndex, live, budget, turnNo = 0, lessonNo = nu
     read: Q('read', 1, 10, 20, 10, n => ({ hp: { ty: 'read', site: rd[0], what: rd[2], n }, lab: 'Reading habit', text: `Reading habit: read one ${rd[0] === 'Project Gutenberg' ? 'short story' : 'article'} on ${rd[0]} for ${n} minutes, then write its main idea in 8 words or fewer`, ext: rd[1], why: 'Reading real articles every day is the slow, sure way to raise Reading and Writing: SAT passages come from the same kinds of writing.' })),
     gl: rule ? F('gl', 10, () => ({ lab: 'Grammar Lab', text: `Grammar Lab: ${S_plain(rule.title)} + its drill`, launch: `grammar:${rule.id}`, why: WHY.gl })) : null,
     chk: budget >= 40 ? F('chk', 3, () => ({ lab: 'Math checklist', text: 'Reread the math checking routine before you start', launch: 'learn:math', why: WHY.chk })) : null,
-    modrw: budget >= 42 ? F('modrw', 45, () => ({ lab: 'Timed Reading and Writing module', text: 'Timed Reading and Writing module (27 questions, 32 minutes), then review', launch: 'module:RW', why: WHY.modrw }))
-      : Q('modrw', 1.25, 8, 20, 18, n => ({ lab: 'Mini Reading and Writing module', text: `Mini timed module: ${n} Reading and Writing questions at test pace (about 71 seconds each), then review`, launch: `gym:RW:all:${n}:timed`, why: WHY.modrw })),
-    modm: budget >= 47 ? F('modm', 50, () => ({ lab: 'Timed math module', text: 'Timed math module (22 questions, 35 minutes), then review', launch: 'module:Math', why: WHY.modm }))
-      : Q('modm', 2, 5, 14, 20, n => ({ lab: 'Mini math module', text: `Mini timed module: ${n} math questions at test pace (about 95 seconds each), then review`, launch: `gym:Math:all:${n}:timed`, why: WHY.modm }))
+    modrw: budget >= 10 + St.modMin('RW') ? F('modrw', 13 + St.modMin('RW'), () => ({ lab: 'Timed Reading and Writing module', text: `Timed Reading and Writing module (27 questions, ${St.modMin('RW')} minutes), then review`, launch: 'module:RW', why: WHY.modrw }))
+      : Q('modrw', 1.25, 8, 20, 18, n => ({ lab: 'Mini Reading and Writing module', text: `Mini timed module: ${n} Reading and Writing questions at test pace (about ${St.withTime('RW', 71)} seconds each), then review`, launch: `gym:RW:all:${n}:timed`, why: WHY.modrw })),
+    modm: budget >= 12 + St.modMin('Math') ? F('modm', 15 + St.modMin('Math'), () => ({ lab: 'Timed math module', text: `Timed math module (22 questions, ${St.modMin('Math')} minutes), then review`, launch: 'module:Math', why: WHY.modm }))
+      : Q('modm', 2, 5, 14, 20, n => ({ lab: 'Mini math module', text: `Mini timed module: ${n} math questions at test pace (about ${St.withTime('Math', 95)} seconds each), then review`, launch: `gym:Math:all:${n}:timed`, why: WHY.modm }))
   };
   // catch-up: the most important practice task left from the last study day (only one, so nothing piles up)
   let catchT = null;

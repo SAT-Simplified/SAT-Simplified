@@ -208,7 +208,7 @@ function start(cfg){
   cur = {
     cfg, title: cfg.title || 'Practice', section: cfg.section || St.q(items[0].qid).s, kind: cfg.kind || 'gym',
     mode: cfg.mode || 'check', i: 0, paused: false, reading: false, hideClock: false, elim: false, hlOn: false,
-    items: items.map(newItem), limit: cfg.limitSec ? cfg.limitSec * St.extraTime() : null, used: 0, last: Date.now(), away: 0, hash: location.hash
+    items: items.map(newItem), limit: cfg.limitSec ? St.withTime(cfg.section, cfg.limitSec / 60) * 60 : null, used: 0, last: Date.now(), away: 0, hash: location.hash
   };
   if (cur.mode === 'timed' && !cur.limit) cur.limit = cur.items.reduce((s, it) => s + St.timing(St.q(it.qid))[0], 0);
   open();
@@ -218,7 +218,7 @@ function start(cfg){
 function open(){
   const el = $('#session'); el.hidden = false; document.body.classList.add('in-session');
   el.innerHTML = shell(); cur._drawn = null; cur._sec = null;
-  bind(); draw(); saveLive();
+  bind(); X().hooks.open(); draw(); saveLive();
   clearInterval(tick); tick = setInterval(onTick, 250);
 }
 /* ---- saving and resuming ---- */
@@ -242,7 +242,7 @@ function restore(o){
   const extraCfg = o.resume ? resumers[o.resume.type](o) : {};
   if (!extraCfg) { dropLive(); return false; }
   const cfg = Object.assign({ title: o.title, section: o.section, kind: o.kind, mode: o.mode, limitSec: o.limit, extra: o.extra, resume: o.resume, total: o.total }, extraCfg);
-  cur = { cfg, title: o.title, section: o.section, kind: o.kind, mode: o.mode, i: Math.min(o.i || 0, o.items.length - 1), paused: false, reading: false, hideClock: false, elim: false, hlOn: false,
+  cur = { cfg, title: o.title, section: o.section, kind: o.kind, mode: o.mode, i: Math.min(o.i || 0, o.items.length - 1), paused: false, reading: false, hideClock: false, elim: false, hlOn: false, wide: '',
     items: o.items, limit: o.limit, used: o.used || 0, last: Date.now(), away: 0, hash: location.hash, review: !!o.review && !cfg.next };
   if (o.task && window.App && App.setTask) App.setTask(o.task);
   return true;
@@ -250,19 +250,20 @@ function restore(o){
 function resume(){ const o = live(); if (!o || !restore(o)) return false; open(); return true; }
 function finishLive(){ const o = live(); if (!o || !restore(o)) return false; endNow(); return true; }
 
+const X = () => window.Access;      // accommodations and test tools (js/access.js)
 const plainSec = s => s === 'Math' ? 'Math' : 'Reading and Writing';
 const realTest = () => cur.kind === 'mock' || cur.kind === 'module';      // screens that should behave exactly like test day
 function tools(){
   const isM = cur.section === 'Math';
-  return `${isM ? '<button class="ss-tool" data-act="calc" aria-expanded="false"><span aria-hidden="true">▦</span> Calculator</button><button class="ss-tool" data-act="ref"><span aria-hidden="true">𝑥²</span> Reference</button>' : `<button class="ss-tool${cur.hlOn ? ' on' : ''}" data-act="hl" aria-pressed="${cur.hlOn}" title="Turn on, then select words in the passage"><span aria-hidden="true">✎</span> Highlight</button>`}
-      <button class="ss-tool" data-act="pause">Pause</button>
+  return `${isM ? '<button class="ss-tool" data-act="calc" aria-expanded="false"><span aria-hidden="true">▦</span> Calculator</button><button class="ss-tool" data-act="ref"><span aria-hidden="true">𝑥²</span> Reference</button>' : `<button class="ss-tool${cur.hlOn ? ' on' : ''}" data-act="hl" aria-pressed="${cur.hlOn}" title="Turn on, then select words"><span aria-hidden="true">✎</span> Highlights &amp; Notes</button>`}
+      <button class="ss-tool" data-act="moretools" aria-expanded="false" aria-haspopup="true"><span aria-hidden="true">⋮</span> More</button>
       <button class="ss-tool ss-exit" data-act="exit">Exit</button>`;
 }
 function shell(){
-  return `<div class="ss" role="dialog" aria-label="${esc(cur.title)}">
+  return `<div class="ss${cur.hlOn ? ' hl-on' : ''}" role="dialog" aria-label="${esc(cur.title)}">
   <header class="ss-top">
     <div class="ss-l"><div class="ss-title">${esc(cur.title)}</div><button class="ss-link" data-act="dir">Directions ▾</button></div>
-    <div class="ss-c"><div class="ss-clock" id="ssClock" aria-live="off">0:00</div><button class="ss-hide" data-act="hideclock">Hide</button></div>
+    <div class="ss-c"><div class="ss-clock" id="ssClock" aria-live="off">0:00</div><div class="ss-cb"><button class="ss-hide" data-act="hideclock" aria-label="Hide or show the timer">Hide</button><button class="ss-hide" data-act="pause">Pause</button></div></div>
     <div class="ss-r" id="ssTools"></div>
   </header>
   <div class="ss-dash" aria-hidden="true"></div>
@@ -274,7 +275,9 @@ function shell(){
   </footer>
   <div class="ss-grid" id="ssGrid" hidden></div>
   <div class="ss-calc" id="ssCalc" hidden></div>
-  <div class="ss-pause" id="ssPause" hidden><div><h2>Paused</h2><p>The clock is stopped and the question is hidden. Your answers are saved.</p><button class="btn pri" data-act="resume">Resume</button></div></div>
+  <div class="ss-more" id="ssMore" role="group" aria-label="More tools" hidden></div>
+  <div class="ss-pause" id="ssPause" role="dialog" aria-label="Paused" hidden><div><h2>Paused</h2><p>The clock is stopped and the question is hidden. Your answers are saved, so take as long as you need.</p><button class="btn pri" data-act="resume">Resume</button>${realTest() && !St.state.settings.ban ? '<p class="muted small">On test day, only students approved for breaks as needed can pause. To practice without it, use <b>More → Unscheduled break</b> instead: the clock keeps running.</p>' : ''}</div></div>
+  <div class="ss-pause" id="ssBreak" role="dialog" aria-label="Unscheduled break" hidden><div><h2>Unscheduled break</h2><p>The question is hidden, but <b>the clock is still running</b>, like on test day.</p><p class="brk" id="ssBrkT"></p><button class="btn pri" data-act="backtotest">Back to the test</button></div></div>
 </div>`;
 }
 function curItem(){ return cur.items[cur.i]; }
@@ -282,16 +285,18 @@ function draw(){
   if (!cur) return;
   if (cur.review) return drawReview();
   const it = curItem(), qq = St.q(it.qid), body = $('#ssBody');
+  const fresh = cur._drawn !== cur.i + '|' + it.qid;
   if (cur._sec !== qq.s){ cur._sec = cur.section = qq.s; $('#ssTools').innerHTML = tools(); if (qq.s !== 'Math'){ $('#ssCalc').hidden = true; $('.ss').classList.remove('calc-on'); } }
   const key = cur.i + '|' + it.qid;
   if (cur._drawn !== key){
     // a new question: build the passage once, so highlights and scroll position survive every tap on an answer
     const hasPass = !!(qq.p && qq.p.trim());
-    body.className = 'ss-body' + (hasPass ? ' split' : ' single');
-    body.innerHTML = `${hasPass ? `<section class="ss-pass${cur.hlOn ? ' hl-on' : ''}" id="ssPass"><div class="psg">${it.hl || S.rich(qq.p)}</div></section>` : ''}<section class="ss-q" id="ssQ"></section>`;
+    body.className = 'ss-body' + (hasPass ? ' split' + (cur.wide || '') : ' single');
+    body.innerHTML = `${hasPass ? `<section class="ss-pass" id="ssPass"><div class="psg">${it.hl || S.rich(qq.p)}</div></section><div class="ss-div"><button data-act="widep" aria-label="Make the passage wider" title="Make the passage wider">▶</button><button data-act="wideq" aria-label="Make the question wider" title="Make the question wider">◀</button></div>` : ''}<section class="ss-q" id="ssQ"></section>`;
     body.scrollTop = 0; cur._drawn = key; cur._fb = false;
   }
   drawQ(it, qq);
+  X().hooks.drawn(fresh, qq.s);
 }
 function drawQ(it, qq){
   const box = $('#ssQ'), a = document.activeElement, keep = a && box.contains(a) ? (a.dataset.ch ? `[data-ch="${a.dataset.ch}"]` : a.dataset.x ? `[data-x="${a.dataset.x}"]` : a.dataset.act ? `[data-act="${a.dataset.act}"]` : null) : null;
@@ -309,7 +314,7 @@ function drawQ(it, qq){
       ${qq.c ? `<button class="elim${cur.elim ? ' on' : ''}" data-act="elim" aria-pressed="${cur.elim}" title="Cross out answers you think are wrong" aria-label="Answer eliminator"><s>ABC</s></button>` : ''}
       ${realTest() || cur.cfg.next ? '' : `<span class="qtimer" id="qTimer" title="Time on this question (target ${mmss(tgt[0])})"></span>`}
     </div>
-    <div class="prompt">${S.promptHTML(qq.q)}</div>
+    <div class="prompt">${it.hlq || S.promptHTML(qq.q)}</div>
     ${choicesHTML}
     ${fb}
     ${it.checked ? `<div class="after"><button class="lnk" data-act="save">${St.state.saved[it.qid] ? '★ Saved' : '☆ Save this question'}</button>${window.SITE.FEEDBACK_URL ? `<a class="lnk" target="_blank" rel="noopener" href="${esc(reportLink(it.qid))}">Report a problem with this question</a>` : ''}</div>` : ''}`;
@@ -350,7 +355,7 @@ function drawReview(){
   $('#ssBack').hidden = false; $('#ssBack').disabled = false; $('#ssDk').hidden = true;
   const n = $('#ssNext'); n.disabled = false; n.textContent = realTest() ? 'Next' : cur.mode === 'check' ? 'Finish' : 'Submit';
   const h = $('#rvH'); if (h) h.focus({ preventScroll: true });
-  updateClock();
+  updateClock(); X().hooks.drawn(!cur._rv, cur.section); cur._rv = true;
 }
 function drawGrid(){
   $('#ssGrid').innerHTML = `<div class="gr-in"><div class="gr-h"><b>${esc(cur.kind === 'mock' ? cur.title : plainSec(cur.section) + ' questions')}</b><button class="x" data-act="grid" aria-label="Close">✕</button></div>${legend()}${gridHTML()}
@@ -369,7 +374,7 @@ function onTick(){
     if (document.hidden || dt > 5){ const room = Math.max(0, 180 - cur.away); cur.away += dt; dt = Math.min(dt, room); }
     else cur.away = 0;
   }
-  if (!cur.review && !cur.reading) curItem().sec += dt;
+  if (!cur.review && !cur.reading && !cur.brk) curItem().sec += dt;
   if (!cur.reading || cur.mode !== 'check') cur.used += dt;
   if (cur.limit && cur.used >= cur.limit){ finish(true); return; }
   if (cur.limit && !cur._five && cur.limit > 900 && cur.limit - cur.used <= 300){ cur._five = true; cur.hideClock = false; const b = $('.ss-hide'); if (b) b.textContent = 'Hide'; if (window.App) App.toast('5 minutes left in this module.'); }
@@ -378,6 +383,7 @@ function onTick(){
 }
 function updateClock(){
   const c = $('#ssClock'); if (!c) return;
+  if (cur.brk){ const b = $('#ssBrkT'); if (b) b.textContent = mmss(cur.limit ? cur.limit - cur.used : cur.used); }
   if (cur.hideClock){ c.textContent = ''; c.className = 'ss-clock hidden'; }
   else if (cur.limit){ const left = cur.limit - cur.used; c.textContent = mmss(left); c.className = 'ss-clock' + (left <= 300 ? ' low' : ''); }
   else { c.textContent = mmss(cur.used); c.className = 'ss-clock'; }
@@ -389,7 +395,7 @@ function updateClock(){
     if (cur.section === 'RW' && s > bail && !it.checked && !it._nudged){ it._nudged = true; window.App && App.toast('That\'s 1:30+. Bail rule: best guess, Mark for Review, move on.'); }
   }
 }
-function go(k){ if (!cur) return; cur.review = false; cur.i = Math.max(0, Math.min(cur.items.length - 1, k)); toggleGrid(false); draw(); saveLive(); }
+function go(k){ if (!cur) return; cur.review = false; cur._rv = false; cur.i = Math.max(0, Math.min(cur.items.length - 1, k)); toggleGrid(false); draw(); saveLive(); }
 const DESMOS = 'https://www.desmos.com/testing/cb-digital-sat/graphing';
 /* the calculator: Desmos's College Board version, in a panel you can move, so you never leave the question */
 function calc(){
@@ -408,7 +414,10 @@ function bind(){
   const root = $('#session');
   root.onclick = e => {
     const t = e.target.closest('[data-act],[data-ch],[data-x],[data-go]');
-    if (!t && e.target.closest('mark') && cur && cur.hlOn){ unmark(e.target.closest('mark')); return; }
+    const mk = cur && e.target.closest('mark'), more = $('#ssMore');
+    if (more && !more.hidden && !e.target.closest('#ssMore,[data-act=moretools]')) more.hidden = true;
+    if (mk && !(t && t.dataset.ch)){ X().openNote(mk, saveHL); return; }
+    X().closeNote();
     if (!t || !cur) { if (cur && !e.target.closest('#ssGrid')) toggleGrid(false); return; }
     if (t.dataset.go != null) return go(+t.dataset.go);
     if (t.dataset.x){ const it = curItem(), L = t.dataset.x; it.struck[L] = !it.struck[L]; if (it.struck[L] && it.choice === L) it.choice = null; draw(); return saveLive(); }
@@ -421,8 +430,11 @@ function bind(){
     if (a === 'elim'){ cur.elim = !cur.elim; return draw(); }
     if (a === 'grid') return toggleGrid($('#ssGrid').hidden);
     if (a === 'toreview'){ toggleGrid(false); cur.review = true; saveLive(); return draw(); }
-    if (a === 'pause'){ cur.paused = true; saveLive(); $('#ssPause').hidden = false; return; }
-    if (a === 'resume'){ cur.paused = false; cur.last = Date.now(); $('#ssPause').hidden = true; return; }
+    if (a === 'pause') return pause(true);
+    if (a === 'resume') return pause(false);
+    if (a === 'widep' || a === 'wideq'){ const w = a === 'widep' ? ' wide-p' : ' wide-q'; cur.wide = cur.wide ? (cur.wide === w ? w : '') : w; $('#ssBody').className = 'ss-body split' + cur.wide; return; }
+    if (X().act(a, t)) return;
+    if (a === 'ubreak' || a === 'backtotest'){ cur.brk = a === 'ubreak'; if (cur.brk) X().hooks.quiet(); $('#ssBreak').hidden = !cur.brk; updateClock(); const f = cur.brk ? $('[data-act=backtotest]') : $('[data-act=moretools]'); if (f) f.focus({ preventScroll: true }); return; }
     if (a === 'hideclock'){ cur.hideClock = !cur.hideClock; t.textContent = cur.hideClock ? 'Show' : 'Hide'; return updateClock(); }
     if (a === 'calc') return calc();
     if (a === 'calcbig') return $('#ssCalc').classList.toggle('big');
@@ -434,16 +446,19 @@ function bind(){
   };
   root.onpointerup = () => setTimeout(() => { if (cur && cur.hlOn) highlight(true); }, 10);
   document.onkeydown = e => {
-    if (!cur || cur.review === 'done' || ($('#modal') && !$('#modal').hidden) || cur.paused) return;
+    if (!cur || cur.review === 'done' || ($('#modal') && !$('#modal').hidden)) return;
+    if (cur.paused || cur.brk){ if (e.code === 'KeyP' && e.altKey && (e.ctrlKey || e.metaKey) && cur.paused){ e.preventDefault(); pause(false); } return; }
+    if (X().key(e, keyApi)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const tg = e.target, el = tg.closest ? tg.closest('button,a,summary') : null;
     if (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT'){ if (e.key === 'Enter' && tg.id === 'sprIn') next(); return; }
     if (e.key === 'Enter'){
+      if (tg.tagName === 'MARK') return X().openNote(tg, saveHL);
       if (el && el.dataset.ch && el.getAttribute('aria-checked') === 'true'){ e.preventDefault(); return next(); }   // Enter again on the picked answer moves on
       if (el) return;                                                                                                // any other focused button does its own job, and only that
       return next();
     }
-    if (e.key === 'Escape') return toggleGrid(false);
+    if (e.key === 'Escape'){ const m = $('#ssMore'); if (m && !m.hidden){ m.hidden = true; const b = $('[data-act=moretools]'); if (b){ b.setAttribute('aria-expanded', 'false'); b.focus({ preventScroll: true }); } return; } X().closeNote(); return toggleGrid(false); }
     if (cur.review){ if (e.key === 'ArrowLeft') go(cur.items.length - 1); return; }
     const it = curItem();
     if (/^[a-d]$/i.test(e.key) && St.q(it.qid).c && !it.checked) select(e.key.toUpperCase());
@@ -452,33 +467,46 @@ function bind(){
     else if (e.key === 'ArrowLeft' && cur.i > 0) go(cur.i - 1);
   };
 }
-/* ---- highlighting: turn it on, select words, tap a highlight to remove it. Saved with the question. ---- */
+function pause(on){
+  cur.paused = on; cur.last = Date.now(); $('#ssPause').hidden = !on; if (on){ X().hooks.quiet(); saveLive(); }
+  const t = $('#toast'); if (on && t) t.classList.remove('on', 'act');
+  const f = on ? $('[data-act=resume]') : $('.ss-c [data-act=pause]'); if (f) f.focus({ preventScroll: true });
+}
+/* what the keyboard shortcuts can do to the choices */
+const keyApi = {
+  hl: () => toggleHL(),
+  pick(L){ const it = curItem(); if (cur.review || it.checked || !St.q(it.qid).c) return; if (it.choice === L){ it.choice = null; draw(); saveLive(); } else select(L); },
+  strike(L){ const it = curItem(); if (cur.review || it.checked || !St.q(it.qid).c) return; cur.elim = true; it.struck[L] = !it.struck[L]; if (it.struck[L] && it.choice === L) it.choice = null; draw(); saveLive(); }
+};
+/* ---- highlights and notes: turn it on, select words in the passage or the question, tap a highlight to change it, add a note or remove it.
+   Saved with the question until the set is finished. ---- */
+function saveHL(){ if (!cur || cur.review) return; const it = curItem(), p = $('#ssPass .psg'), q = $('#ssQ .prompt'); if (p) it.hl = p.querySelector('mark') ? p.innerHTML : undefined; if (q) it.hlq = q.querySelector('mark') ? q.innerHTML : undefined; saveLive(); }
 function toggleHL(){
   if (highlight(false)) { cur.hlOn = true; }
   else cur.hlOn = !cur.hlOn;
-  const b = $('[data-act=hl]'); if (b){ b.classList.toggle('on', cur.hlOn); b.setAttribute('aria-pressed', String(cur.hlOn)); }
-  const p = $('#ssPass'); if (p) p.classList.toggle('hl-on', cur.hlOn);
-  App.toast(cur.hlOn ? 'Highlighter on. Select words in the passage; tap a highlight to remove it.' : 'Highlighter off.');
+  const b = $('#ssTools [data-act=hl]'); if (b){ b.classList.toggle('on', cur.hlOn); b.setAttribute('aria-pressed', String(cur.hlOn)); }
+  $('.ss').classList.toggle('hl-on', cur.hlOn);
+  App.toast(cur.hlOn ? 'Highlighter on. Select words, then tap the highlight to change its color or add a note.' : 'Highlighter off.');
 }
 function highlight(quiet){
-  const sel = window.getSelection(), psg = $('#ssPass .psg');
-  if (!sel || sel.isCollapsed || !sel.rangeCount || !psg) return false;
-  const r = sel.getRangeAt(0); if (!psg.contains(r.commonAncestorContainer)) return false;
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount || cur.review) return false;
+  const r = sel.getRangeAt(0), psg = ['#ssPass .psg', '#ssQ .prompt'].map(x => $(x)).find(x => x && x.contains(r.commonAncestorContainer)); if (!psg) return false;
   // wrap each piece of text in the selection, so it works across lines, italics and paragraphs
-  const w = document.createTreeWalker(psg, NodeFilter.SHOW_TEXT), nodes = []; let n;
-  while ((n = w.nextNode())) if (r.intersectsNode(n) && n.data.trim() && !n.parentElement.closest('mark,svg')) nodes.push(n);
-  let did = false;
+  const w = document.createTreeWalker(psg, NodeFilter.SHOW_TEXT), nodes = [], maths = new Set(); let n;
+  while ((n = w.nextNode())) if (r.intersectsNode(n) && n.data.trim() && !n.parentElement.closest('mark,svg')){ const m = n.parentElement.closest('.math'); if (m) maths.add(m); else nodes.push(n); }      // a formula is highlighted whole, never cut in half
+  let did = false; const g = Date.now().toString(36), wrap = x => { const m = document.createElement('mark'); m.dataset.g = g; if (!did) m.tabIndex = 0; x.parentNode.insertBefore(m, x); m.appendChild(x); did = true; };
   for (const nd of nodes){
     let node = nd; const a = nd === r.startContainer ? r.startOffset : 0, b = nd === r.endContainer ? r.endOffset : nd.length;
     if (b <= a) continue;
     if (b < node.length) node.splitText(b); if (a > 0) node = node.splitText(a);
-    const m = document.createElement('mark'); node.parentNode.insertBefore(m, node); m.appendChild(node); did = true;
+    wrap(node);
   }
+  maths.forEach(wrap);
   sel.removeAllRanges();
-  if (did){ curItem().hl = psg.innerHTML; saveLive(); }
+  if (did) saveHL();
   return did;
 }
-function unmark(m){ const p = m.parentNode; while (m.firstChild) p.insertBefore(m.firstChild, m); m.remove(); p.normalize(); const psg = $('#ssPass .psg'); if (psg){ curItem().hl = psg.innerHTML; saveLive(); } }
 
 function next(){
   const it = curItem();
@@ -518,18 +546,18 @@ function endNow(){
   finish(false, true);
 }
 function close(keep){
-  clearInterval(tick); tick = null; document.onkeydown = null;
+  clearInterval(tick); tick = null; document.onkeydown = null; X().hooks.close();
   const el = $('#session'); el.hidden = true; el.innerHTML = ''; document.body.classList.remove('in-session');
   cur = null; if (!keep) dropLive();
 }
 function finish(timeUp){
   if (!cur || cur.review === 'done') return;
-  for (const it of cur.items){ if (it.choice === '') it.choice = null; if (it.ok == null) it.ok = it.choice != null ? isRight(St.q(it.qid), it.choice) : false; delete it.hl; delete it._nudged; }
+  for (const it of cur.items){ if (it.choice === '') it.choice = null; if (it.ok == null) it.ok = it.choice != null ? isRight(St.q(it.qid), it.choice) : false; delete it.hl; delete it.hlq; delete it._nudged; }
   const att = St.record({ kind: cur.kind, title: cur.title, section: cur.cfg.section === 'Both' ? 'Both' : cur.section, mode: cur.mode, items: cur.items, totalSec: cur.used, extra: cur.cfg.extra, timeUp: !!timeUp });
   cur.review = 'done';
-  const cfg = cur.cfg, items = cur.items, used = cur.used, title = cur.title;
+  const cfg = cur.cfg, items = cur.items, used = cur.used, title = cur.title, limit = cur.limit;
   close();
-  if (cfg.onDone){ cfg.onDone(att, { items, timeUp, used }); return; }
+  if (cfg.onDone){ cfg.onDone(att, { items, timeUp, used, limit }); return; }
   App.showResults(att, { items, timeUp, used, title, cfg });
 }
 window.addEventListener('pagehide', () => saveLive());
@@ -541,5 +569,7 @@ function guardBack(){
   return true;
 }
 
-window.Session = { start, live, resume, finishLive, dropLive, resumers, guardBack, DESMOS, pick, comebacks, comebacksDue, twinsOf, genFrom, openMisses, twinFor, rwModule, mathModule, checkSPR, isRight, poolIds, genMath, stock, mmss, shuffle, get active(){ return !!cur; } };
+/* what the More menu and Help need to know about the open set */
+const info = () => cur ? { section: cur.section, limit: cur.limit, i: cur.i, n: cur.cfg.total || cur.items.length, kind: cur.kind, mode: cur.mode, hlOn: cur.hlOn } : {};
+window.Session = { info, start, live, resume, finishLive, dropLive, resumers, guardBack, DESMOS, pick, comebacks, comebacksDue, twinsOf, genFrom, openMisses, twinFor, rwModule, mathModule, checkSPR, isRight, poolIds, genMath, stock, mmss, shuffle, get active(){ return !!cur; } };
 })();

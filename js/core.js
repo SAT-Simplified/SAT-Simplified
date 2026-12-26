@@ -41,6 +41,80 @@ function tex(src){
   }
   return seq(undefined);
 }
+/* ---- the same math in words ("x squared equals 9"), for the read-aloud tool and for screen readers ---- */
+const SAYW = {le:'is less than or equal to',leq:'is less than or equal to',ge:'is greater than or equal to',geq:'is greater than or equal to',ne:'is not equal to',neq:'is not equal to',cdot:'times',times:'times',div:'divided by',pm:'plus or minus',infty:'infinity',approx:'is approximately equal to',circ:'degrees',degree:'degrees',
+  Rightarrow:'which gives',rightarrow:'approaches',to:'approaches',angle:'angle',triangle:'triangle',perp:'is perpendicular to',parallel:'is parallel to',lt:'is less than',gt:'is greater than',ldots:'and so on',cdots:'and so on',ell:'l',sim:'is similar to',prime:'prime','%':'percent','$':'dollars'};
+const SAYF = {sin:'sine',cos:'cosine',tan:'tangent',arcsin:'inverse sine',arccos:'inverse cosine',arctan:'inverse tangent',log:'log',ln:'natural log',exp:'exponential'};
+const unesc = s => String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+function texSay(src){
+  src = unesc(src); let i = 0;
+  const skip = () => { while (src[i] === ' ') i++; };
+  const cmd = () => { const m = /^\\([a-zA-Z]+|.)/.exec(src.slice(i)); i += m ? m[0].length : 1; return m ? m[1] : ''; };
+  const raw = () => { skip(); if (src[i] !== '{') return src[i++] || ''; i++; let d = 1, r = ''; while (i < src.length){ if (src[i] === '{') d++; else if (src[i] === '}' && !--d){ i++; break; } r += src[i++]; } return r; };
+  const arg = () => { skip(); if (src[i] === '{'){ i++; return seq('}'); } if (/\d/.test(src[i] || '')) return src[i++]; return atom('start').s; };
+  const simple = s => /^(negative )?([\d.,]+|[A-Za-z]|pi|theta)$/.test(s);
+  function seq(end){ const out = []; let prev = 'start'; while (i < src.length && src[i] !== end){ const r = atom(prev); if (r.s) out.push(r.s); prev = r.t; } if (end && src[i] === end) i++; return out.join(' ').replace(/ +/g, ' ').trim(); }
+  function atom(prev){
+    const c = src[i];
+    if (c === '\\'){
+      const n = cmd();
+      if (/^[dt]?frac$/.test(n)){ const a = arg(), b = arg(); return { s: simple(a) && simple(b) ? `${a} over ${b}` : `the fraction ${a}, over ${b}, end fraction,`, t: 'atom' }; }
+      if (n === 'sqrt'){ const a = arg(); return { s: `${prev === 'atom' ? 'times ' : ''}the square root of ${a}` + (simple(a) ? '' : ', end root,'), t: 'atom' }; }
+      if (n === 'overline' || n === 'bar') return { s: 'line segment ' + arg(), t: 'atom' };
+      if (n === 'text' || n === 'mathrm' || n === 'textbf') return { s: raw().trim(), t: 'atom' };
+      if (n === 'left' || n === 'right'){ skip(); if (src[i] === '\\') i++; if (src[i] === '.'){ i++; return { s: '', t: prev }; } return atom(n === 'left' ? 'start' : 'atom'); }
+      if (n === ',' || n === ':' || n === ';' || n === ' ' || n === 'quad') return { s: '', t: prev };
+      if (SAYF[n]){ skip(); if (src[i] === '^'){ i++; const p = arg(); return { s: `${SAYF[n]} ${p === '2' ? 'squared' : 'to the power ' + p} of`, t: 'open' }; } return { s: SAYF[n] + ' of', t: 'open' }; }
+      if (SAYW[n]) return { s: SAYW[n], t: REL.has(SYM[n]) || /cdot|times|div/.test(n) ? 'op' : 'atom' };
+      return { s: n, t: 'atom' };
+    }
+    if (c === '^'){ i++; const a = arg(); return { s: a === '2' ? 'squared' : a === '3' ? 'cubed' : a === 'degrees' ? 'degrees' : a === 'prime' ? 'prime' : simple(a) ? `to the power ${a}` : `to the power ${a}, end power,`, t: 'atom' }; }
+    if (c === '_'){ i++; return { s: 'sub ' + arg(), t: 'atom' }; }
+    if (c === '{'){ i++; return { s: seq('}'), t: 'atom' }; }
+    if (/[\d.]/.test(c)){ const m = /^(\d[\d,]*\d|\d)?(\.\d+)?/.exec(src.slice(i)); if (m[0]){ i += m[0].length; return { s: m[0], t: 'atom' }; } i++; return { s: '.', t: 'atom' }; }
+    i++;
+    if (c === ' ') return { s: '', t: prev };
+    if (/[A-Za-z]/.test(c)){ if (src[i] === '(' && /[fghpqPCSVNTADHWRME]/.test(c)){ i++; const a = seq(')'); return { s: `${c} of ${a}` + (simple(a) ? '' : ','), t: 'atom' }; } return { s: c, t: 'atom' }; }
+    if (c === '-' || c === '+' || c === '\u2212'){ const un = prev === 'start' || prev === 'op' || prev === 'open'; return c === '+' ? { s: un ? 'positive' : 'plus', t: 'op' } : { s: un ? 'negative' : 'minus', t: un ? 'start' : 'op' }; }
+    const W = { '=': ['equals', 'op'], '<': ['is less than', 'op'], '>': ['is greater than', 'op'], '(': ['open parenthesis', 'open'], ')': ['close parenthesis', 'atom'], '[': ['open bracket', 'open'], ']': ['close bracket', 'atom'], ',': ['comma', 'open'], '|': ['vertical bar', prev === 'atom' ? 'atom' : 'open'], '/': ['over', 'op'], '*': ['times', 'op'], '%': ['percent', 'atom'], ':': ['to', 'op'], '!': ['factorial', 'atom'], "'": ['prime', 'atom'], '\u00b0': ['degrees', 'atom'], '\u03c0': ['pi', 'atom'] }[c];
+    return W ? { s: W[0], t: W[1] } : { s: c, t: 'atom' };
+  }
+  return seq(undefined).replace(/,(\s*,)+/g, ',').replace(/\s+,/g, ',').replace(/,$/, '');
+}
+/* a graph or figure in words: what's drawn and every label on it, never what to conclude from it */
+const sayMath = s => String(s).replace(MATHRE, (m, x) => texSay(x)).replace(/\u00b0/g, ' degrees').replace(/\u2212/g, 'negative ').replace(/\u03c0/g, 'pi').replace(/\u00b2/g, ' squared').replace(/\u221a/g, 'the square root of ');
+function chartSay(c){
+  const cats = c.cats || [], ser = c.series || [], many = ser.length > 1;
+  return `${c.type === 'bar' ? 'Bar graph' : 'Line graph'}${c.title ? ': ' + c.title : ''}. ${c.y ? 'Vertical axis: ' + c.y + '. ' : ''}` + ser.map(s => `${many && s.name ? s.name + ': ' : ''}${cats.map((k, i) => `${k}, about ${s.v[i]}`).join('; ')}.`).join(' ');
+}
+function figSay(F){
+  const num = x => String(+(+x).toFixed(2)).replace('-', 'negative '), at = p => `(${num(p[0])}, ${num(p[1])})`;
+  if (F.type === 'dot'){ const lo = F.lo, st = F.step || 1; return 'Dot plot. ' + (F.sets || []).map(s => `${s.name ? s.name + ': ' : ''}${s.counts.map((n, i) => n ? `${n} ${n === 1 ? 'dot' : 'dots'} at ${num(lo + i * st)}` : '').filter(Boolean).join('; ')}.`).join(' ') + (F.xlab ? ` Horizontal axis: ${F.xlab}.` : ''); }
+  if (F.type === 'hist') return `Histogram. ${F.xlab ? 'Horizontal axis: ' + F.xlab + '. ' : ''}${F.ylab ? 'Vertical axis: ' + F.ylab + '. ' : ''}` + (F.bins || []).map((b, i) => `${num(b[0])} to ${num(b[1])}: ${F.counts[i]}`).join('; ') + '.';
+  const it = F.items || [], out = [], G = F.grid, pts = [], lens = [], angs = [], words = [];
+  if (G && G.axes !== false){
+    const b = F.box || [-10, 10, -10, 10]; out.push(`Graph in the ${G.xlab || 'x'}-${G.ylab || 'y'} plane, with the horizontal axis from ${num(b[0])} to ${num(b[1])} and the vertical axis from ${num(b[2])} to ${num(b[3])}`);
+    it.forEach(o => {
+      if (o.t === 'line') out.push(`a ${o.dash ? 'dashed ' : ''}line through ${at(o.p[0])} and ${at(o.p[1])}`);
+      else if (o.t === 'seg') out.push(`a ${o.dash ? 'dashed ' : ''}segment from ${at(o.p[0])} to ${at(o.p[1])}`);
+      else if (o.t === 'circle') out.push(`a circle with center ${at(o.c)} and radius ${num(o.r)}`);
+      else if (o.t === 'poly') out.push(`${o.fill ? 'a shaded region' : 'a shape'} with corners ${o.p.map(at).join(', ')}`);
+      else if (o.t === 'pt') out.push(`${o.hollow ? 'an open' : 'a'} point at ${at(o.p)}${o.lab != null ? ' labeled ' + sayMath(o.lab) : ''}`);
+      else if (o.t === 'txt') out.push(`the label ${sayMath(o.s)}`);
+      else if (o.t === 'curve'){ const nice = o.p.filter(p => Math.abs(p[0] - Math.round(p[0])) < .02 && Math.abs(p[1] - Math.round(p[1])) < .02 && p[1] >= b[2] && p[1] <= b[3]), seen = {}, k = nice.filter(p => { const s = Math.round(p[0]) + ',' + Math.round(p[1]); return seen[s] ? false : seen[s] = 1; }), stp = Math.max(1, Math.ceil(k.length / 7)); out.push(k.length ? `a curve through ${k.filter((p, i) => i % stp === 0 || i === k.length - 1).map(p => at([Math.round(p[0]), Math.round(p[1])])).join(', ')}` : 'a curve'); }
+    });
+    return out.join('; ') + '.' + (F.note ? ' ' + F.note : '');
+  }
+  it.forEach(o => {
+    if (o.t === 'pt' && o.lab != null) pts.push(sayMath(o.lab)); else if (o.t === 'dim') lens.push(sayMath(o.s)); else if (o.t === 'txt') words.push(sayMath(o.s));
+    else if (o.t === 'ang'){ if (o.right) angs.push('a right angle'); if (o.lab) angs.push(sayMath(o.lab)); }
+    else if (o.t === 'circle') out.push('a circle');
+  });
+  const n = it.filter(o => o.t === 'poly').map(o => ({ 3: 'a triangle', 4: 'a four-sided shape' }[o.p.length] || 'a shape'));
+  return `Figure${n.concat(out).length ? ' with ' + n.concat(out).join(' and ') : ''}.` + (pts.length ? ` Labeled points: ${pts.join(', ')}.` : '') + (lens.length ? ` Lengths marked: ${lens.join(', ')}.` : '') + (angs.length ? ` Angles marked: ${angs.join(', ')}.` : '') + (words.length ? ` Other labels: ${words.join(', ')}.` : '') + (F.note ? ' ' + F.note : '');
+}
+/* math sits between two $ signs; a price followed by words ("$4.20 to about $5") is just money */
+const MATHRE = /\$(?!\d[\d,.]*\s+[A-Za-z]{2,})([^$]+)\$/g;
 const TAGS = /^(p|br|u|i|b|em|strong|ul|ol|li|table|thead|tbody|tr|th|td|sup|sub|small)$/;
 /* a fraction written outside $...$ would show its raw code, so wrap it */
 const wrapFrac = s => s.indexOf('\\frac') < 0 ? s : s.split(/(\$[^$]*\$)/).map((x, i) => i % 2 ? x : x.replace(/-?\\frac\{[^{}]+\}\{[^{}]+\}(\\pi)?/g, m => '$' + m + '$')).join('');
@@ -51,7 +125,7 @@ function rich(s){
   const figs = [];
   let h = esc(String(s).replace(/<fig>([\s\S]*?)<\/fig>/g, (m, j) => { figs.push(j); return '\u0002' + (figs.length - 1) + '\u0002'; }).replace(/<chart>([\s\S]*?)<\/chart>/g, (m, j) => { charts.push(j); return '\u0001' + (charts.length - 1) + '\u0001'; }));
   h = h.replace(/&lt;(\/?)([a-zA-Z]+)\s*\/?&gt;/g, (m, sl, tag) => TAGS.test(tag.toLowerCase()) ? `<${sl}${tag.toLowerCase()}>` : m);
-  h = h.replace(/\$([^$]+)\$/g, (m, inner) => '<span class="math">' + tex(inner) + '</span>');
+  h = h.replace(MATHRE, (m, inner) => '<span class="math" role="img" aria-label="' + esc(texSay(inner)) + '">' + tex(inner) + '</span>');
   if (charts.length) h = h.replace(/\u0001(\d+)\u0001/g, (m, k) => chartSVG(charts[+k]));
   if (figs.length) h = h.replace(/\u0002(\d+)\u0002/g, (m, k) => figSVG(figs[+k]));
   return h;
@@ -59,7 +133,7 @@ function rich(s){
 const plain = s => String(s ?? '')
   .replace(/<fig>[\s\S]*?<\/fig>/g, ' [figure] ').replace(/<chart>[\s\S]*?<\/chart>/g, ' [graph] ')
   .replace(/<[^>]+>/g, ' ')
-  .replace(/\$([^$]+)\$/g, '$1')
+  .replace(MATHRE, '$1')
   .replace(/\^\{?\\circ\}?/g, '°').replace(/\\circ\b/g, '°')
   .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)')
   .replace(/\\sqrt\{([^}]*)\}/g, '√$1').replace(/\\(overline|text|mathrm|textbf)\{([^}]*)\}/g, '$2')
@@ -100,7 +174,7 @@ function chartSVG(j){
   if (c.y) g += `<text transform="translate(13 ${top + ih / 2}) rotate(-90)" text-anchor="middle">${esc(c.y)}</text>`;
   if (c.title) g += `<text x="${left + iw / 2}" y="19" text-anchor="middle" class="pt">${esc(c.title)}</text>`;
   if (ser.length > 1){ let lx = left; g += ser.map((s, k) => { const sw = c.type === 'bar' ? `<rect x="0" y="-9" width="12" height="10" fill="${CH_COLORS[k % 4]}"/>` : `<line x1="0" x2="18" y1="-4" y2="-4" stroke="${CH_COLORS[k % 4]}" stroke-width="2.4" stroke-dasharray="${CH_DASH[k % 4]}"/>`; const out = `<g transform="translate(${lx} ${H - 8})">${sw}<text x="${c.type === 'bar' ? 17 : 23}" y="0">${esc(s.name)}</text></g>`; lx += 34 + String(s.name).length * 6.3; return out; }).join(''); }
-  return `<div class="pchart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(c.title || 'Chart')}">${g}</svg></div>`;
+  return `<div class="pchart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(chartSay(c))}">${g}</svg></div>`;
 }
 function dotSVG(F){
   const sets = F.sets || [], lo = F.lo, hi = F.hi, st = F.step || 1, n = Math.round((hi - lo) / st) + 1;
@@ -115,7 +189,7 @@ function dotSVG(F){
     y0 += ph + 8;
   });
   if (F.xlab) g += `<text x="${W / 2}" y="${y0 + 4}" text-anchor="middle" font-size="12" class="ft">${esc(F.xlab)}</text>`;
-  return `<div class="figbox"><svg viewBox="0 0 ${W} ${y0 + 14}" role="img" aria-label="Dot plot">${g}</svg></div>`;
+  return `<div class="figbox"><svg viewBox="0 0 ${W} ${y0 + 14}" role="img" aria-label="${esc(F.alt || figSay(F))}">${g}</svg></div>`;
 }
 function histSVG(F){
   const bins = F.bins || [], cnt = F.counts || [], W = F.w || 420, H = F.h || 250, left = 46, right = 14, top = 14, bottom = 44, iw = W - left - right, ih = H - top - bottom;
@@ -128,7 +202,7 @@ function histSVG(F){
   g += `<line x1="${left}" x2="${W - right}" y1="${Y(0)}" y2="${Y(0)}" stroke="#1b1c1f" stroke-width="1.4"/><line x1="${left}" x2="${left}" y1="${top}" y2="${Y(0)}" stroke="#1b1c1f" stroke-width="1.4"/>`;
   if (F.xlab) g += `<text x="${left + iw / 2}" y="${H - 8}" text-anchor="middle" font-size="12" class="ft">${esc(F.xlab)}</text>`;
   if (F.ylab) g += `<text transform="translate(12 ${top + ih / 2}) rotate(-90)" text-anchor="middle" font-size="12" class="ft">${esc(F.ylab)}</text>`;
-  return `<div class="figbox"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Histogram">${g}</svg></div>`;
+  return `<div class="figbox"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(F.alt || figSay(F))}">${g}</svg></div>`;
 }
 function figSVG(j){
   let F; try { F = typeof j === 'string' ? JSON.parse(j) : j; } catch(e){ return ''; }
@@ -190,7 +264,7 @@ function figSVG(j){
     else if (it.t === 'dim'){ const [a, b] = it.p, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L, off = it.off != null ? it.off : 0.45 * (x1 - x0) / 10; g += `<text x="${X(mx + nx * off)}" y="${Y(my + ny * off) + 5}" text-anchor="middle" font-size="${it.size || 14}" class="fl">${t(it.s)}</text>`; }
   }
   const note = F.note ? `<div class="fignote">${esc(F.note)}</div>` : '';
-  return `<div class="figbox"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(F.alt || 'Figure')}"><defs><clipPath id="${cid}"><rect x="${X(x0) - 6}" y="${Y(y1) - 10}" width="${X(x1) - X(x0) + 18}" height="${Y(y0) - Y(y1) + 16}"/></clipPath><marker id="fa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${ink}"/></marker><marker id="fa2" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="${ink}"/></marker></defs>${g}</svg>${note}</div>`;
+  return `<div class="figbox"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(F.alt || figSay(F))}"><defs><clipPath id="${cid}"><rect x="${X(x0) - 6}" y="${Y(y1) - 10}" width="${X(x1) - X(x0) + 18}" height="${Y(y0) - Y(y1) + 16}"/></clipPath><marker id="fa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${ink}"/></marker><marker id="fa2" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="${ink}"/></marker></defs>${g}</svg>${note}</div>`;
 }
 const GEN = (() => {
   function rng(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -1929,4 +2003,4 @@ const GEN = (() => {
 })();
 
 /* ---- exports for the site ---- */
-window.SAT = Object.assign(window.SAT || {}, { esc, tex, rich, plain, promptHTML, chartSVG, figSVG, GEN });
+window.SAT = Object.assign(window.SAT || {}, { esc, tex, rich, plain, promptHTML, chartSVG, figSVG, texSay, chartSay, figSay, GEN });

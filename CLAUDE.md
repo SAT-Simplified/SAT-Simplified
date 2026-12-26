@@ -108,6 +108,7 @@ Updating the site never touches it, as long as you keep these rules:
 | `js/plan.js` | Study plan builder. `DAYS` holds six kinds of day per phase; `buildDay` splits the minutes between the sections with `Adapt.mathShare()`, every task carries `sec: 'R'` or `'M'`, and no study day is one section only. Today uses the level from results; future days use the forecast. `READS` = the free article sites (check they are still free and open worldwide before adding one). Levels: `basics` (under 800), `new`, `base`, `mid`, `high`, `top` |
 | `js/howto.js` | "Why and how" for every task: `WHY_THIS` (why the task exists and why it's shaped that way) and `STEPS` (numbered steps: exact Question Bank filters, which Khan Academy course and level, what to write down) |
 | `js/session.js` | The practice screen (built to behave like the real test: review page in every mode, grid with "Go to Review Page", clock that keeps running when the tab is hidden in timed work, Desmos College Board calculator in a panel, highlighter), saving/resuming, question picking, comeback spacing (`St.twinInfo`: first twin next day, second right twin at least 3 days later), `stock()` |
+| `js/access.js` | Accommodations and test tools: the More menu, Help, keyboard shortcuts (`KEYS`, Bluebook's own, Windows and Mac), line reader, read aloud (`sentences()` turns the page into spoken sentences, `speechSynthesis` reads them), text size and colors (`--z`, `data-theme` on `.ss`), highlight colors and notes, and the `#/accommodations` page. `Session` calls it through `Access.hooks`, `Access.act`, `Access.key` |
 | `js/tests.js` | The 15-minute check (`#/check`, adaptive, saved in `state.diag`) and the full practice tests: module 2 comes from module 1's result (the harder one is the test's own, the easier one is built from unseen tier 1–3 questions and saved in `m.sets`; its score is capped like the real test's), no answers between modules, break screen, score report (`#/mock/A`…) |
 | `js/lessons.js` | Interactive lessons (`#/lesson/<id>`, list inside Learn), and which lesson fits a skill |
 | `js/app.js`, `js/app2.js` | All other pages. In `app.js`: `taskRow`/`taskMenu`/`dayMenu` (Skip or move, Can't study today?), `missedTestCard`, `taskBar` (the Done button on reading tasks), `refresh()` (redraw without losing your place; use it instead of `route()` after an action) |
@@ -117,6 +118,14 @@ Updating the site never touches it, as long as you keep these rules:
 | `data/content.json` | Strategy cards, grammar rules, core word deck |
 | `data/words.json` | 1,117-word list with definitions written for this site, word parts |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline use and install-as-app |
+
+**Accommodations.** Everything is in `state.settings`: `xt` (time multiplier), `xtMath` (Math only), `brk` (`''`/`extra`/`extended`/`both`), `ban`, `tts`, `ttsRate`, `ttsVol`, `ttsVoice`, `zoom`,
+`theme`, `lr`, `lrH`. `js/store.js` turns them into minutes: `St.modMin('RW'|'Math')`, `St.breaks()` → `{rw, mid, math}`, `St.testMin()`, `St.testLen()`, `St.testTask()`. Never write "32 minutes", "35 minutes"
+or "10-minute break" by hand on anything a student follows: use those. The numbers match the Bluebook timing chart in College Board's SAT Suite Accommodations Guide (checked Dec 2026; check again each fall).
+In a full test, an approved break between two modules is saved as `m.mb = {at, min}`. Math and figures carry a spoken version (`texSay`, `chartSay`, `figSay` in `js/core.js`) as their `aria-label`: read aloud and screen readers both use it,
+so a new TeX command or figure type needs its words there too.
+
+**FAQ.** `FAQ_GROUPS` is the only place answers live. `PAGE_FAQ` lists the questions shown at the bottom of each page and `FAQ_TOP` the "Asked most" list, both by the question's exact text, so change them together.
 
 Test dates in `js/content.js` (`DATES`) need checking against College Board each year, and so does
 `BLUEBOOK_TESTS` (the official practice test numbers, 4–11 as of Dec 2026) and the `OFFICIAL` link list.

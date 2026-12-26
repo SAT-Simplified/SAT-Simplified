@@ -190,9 +190,25 @@ const statKey = qq => qq.s === 'RW' ? (RW_DOMAIN[qq.k] ? qq.k : 'Words in Contex
 const QT = { 'Words in Context':[50,90], 'Text Structure and Purpose':[65,110], 'Cross-Text Connections':[85,140], 'Central Ideas and Details':[70,120], 'Command of Evidence':[80,135],
   'Command of Evidence (Quantitative)':[85,140], 'Inferences':[85,140], 'Boundaries':[35,70], 'Form, Structure, and Sense':[35,70], 'Transitions':[35,65], 'Rhetorical Synthesis':[45,80] };
 const QT_M = { 1:[35,75], 2:[55,110], 3:[90,165], 4:[115,210] };
-/* approved extra time (My data → Settings): 1, 1.5 or 2 */
-const extraTime = () => +state.settings.xt || 1;
-function timing(qq){ const x = extraTime(); return x === 1 ? timing1(qq) : timing1(qq).map(s => Math.round(s * x)); }
+/* ---- approved accommodations (the Accommodations page). All in settings: xt = time multiplier, xtMath = extended time for Math only,
+   brk = '' | 'extra' | 'extended' | 'both', ban = breaks as needed, tts = '' | 'math' | 'all', zoom, theme, lr = open the line reader.
+   Minutes and breaks follow the Bluebook timing chart in College Board's SAT Suite Accommodations Guide. ---- */
+const extraTime = sec => { const x = +state.settings.xt || 1; return x > 1 && state.settings.xtMath && sec === 'RW' ? 1 : x; };
+const withTime = (sec, min) => Math.ceil(min * extraTime(sec) - 1e-9);                     // whole minutes, rounded up: a 35-minute module at time and one-half is 53
+const modMin = sec => withTime(sec, sec === 'RW' ? 32 : 35);
+function breaks(){
+  const s = state.settings, x = +s.xt || 1, ext = s.brk === 'extended' || s.brk === 'both', extra = s.brk === 'extra' || s.brk === 'both';
+  const mod = sec => extra || extraTime(sec) > 1 ? (ext ? 10 : 5) : 0;                    // extended time brings extra breaks in the sections it covers
+  const meal = s.xtMath ? x > 2 : x >= 2;                                                  // very long tests get a 20-minute nutrition break
+  return { rw: mod('RW'), mid: ext || meal ? 20 : 10, math: mod('Math') };
+}
+const testMin = () => { const b = breaks(); return { work: 2 * modMin('RW') + 2 * modMin('Math'), rest: b.rw + b.mid + b.math }; };
+const customTime = () => (+state.settings.xt || 1) > 1 || !!state.settings.brk;
+const hm = m => { const h = Math.floor(m / 60), r = m % 60; return (h ? `${h} hour${h > 1 ? 's' : ''}` : '') + (h && r ? ' ' : '') + (r ? `${r} minutes` : ''); };
+/* how long a full test takes, for plans and pages; the wording for standard time never changes */
+const testLen = () => { const t = testMin(); return customTime() ? `about ${hm(t.work + t.rest)} with your breaks` : 'about 2 hours 15 minutes'; };
+const testTask = () => { const t = testMin(); return customTime() ? t.work + t.rest : 140; };
+function timing(qq){ const x = extraTime(qq.s); return x === 1 ? timing1(qq) : timing1(qq).map(s => Math.round(s * x)); }
 function timing1(qq){
   if (qq.tSec) return [qq.tSec, qq.maxSec || Math.round(qq.tSec * 1.8)];
   if (qq.s === 'RW') return QT[qq.k] || [60, 100];
@@ -313,7 +329,7 @@ async function unpack(code){
 window.Store = {
   get state(){ return state; }, save, saveNow, reset, replace, merge, migrate, clearParts, counts, PARTS, markBackup, KEY, get storageOk(){ return storageOk; },
   DATA, loadAll, loadWords, q, fromGen, byId,
-  RW_ORDER, RW_DOMAIN, MATH_DOMAINS, SHORT, COVERS, missName, statKey, timing, extraTime,
+  RW_ORDER, RW_DOMAIN, MATH_DOMAINS, SHORT, COVERS, missName, statKey, timing, extraTime, withTime, modMin, breaks, testMin, testLen, testTask, customTime, hm,
   record, twinInfo, TWIN_WAIT, skillStats, totals, weakest, streak, minutesOn,
   ymd, parseYmd, daysBetween, addDays, fmtDate,
   pack, unpack

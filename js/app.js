@@ -109,17 +109,18 @@ function route(){
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
   const name = parts[0] || 'home';
   const fn = ROUTES[name] || ROUTES.home;
-  $$('[data-nav]').forEach(a => { const inTab = !!a.closest('#tabbar'); const moreSet = ['check', 'tutor', 'me', 'about', 'links', 'start', 'calendar', 'log', 'share', 'move', 'more'].concat(inTab ? ['words', 'mistakes', 'progress'] : []);
+  $$('[data-nav]').forEach(a => { const inTab = !!a.closest('#tabbar'); const moreSet = ['check', 'tutor', 'me', 'about', 'links', 'start', 'calendar', 'log', 'share', 'move', 'more', 'accommodations'].concat(inTab ? ['words', 'mistakes', 'progress'] : []);
     const on = a.dataset.nav === name || (name === 'lesson' && a.dataset.nav === 'learn') || (name === 'mock' && a.dataset.nav === 'practice') || (a.dataset.nav === 'more' && moreSet.includes(name)) || (name === 'results' && a.dataset.nav === 'practice');
     a.classList.toggle('on', on); if (on && a.tagName === 'A') a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   closeMore();
   document.body.classList.toggle('no-chrome', false);
   if ((name === 'today' || name === 'calendar') && !Ss.active) pendingTask = null;      // back at the list: whatever was started isn't running any more
-  try { main.innerHTML = liveBar(name) + taskBar(name) + (fn(parts.slice(1), params) || ''); }
+  try { main.innerHTML = liveBar(name) + taskBar(name) + (fn(parts.slice(1), params) || '') + C.pageFaq(name); }
   catch(e){ console.error(e); main.innerHTML = `<section class="page"><h1>Something went wrong</h1><p>${esc(e.message)}</p><p><a href="#/">Go home</a></p></section>`; }
   window.scrollTo(0, 0);
   if (params.open){ const el = document.getElementById(params.open) || document.getElementById('gl-' + params.open) || document.getElementById('pb-' + params.open); if (el){ if (el.tagName === 'DETAILS') el.open = true; setTimeout(() => { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2200); }, 60); } }
   afterRender(name);
+  const fq = $('#faqQ'); if (fq) fq.addEventListener('input', () => C.faqFilter(fq.value));
   if (params.find && window.Search) window.Search.findOnPage(params.find);
   const at = '/' + (parts.join('/') || '');
   if (at !== counted){ counted = at; if (window.goatcounter && window.goatcounter.count) try { window.goatcounter.count({ path: at }); } catch(e){} }      // redrawing the same page isn't a new visit
@@ -218,6 +219,7 @@ ROUTES.start = (parts, params) => {
   <fieldset><legend>3. How much time do you have?</legend><label>Minutes a day <select name="minutes" id="pfMins">${P.MIN_OPTS.concat(P.MIN_OPTS.includes(+p.minutes) || !p.minutes ? [] : [+p.minutes]).map(m => `<option value="${m}" ${(+p.minutes || 60) === m ? 'selected' : ''}>${fmtMin(m)}</option>`).join('')}<option value="custom">Another amount…</option></select></label>
   <input type="number" name="minutesCustom" id="pfMinsC" min="10" max="300" step="5" placeholder="minutes" aria-label="Minutes a day" hidden>
   <p class="muted small">Your daily list is sized to fill this time, task by task, with the minutes shown. On any day you can change that day's time on the Today page.</p>
+  <p class="muted small">Do you get extra time or breaks on the real SAT? Set them on the <a href="#/accommodations">Accommodations</a> page, and your timed practice and tests will use them.</p>
   </fieldset>
   <details class="finetune" ${cur && !isNew ? 'open' : ''}><summary><b>Fine-tune (optional)</b><span>Target score, study days, how often to take full tests, a book or class you're using. The defaults work for most people.</span></summary>
   <fieldset><legend>Your goal</legend><label>Target score <input type="number" name="target" min="400" max="1600" step="10" value="${p.target || prof.target || ''}" placeholder="e.g. 1400"></label></fieldset>
@@ -580,8 +582,8 @@ function quickButtons(){
   const cb = Ss.comebacksDue();
   return `<button class="qb" data-launch="gym:RW:all:10:check"><b>10 Reading and Writing</b><small>mixed, check each</small></button>
   <button class="qb" data-launch="gym:Math:all:10:check"><b>10 Math</b><small>mixed, check each</small></button>
-  <button class="qb" data-launch="module:RW"><b>Timed Reading and Writing module</b><small>27 questions · ${Math.round(32 * St.extraTime())} min</small></button>
-  <button class="qb" data-launch="module:Math"><b>Timed math module</b><small>22 questions · ${Math.round(35 * St.extraTime())} min</small></button>
+  <button class="qb" data-launch="module:RW"><b>Timed Reading and Writing module</b><small>27 questions · ${St.modMin('RW')} min</small></button>
+  <button class="qb" data-launch="module:Math"><b>Timed math module</b><small>22 questions · ${St.modMin('Math')} min</small></button>
   ${cb ? `<button class="qb" data-launch="comebacks:all:10"><b>Comebacks</b><small>${cb} due today, as new questions</small></button>` : ''}
   <a class="qb" href="#/words"><b>Word Match</b><small>vocabulary drill</small></a>`;
 }
@@ -640,10 +642,11 @@ ROUTES.practice = (parts, params) => {
   </div>
   <h2>Full-length practice</h2>
   <div class="quick">
-    <button class="qb" data-launch="module:RW"><b>Timed Reading and Writing module</b><small>27 questions · ${Math.round(32 * St.extraTime())} min · test order</small></button>
-    <button class="qb" data-launch="module:Math"><b>Timed math module</b><small>22 questions · ${Math.round(35 * St.extraTime())} min</small></button>
-    ${Object.keys(B.mocks).map(id => { const m = St.state.mocks[id]; const s = m ? (m.stage === 'done' ? `done · est. ${m.est ? m.est.total : ''}` : 'in progress') : '98 questions · about 2 h 15 min · full score report'; return `<a class="qb" href="#/mock/${id}"><b>Full practice test ${id}</b><small>${s}</small></a>`; }).join('')}
+    <button class="qb" data-launch="module:RW"><b>Timed Reading and Writing module</b><small>27 questions · ${St.modMin('RW')} min · test order</small></button>
+    <button class="qb" data-launch="module:Math"><b>Timed math module</b><small>22 questions · ${St.modMin('Math')} min</small></button>
+    ${Object.keys(B.mocks).map(id => { const m = St.state.mocks[id]; const s = m ? (m.stage === 'done' ? `done · est. ${m.est ? m.est.total : ''}` : 'in progress') : `98 questions · ${St.customTime() ? St.testLen() : 'about 2 h 15 min'} · full score report`; return `<a class="qb" href="#/mock/${id}"><b>Full practice test ${id}</b><small>${s}</small></a>`; }).join('')}
   </div>
+  ${window.Access.line()}
   <p class="muted">Questions start at your level and get harder as you improve. The hardest ones are at least as hard as the hardest real module, so 70% on those is a good sign. Mix in official questions from the <a href="${C.LINKS.qb}" target="_blank" rel="noopener">Question Bank</a> too.</p>
   </section>`;
 };
@@ -743,6 +746,9 @@ document.addEventListener('click', e => {
   else if (window.Tests && window.Tests.act(act, a)) {}
   else if (window.Lessons && window.Lessons.act(act, a)) {}
   else if (act === 'topicsall' || act === 'topicsnone'){ document.querySelectorAll('input[name=topic]').forEach(x => { x.checked = act === 'topicsall'; }); const r = $('input[name=pool][value=topics]'); if (r) r.checked = true; }
+  else if (act === 'faqjump'){ const g = document.getElementById('faqg' + a.dataset.i); if (g){ g.scrollIntoView({ behavior: 'smooth', block: 'start' }); const s = $('summary', g); if (s) s.focus({ preventScroll: true }); } }
+  else if (act === 'faqsearch'){ const q = ($('#faqQ') || {}).value || ''; if (window.Search) window.Search.open(q); }
+  else if (act === 'accreset') window.Access.reset();
   else if (act === 'clearkit'){ St.state.checklist = {}; St.save(); route(); }
   else if (act === 'copyai') window.App2.copyAI();
   else if (act === 'progresscode') window.App2.progressCode();
@@ -788,7 +794,7 @@ function gradeDrill(btn){
 
 /* ============ boot ============ */
 function footer(){
-  $('#foot').innerHTML = `<div class="foot-in"><p>${esc(SITE.CREDIT)}</p><p class="muted">Not affiliated with College Board. SAT, PSAT/NMSQT and Bluebook are trademarks of College Board. Practice questions here are original. Your data stays on this device.</p><p><a href="#/about">About and privacy</a> · <a href="#/me">My data</a> · <a href="#/learn/faq">FAQ</a>${SITE.FEEDBACK_URL ? ` · <a href="${esc(SITE.FEEDBACK_URL)}" target="_blank" rel="noopener">Report a problem</a>` : ''}</p></div>`;
+  $('#foot').innerHTML = `<div class="foot-in"><p>${esc(SITE.CREDIT)}</p><p class="muted">Not affiliated with College Board. SAT, PSAT/NMSQT and Bluebook are trademarks of College Board. Practice questions here are original. Your data stays on this device.</p><p><a href="#/about">About and privacy</a> · <a href="#/me">My data</a> · <a href="#/accommodations">Accommodations</a> · <a href="#/learn/faq"><b>FAQ: answers to every question</b></a>${SITE.FEEDBACK_URL ? ` · <a href="${esc(SITE.FEEDBACK_URL)}" target="_blank" rel="noopener">Report a problem</a>` : ''}</p></div>`;
 }
 function updateBanner(){
   if (document.getElementById('updBar')) return;

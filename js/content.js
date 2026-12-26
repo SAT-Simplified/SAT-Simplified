@@ -189,7 +189,7 @@ const wrap = (id, title, html) => `<article class="page prose"><a class="crumb" 
 /* ---------- pages ---------- */
 function test(){
   return wrap('test', 'The Digital SAT in 5 minutes', `
-<p class="lede">The SAT is taken on a laptop or tablet in College Board's Bluebook app. It's about 2 hours 14 minutes of testing, with one 10-minute break.</p>
+<p class="lede">The SAT is taken on a laptop or tablet in College Board's Bluebook app. It's about 2 hours 14 minutes of testing, with one 10-minute break. (Approved for extra time or breaks? <a href="#/accommodations">See your exact times</a>.)</p>
 <div class="table-wrap"><table class="t"><thead><tr><th>Section</th><th>Modules</th><th>Questions</th><th>Time</th></tr></thead><tbody>
 <tr><td>Reading and Writing</td><td>2</td><td>27 per module</td><td>32 min per module</td></tr>
 <tr><td colspan="4" class="muted">10-minute break</td></tr>
@@ -348,7 +348,7 @@ function math(){
 ${pb.map(playbookCard).join('')}
 <h2>Starting from the basics?</h2>
 <p>If algebra still feels shaky, spend a few weeks on ${ext(LINKS.khanAlg, 'Khan Academy Algebra 1')} and the Easy and Medium questions in the ${ext(LINKS.qb, 'Question Bank')} alongside the practice here. If fractions, negatives or percents slow you down, start with <a href="#/learn/basics">Basics</a>. This site's math starts at your level and gets harder as you improve.</p>
-<div class="callout"><button class="btn sm" data-launch="gym:Math:all:10:check">10 mixed math questions</button> <button class="btn sm" data-launch="module:Math">A timed math module (22 · 35 min)</button></div>`);
+<div class="callout"><button class="btn sm" data-launch="gym:Math:all:10:check">10 mixed math questions</button> <button class="btn sm" data-launch="module:Math">A timed math module (22 questions)</button></div>`);
 }
 function timing(){
   return wrap('timing', 'Timing and pacing', `
@@ -578,8 +578,21 @@ const FAQ_GROUPS = [
   ['Which math topic is my question?', 'My Practice shows it when you review the question. The four topics are <b>Algebra</b> (lines, linear equations and systems, inequalities), <b>Advanced Math</b> (quadratics, exponents, polynomials, functions), <b>Problem-Solving and Data Analysis</b> (percentages, ratios, rates and units, averages, probability, graphs of data), and <b>Geometry and Trigonometry</b> (angles, triangles, circles, area and volume, sine and cosine). Not sure? Leave it on "Not sure which topic".'],
   ['Will my questions get harder?', 'Yes, when your results show you\'re ready. Every topic has its own level. Get most questions right, or log a higher test score, and it steps up. If a level is too hard, it steps back. On the calendar, future days show the level the site <b>expects</b> you to be at by then. See <a href="#/learn/plan">How your plan works</a>.'],
   ['Why do I have to do a certain task a certain way?', 'Every task has a <b>Why and how</b> button with the steps and the reason for each one. They\'re all listed on <a href="#/learn/plan">How your plan works</a>.'],
-  ['What does the day streak count?', 'Days in a row when you practiced or ticked a task. Your plan\'s rest days, and days you take off with <b>Can\'t study today?</b>, don\'t break it.'],
-  ['I get extra time on the real SAT. Can I practice with it?', 'Yes. Go to <a href="#/me?find=Settings">My data → Settings</a> and choose time and a half or double time. Timed modules, timed sets and full practice tests then use it. (On the real test, extra time has to be approved by College Board ahead of time: see <a href="#/links">Official SAT links</a>.)']
+  ['What does the day streak count?', 'Days in a row when you practiced or ticked a task. Your plan\'s rest days, and days you take off with <b>Can\'t study today?</b>, don\'t break it.']
+]],
+['Practice, tests and accommodations', [
+  ['How do I pause a practice test?', 'Press <b>Pause</b>, under the clock. The clock stops and the question is hidden until you press Resume. It works in every kind of practice here, full tests included. On the real SAT, only students approved for breaks as needed can pause.'],
+  ['Can I stop a practice test and finish it another day?', 'Yes. Press <b>Exit</b>, then <b>Finish later</b>. Your answers and your time are saved on this device for 14 days, and a <b>Continue</b> button waits at the top of every page. Closing the tab by accident is fine too: it saves after every answer. For a score you can trust, though, take a full test in one sitting.'],
+  ['I get extra time on the real SAT. Can I practice with it?', 'Yes. Set it on the <a href="#/accommodations">Accommodations</a> page: time and one-half, double time or more, for the whole test or Math only. Timed modules, timed sets and full practice tests all use it, and the extra breaks that come with it are added for you.'],
+  ['Which accommodations can I practice with here?', 'Extended time, extra breaks, extended breaks, breaks as needed, read aloud (text-to-speech), larger text, color contrast, your own screen reader, and dictation. The <a href="#/accommodations">Accommodations</a> page has them all, with what each one means on test day.'],
+  ['How do I get accommodations on the real SAT?', 'Ask your school\'s SSD coordinator (often a counselor). They send the request to College Board, at least seven weeks before your test date. Setting something on this site doesn\'t get you approved. The steps and official links are on the <a href="#/accommodations">Accommodations</a> page.'],
+  ['Can the site read the questions to me?', 'Yes. During practice, press <b>More</b>, then <b>Read aloud</b>. Play all reads the passage, the question and the choices. Click mode reads from any sentence you tap. You can change the speed, volume and voice. To have it open every time, turn it on under <a href="#/accommodations">Accommodations</a>.'],
+  ['How do I use the line reader?', 'During practice, press <b>More</b>, then <b>Line reader</b>. It keeps a few lines clear and dims the rest. Drag it down as you read, and press + or − to show more or fewer lines. Every student gets this on the real test.'],
+  ['How do I make the text bigger or change the colors?', 'During practice, press <b>More</b>, then <b>Text size and colors</b>. It stays that way until you change it back. On the rest of the site, use your browser\'s zoom, or pinch on a phone.'],
+  ['How do I highlight or write notes on a passage?', 'Press <b>Highlights &amp; Notes</b>, then select the words. Tap a highlight to change its color, add a note or remove it. In Math, it\'s in <b>More</b>. Highlights and notes stay until you finish the set.'],
+  ['Is the practice screen the same as Bluebook?', 'It works the same way: the same tools, keyboard shortcuts, review page, module times and breaks, and a second module that adapts to your first. The differences: you can pause, you can move on early, and the questions are this site\'s own. Take at least one official practice test in the Bluebook app before test day.'],
+  ['What does the question menu at the bottom show?', 'Every question in the set. A dashed box is unanswered, a filled one is answered, and a red flag means you marked it for review. Tap any number to go there. It\'s the button that says "Question 3 of 27".'],
+  ['What happens when time runs out?', 'The module ends and everything you answered counts, like on the real test. Blank questions count as wrong, so guess before the clock runs out: there\'s no penalty.']
 ]],
 ['Studying for the SAT', [
   ['How many practice tests should I take?', 'As many as you can review properly. A test you don\'t review mostly measures you; it doesn\'t raise your score. Bluebook\'s official tests are limited, so space them out and save one for a dress rehearsal.'],
@@ -612,10 +625,45 @@ const FAQ_GROUPS = [
 const FAQ = FAQ_GROUPS.flatMap(g => g[1]);
 /* the words this site uses, in one place */
 const WORDS_USED = [['Module', 'One timed part of the test. Each section has two: 27 questions in Reading and Writing, 22 in Math.'], ['Miss', 'A question you got wrong or left blank. It goes into your mistake log by itself.'], ['Twin', 'A new question that tests the same thing as one you missed.'], ['Comebacks', 'The twins that are due today.'], ['Catch-up', 'The one most useful task you didn\'t get to on your last study day.'], ['Cause', 'Why you missed a question: a word you didn\'t know, a misread, a grammar rule, and so on. You pick it.'], ['Bail rule', 'Stuck past 1:30 in reading or 2:30 in math? Guess, mark it, move on, and come back later.'], ['Bluebook', 'College Board\'s free app for the real test and the official practice tests.'], ['My Practice', 'College Board\'s website that shows your Bluebook practice scores and every question you missed.'], ['Question Bank', 'College Board\'s free website with thousands of official questions, sorted by topic and difficulty.'], ['Dress rehearsal', 'Your last full practice test, 4 days before the real one, at the same time of day.'], ['Desmos', 'The graphing calculator built into the real test, and into the practice screen here.']];
+/* the questions people ask most, shown first */
+const FAQ_TOP = ['Where do I start?', 'Can I move a task to another day?', 'My progress is gone!', 'How do I pause a practice test?', 'I get extra time on the real SAT. Can I practice with it?', 'How do I log the questions I missed on a Bluebook test?'];
+const faqItem = ([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`;
+const faqPick = list => list.map(q => FAQ.find(x => x[0] === q)).filter(Boolean);
+/* the questions that belong to each page, shown at the bottom of it, so nobody has to go looking */
+const PAGE_FAQ = {
+  today: ['Why do some tasks tick themselves and others don\'t?', 'Can I move a task to another day?', 'What\'s the difference between skipping a task and leaving it unticked?', 'I can\'t study today (or I\'m going away). What do I do?', 'I missed a few days. Am I behind?'],
+  calendar: ['Can I move a task to another day?', 'I can\'t take a full practice test on the day my plan picked.', 'Will my questions get harder?', 'How do I change my test date, study days or daily time?'],
+  start: ['How do I change my test date, study days or daily time?', 'How many practice tests should I take?', 'How much should I study each day?', 'Do I need a prep book (like a math prep book)?', 'I get extra time on the real SAT. Can I practice with it?'],
+  practice: ['How do I pause a practice test?', 'Can I stop a practice test and finish it another day?', 'I get extra time on the real SAT. Can I practice with it?', 'Are this site\'s questions like the real test?', 'What are twins and comebacks?'],
+  mock: ['How do I pause a practice test?', 'Can I stop a practice test and finish it another day?', 'I get extra time on the real SAT. Can I practice with it?', 'What happens when time runs out?', 'Is the practice screen the same as Bluebook?'],
+  check: ['Where do I start?', 'How do I pause a practice test?', 'Will my questions get harder?'],
+  accommodations: ['How do I get accommodations on the real SAT?', 'Can the site read the questions to me?', 'How do I use the line reader?', 'How do I make the text bigger or change the colors?', 'How do I pause a practice test?', 'Is the practice screen the same as Bluebook?'],
+  log: ['How do I log the questions I missed on a Bluebook test?', 'Which math topic is my question?', 'I took a practice test on a different day than planned.'],
+  mistakes: ['What are twins and comebacks?', 'Which math topic is my question?', 'I think a question or an answer is wrong.'],
+  scores: ['How many practice tests should I take?', 'I\'m stuck at the same score. What now?', 'I took a practice test on a different day than planned.'],
+  progress: ['Will my questions get harder?', 'What does the day streak count?', 'I\'m stuck at the same score. What now?'],
+  words: ['How do I get better at vocabulary?'],
+  me: ['My progress is gone!', 'How do I use the site on two devices?', 'Can I put it on my phone like an app?', 'Will an update delete my progress?']
+};
+const pageFaq = name => { const l = faqPick(PAGE_FAQ[name] || []); return l.length ? `<section class="page narrow pagefaq" aria-labelledby="pfqH"><h2 id="pfqH">Questions about this page</h2>${l.map(faqItem).join('')}<p><a href="#/learn/faq"><b>See every question in the FAQ</b></a></p></section>` : ''; };
 function faq(){
-  return wrap('faq', 'FAQ', `<p class="lede">Every question people ask about this site and the SAT. Can't find yours? Use Search at the top: it looks through the whole site.</p>
-${FAQ_GROUPS.map(([g, qs]) => `<h2>${g}</h2>${qs.map(([qq, a]) => `<details class="faq"><summary>${qq}</summary><p>${a}</p></details>`).join('')}`).join('')}
-<h2>Words this site uses</h2><dl class="coverlist wide">${WORDS_USED.map(([w, d]) => `<div><dt>${w}</dt><dd>${d}</dd></div>`).join('')}</dl>`);
+  return wrap('faq', 'FAQ', `<p class="lede">Type your question, or pick a topic.</p>
+<label class="faqfind"><span>What do you want to know?</span><input type="search" id="faqQ" autocomplete="off" placeholder="e.g. move a task, extra time"></label>
+<p class="faqnone" id="faqNone" hidden>No answer matches that here. Try fewer words, or <button class="lnk" data-act="faqsearch">search the whole site</button>.${window.SITE.FEEDBACK_URL ? ` Still nothing? <a href="${window.SITE.FEEDBACK_URL}" target="_blank" rel="noopener">Ask by reporting it</a>.` : ''}</p>
+<div class="faqjump">${FAQ_GROUPS.map(([g], i) => `<button class="tchip" data-act="faqjump" data-i="${i}">${g}</button>`).join('')}<button class="tchip" data-act="faqjump" data-i="w">Words this site uses</button></div>
+<div class="faqg" data-top="1"><h2>Asked most</h2>${faqPick(FAQ_TOP).map(faqItem).join('')}</div>
+${FAQ_GROUPS.map(([g, qs], i) => `<div class="faqg" id="faqg${i}"><h2>${g}</h2>${qs.map(faqItem).join('')}</div>`).join('')}
+<div class="faqg" id="faqgw"><h2>Words this site uses</h2><dl class="coverlist wide">${WORDS_USED.map(([w, d]) => `<div><dt>${w}</dt><dd>${d}</dd></div>`).join('')}</dl></div>`);
+}
+/* the box at the top of the FAQ: shows only the answers that hold every word typed (small words are ignored) */
+const FAQ_SAME = { delay: 'move', postpone: 'move', reschedule: 'move', lost: 'gone', disappeared: 'gone', accommodation: 'accommodations', font: 'text', zoom: 'bigger', tts: 'read', stop: 'pause', bug: 'broken', phone: 'phone', hard: 'harder', vocab: 'vocabulary', wrong: 'wrong' };
+function faqFilter(v){
+  const skip = /^(a|an|the|i|do|does|is|it|to|of|my|on|in|for|and|or|can|how|what|why|when|where|me|be|if|this|that|with|you|are)$/, ws = v.toLowerCase().replace(/[^a-z0-9' ]/g, ' ').split(/\s+/).filter(w => w && !skip.test(w));
+  let n = 0; document.querySelectorAll('.faqg').forEach(g => { let k = 0;
+    g.querySelectorAll('.faq,.coverlist > div').forEach(d => { const t = d.textContent.toLowerCase(), ok = !ws.length || (!g.dataset.top && ws.every(w => t.includes(w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w) || (FAQ_SAME[w] && t.includes(FAQ_SAME[w])))); d.hidden = !ok; if (ok) k++; if (d.tagName === 'DETAILS' && !ws.length) d.open = false; });
+    g.hidden = !k; n += k; });
+  const none = document.getElementById('faqNone'); if (none) none.hidden = !!n; const j = document.querySelector('.faqjump'); if (j) j.hidden = !!ws.length;
+  const vis = [...document.querySelectorAll('.faqg .faq')].filter(d => !d.hidden); if (ws.length && vis.length === 1) vis[0].open = true;
 }
 function referenceSheet(){
   return `<div class="ref"><p class="muted">The same facts as the official reference sheet, written out.</p>
@@ -626,8 +674,8 @@ function referenceSheet(){
 }
 function directions(section, mode){
   if (section === 'Math') return `<p>Each question has one correct answer. For questions with choices, pick one. For typed-answer questions:</p><ul><li>Enter one answer even if there are several correct ones.</li><li>Fractions (like 3/4) and decimals are both fine. If a decimal doesn't fit, fill every available spot (.6667 or 0.667 for 2/3).</li><li>Don't type symbols like %, $ or commas. Start negative answers with a minus sign.</li></ul><p>The calculator is Desmos's College Board version, the same kind you get on test day. ${mode === 'check' ? 'Tap Check to see if you\'re right; the clock stops while you read the explanation.' : 'Your answers are checked when you submit.'}</p>`;
-  return `<p>Each question has one passage (or two, or a table or graph) and one best answer. Read the passage, then pick the choice that the passage supports best.</p><p>Tools: Mark for Review, the answer eliminator (the struck-out ABC button), and Highlight (turn it on, then select words). ${mode === 'check' ? 'Tap Check to see if you\'re right; the clock stops while you read.' : 'Your answers are checked when you submit.'}</p>`;
+  return `<p>Each question has one passage (or two, or a table or graph) and one best answer. Read the passage, then pick the choice that the passage supports best.</p><p>Tools: Mark for Review, the answer eliminator (the ABC button with a line through it), and Highlights &amp; Notes (turn it on, then select words). <b>More</b> has the line reader, read aloud, text size and colors, and Help. ${mode === 'check' ? 'Tap Check to see if you\'re right; the clock stops while you read.' : 'Your answers are checked when you submit.'}</p>`;
 }
 
-window.Content = { FAQ_GROUPS, DATES, etDeadline, fmtLocal, localTZ, inET, BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { lessons: () => window.Lessons ? window.Lessons.page() : '', plan: planPage, basics, test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, stopVerdict, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
+window.Content = { pageFaq, PAGE_FAQ, FAQ_TOP, faqFilter, FAQ_GROUPS, DATES, etDeadline, fmtLocal, localTZ, inET, BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { lessons: () => window.Lessons ? window.Lessons.page() : '', plan: planPage, basics, test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, stopVerdict, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
 })();

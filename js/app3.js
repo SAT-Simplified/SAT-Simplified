@@ -337,7 +337,7 @@ function icsFile(){
   const I = P.info(p), lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//The SAT Simplified//Plan//EN', 'CALSCALE:GREGORIAN'];
   const day = (ymd, title, desc) => { const d = ymd.replace(/-/g, ''), n = St.ymd(St.addDays(St.parseYmd(ymd), 1)).replace(/-/g, ''); lines.push('BEGIN:VEVENT', `UID:${d}-${title.replace(/\W/g, '').slice(0, 20)}@sat-simplified`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, `DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${n}`, `SUMMARY:${title}`, `DESCRIPTION:${(desc || '').replace(/[,;]/g, ' ')}`, 'END:VEVENT'); };
   day(p.testDate, 'SAT test day', 'Good luck. Bring your ID and your charged device.');
-  for (const f of I.fullTests) if (!f.past) day(f.ymd, f.src === 'bluebook' ? `Full practice test: Bluebook Practice Test ${f.bb}` : 'Full practice test', 'About 2 hours 15 minutes. Log it on the site afterward.');
+  for (const f of I.fullTests) if (!f.past) day(f.ymd, f.src === 'bluebook' ? `Full practice test: Bluebook Practice Test ${f.bb}` : 'Full practice test', St.testLen().replace(/^a/, 'A') + '. Log it on the site afterward.');
   if (I.dress) day(I.dress, 'Dress rehearsal (full practice test)', 'Same time of day as the real test.');
   const row = C.DATES.find(d => d[0] === p.testDate);
   if (row) for (const [ymd, t] of [[row[1], 'SAT registration deadline'], [row[2], 'SAT late registration deadline']]){ const dt = C.etDeadline(ymd).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z'; lines.push('BEGIN:VEVENT', `UID:${ymd}-${t.replace(/\W/g, '')}@sat-simplified`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, `DTSTART:${dt}`, `DTEND:${dt}`, `SUMMARY:${t} (11:59 pm US Eastern)`, 'END:VEVENT'); }

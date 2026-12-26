@@ -6,6 +6,8 @@ A free study site for the Digital SAT: a full guide, original practice questions
 
 No accounts and no server. Everything a student does is saved in their own browser (localStorage). It works on phones and laptops, offline after the first visit, and can be installed like an app.
 
+Students with accommodations can practice with their own extended time and breaks (College Board's exact times), read aloud, a line reader, larger text and color themes. Those tools and Bluebook's keyboard shortcuts are on the practice screen for everyone.
+
 ## Put it online with GitHub Pages (about 10 minutes, all in the browser)
 
 1. Sign in to GitHub and click **New repository** (the **+** at the top right). Name it something short, like `sat-simplified` (the name becomes part of the link). Make it **Public**. Leave "Add a README" unticked. Click **Create repository**.
