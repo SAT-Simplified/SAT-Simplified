@@ -96,7 +96,7 @@ Updating the site never touches it, as long as you keep these rules:
 | Path | What it is |
 |---|---|
 | `index.html` | Page shell; loads every file with `?v=VERSION` |
-| `config.js` | Name, tagline, credit, GoatCounter code, feedback link, **VERSION** |
+| `config.js` | Name, tagline, credit, GoatCounter code, feedback link, **VERSION**, and `FILES`: every script in loading order (a new js file goes here and nowhere else; index.html and sw.js read it) |
 | `css/style.css` | All styles |
 | `js/core.js` | Text/math rendering, charts, figures, the math generator (114 templates, 30-odd of them with a graph, table or figure: tiers 1–2 easier, 3–4 hard, plus 6 `basic:true` ones: fractions, negatives, order of operations, percents, decimals, one-step equations. Basics are only served by the Basics page and plan through the `gen:<ids>:n` launcher, never in SAT sets (`batch` skips them) and never counted in the skill model. `batch` also keeps typed answers near the real test's 25% and figures near 28%) |
 | `js/store.js` | Saving, migration, combine/replace/delete, stats, backup and share codes |

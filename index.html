@@ -82,7 +82,8 @@ document.write('<link rel="stylesheet" href="css/style.css?v=' + encodeURICompon
 <div id="modal" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript><p style="padding:20px">This site needs JavaScript to run.</p></noscript>
-<script>['js/core.js', 'js/store.js', 'js/content.js', 'js/plan.js', 'js/howto.js', 'js/explain.js', 'js/session.js', 'js/coach.js', 'js/adapt.js', 'js/search.js', 'js/app.js', 'js/app2.js', 'js/access.js', 'js/lessons.js', 'js/app3.js', 'js/tests.js']
+<script>/* the list lives in config.js. The short list below is only for a browser that still holds a config.js from before 1.9.1 */
+(SITE.FILES || ['js/core.js', 'js/store.js', 'js/content.js', 'js/plan.js', 'js/howto.js', 'js/explain.js', 'js/session.js', 'js/coach.js', 'js/adapt.js', 'js/search.js', 'js/app.js', 'js/app2.js', 'js/lessons.js', 'js/app3.js', 'js/tests.js'].concat(SITE.VERSION === '1.9.0' ? ['js/access.js'] : []))
   .forEach(function(f){ document.write('<script src="' + f + '?v=' + encodeURIComponent(SITE.VERSION) + '"><\/script>'); });</script>
 </body>
 </html>

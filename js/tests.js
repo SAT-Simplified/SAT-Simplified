@@ -272,3 +272,5 @@ function act(name, el){
 document.addEventListener('click', e => { const a = e.target.closest('a[data-act=mockq]'); if (a) e.preventDefault(); });
 window.Tests = { act, mockAct, posterior, pRight, nextCheck, SLOTS, TIER_B, startCheck, costliest, mockIds };
 })();
+/* a page saved from before 1.9.0 doesn't know about access.js, and the practice screen needs it */
+if (!window.Access && document.readyState === 'loading') document.write('<script src="js/access.js?v=' + encodeURIComponent(window.SITE.VERSION) + '"><\/script>');
