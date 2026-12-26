@@ -123,11 +123,19 @@ function speak(){
   const c = T.list[T.i]; if (!c || (T.i >= T.end && !T.free)) return stopTTS();
   const tok = ++T.tok, base = T.off, u = new SpeechSynthesisUtterance(c.t.slice(base)), s = set();
   u.lang = 'en-US'; u.rate = s.ttsRate || 1; u.volume = s.ttsVol == null ? 1 : s.ttsVol; const v = voices().find(x => x.name === s.ttsVoice); if (v){ u.voice = v; u.lang = v.lang; }
-  u.onboundary = e => { if (tok === T.tok) T.off = base + (e.charIndex || 0); };
-  u.onend = () => { if (tok !== T.tok || T.state !== 'play') return; T.i++; T.off = 0; speak(); };
+  T.beat = Date.now(); u.onstart = () => { if (tok === T.tok) T.beat = Date.now(); };
+  u.onboundary = e => { if (tok === T.tok){ T.off = base + (e.charIndex || 0); T.beat = Date.now(); T.words = true; } };
+  u.onend = () => { if (tok !== T.tok || T.state !== 'play') return; T.i++; T.off = 0; T.tries = 0; speak(); };
   u.onerror = e => { if (tok !== T.tok || /interrupted|canceled/.test(e.error || '')) return; stopTTS(); A.toast('This device couldn\'t read that aloud. Try another voice in the read aloud settings (⚙).'); };
   T.u = u; T.state = 'play'; glow(c, true); synth.speak(u); drawTTS();
 }
+/* a device's voice sometimes hangs in the middle of a sentence without saying so. If nothing has been heard for too long, start again from the same word
+   (up to three times), then move on to the next sentence. Voices that don't report each word get as long as the sentence should take. */
+setInterval(() => {
+  if (T.state !== 'play' || !T.u || document.hidden) return; const c = T.list[T.i]; if (!c) return;
+  const max = T.words ? 4000 : 5000 + (c.t.length - T.off) * 130 / (set().ttsRate || 1); if (Date.now() - T.beat < max) return;
+  T.tries = (T.tries || 0) + 1; T.beat = Date.now(); if (T.tries > 3){ T.tries = 0; from(T.i + 1, 0); } else from(T.i, T.off);
+}, 1000);
 function from(i, off){ const busy = synth.speaking || synth.pending; T.tok++; T.i = i; T.off = off || 0; T.state = 'play'; if (busy){ synth.cancel(); setTimeout(() => { if (T.state === 'play') speak(); }, 60); } else speak(); }
 function playPause(){
   if (!synth) return A.toast('This browser can\'t read aloud. Try Chrome, Safari or Edge.');
@@ -135,7 +143,7 @@ function playPause(){
   if (T.state === 'pause') return from(T.i, T.off);
   T.list = build(); T.free = false; from(0, 0);
 }
-function stopTTS(){ T.tok++; if (synth && (synth.speaking || synth.pending)) synth.cancel(); T.state = 'idle'; T.i = 0; T.off = 0; T.free = false; glow(null); drawTTS(); }
+function stopTTS(){ T.tok++; T.tries = 0; if (synth && (synth.speaking || synth.pending)) synth.cancel(); T.state = 'idle'; T.i = 0; T.off = 0; T.free = false; glow(null); drawTTS(); }
 function clickRead(e){
   if (!T.open || !T.click || !synth || e.target.closest('.ch-l,.ch-x,.ss-qhead,.ss-div,input,a,summary,.fb button,.after')) return;
   if (!e.target.closest('.psg,.prompt,.ch,.fb,.ss-review')) return;

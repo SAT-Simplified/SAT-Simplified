@@ -1081,3 +1081,4 @@ kbd{font:600 13px var(--mono);background:#eef1f8;border:1px solid #cfd6e6;border
 @media (max-width:820px){.ss.zoomed .xp-terms dl,.ss.zoomed .xp-words ul{grid-template-columns:minmax(0,1fr)}}
 .in-session #toast{bottom:84px}.in-session:has(.tts-on) #toast{bottom:150px}
 @media (max-width:820px){.in-session:has(.tts-on) #toast{bottom:190px}}
+body.in-session .updbar{display:none}
