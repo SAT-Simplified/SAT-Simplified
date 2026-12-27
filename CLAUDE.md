@@ -50,6 +50,8 @@ Updating the site never touches it, as long as you keep these rules:
    **Anything that starts practice must pass its launch code as `spec`** (`Ss.start({ …, spec })`), or "Start over with new questions" can't work.
    Special sessions (a mock module, the starting check) register how to rebuild themselves in `Session.resumers`. `js/saved.js` draws all of it:
    the Continue / Start over strip on the task a set came from, the **Unfinished** list on Today and Practice, and the one-line bar on other pages.
+   Any screen that covers the page must call `Session.cover(true)` when it opens and `cover(false)` when it closes (it makes the page behind `inert`):
+   without it the Start button keeps the keyboard and Enter starts another set. When testing, open things with a real click, not `App.launch()`.
    Questions waiting in an unfinished set are held back from new sets (`holdNow` in `js/session.js`). A task is ticked only if at least 60% was answered.
 5. **Editing a plan must never reset progress.** Ticked tasks are keyed `YYYY-MM-DD:taskkey`
    and the schedule is built from `plan.start`, so "Edit plan" goes through `Plan.edit()`,

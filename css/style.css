@@ -1121,4 +1121,4 @@ body.in-session .updbar{display:none}
 .dc-pick{grid-template-columns:repeat(3,minmax(0,1fr))}.dc-pick .cc.on{border-color:var(--blue);background:var(--blue-wash);box-shadow:inset 0 0 0 1px var(--blue)}
 .decide .donebox ul{margin:6px 0 0;padding-left:20px}.decide input[type=range]{padding:0;border:0;accent-color:var(--blue);min-height:30px}
 @media (max-width:560px){.dc-q .radios,.dc-pick{grid-template-columns:1fr}.dc-crow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}.dc-crow label:first-child{grid-column:1/-1}.dc-chart{gap:2px}.dc-b small{font-size:10.5px}.dc-b{font-size:11px}}
-.md:focus{outline:none}
+.md:focus,.ss:focus,#main:focus{outline:none}

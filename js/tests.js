@@ -205,9 +205,9 @@ function score(id, m){
 }
 /* ---- the screens between modules ---- */
 let brk = null;
-function shut(){ clearInterval(brk); brk = null; const el = $('#session'); el.hidden = true; el.innerHTML = ''; el.onclick = null; document.body.classList.remove('in-session'); }
+function shut(){ clearInterval(brk); brk = null; const el = $('#session'); el.hidden = true; el.innerHTML = ''; el.onclick = null; document.body.classList.remove('in-session'); Ss.cover(false); }
 function over(title, text, btn, fn, id){
-  const el = $('#session'); el.hidden = false; document.body.classList.add('in-session'); document.onkeydown = null;
+  const el = $('#session'); el.hidden = false; document.body.classList.add('in-session'); Ss.cover(true); document.onkeydown = null;
   el.innerHTML = `<div class="ss-over"><div class="ov-card"><h1>${title}</h1><p id="ovText">${text}</p><button class="btn pri big" id="ovGo">${btn}</button>${id ? '<button class="lnk" id="ovStop">Stop here and continue later</button>' : ''}</div></div>`;
   el.onclick = e => { if (e.target.closest('#ovGo')) fn(); else if (e.target.closest('#ovStop')){ shut(); if (location.hash === '#/mock/' + id) A.route(); else location.hash = '#/mock/' + id; } };
   setTimeout(() => { const b = $('#ovGo'); if (b) b.focus(); }, 40);

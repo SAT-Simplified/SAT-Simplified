@@ -228,10 +228,17 @@ function start(cfg){
   const reps = cur.items.filter(it => it.rep).length;
   if (reps && window.App) App.toast(reps === cur.items.length ? 'You\'ve done every new question in this topic, so these are repeats, oldest first.' : `${reps} of these ${reps === 1 ? 'is a repeat' : 'are repeats'}: you\'ve used up the new questions in this topic.`);
 }
+/* while a practice screen covers the page, nothing behind it can be clicked, tabbed to or pressed. Without this the Start button that opened
+   the screen keeps the keyboard, and Enter starts another set instead of checking the answer */
+function cover(on){
+  for (const q of ['.skip', '#top', '#main', '#foot', '#tabbar']){ const x = $(q); if (x) x.inert = on; }
+  const a = document.activeElement; if (on && a && a !== document.body && !$('#session').contains(a)) a.blur();
+}
 function open(){
-  const el = $('#session'); el.hidden = false; document.body.classList.add('in-session');
+  const el = $('#session'); el.hidden = false; document.body.classList.add('in-session'); cover(true);
   el.innerHTML = shell(); cur._drawn = null; cur._sec = null;
   bind(); X().hooks.open(); draw(); saveLive();
+  const d = $('.ss', el); d.tabIndex = -1; d.focus({ preventScroll: true });
   clearInterval(tick); tick = setInterval(onTick, 250);
 }
 /* ---- saving and resuming ---- */
@@ -574,7 +581,7 @@ function endNow(){
 }
 function close(keep){
   clearInterval(tick); tick = null; document.onkeydown = null; X().hooks.close();
-  const el = $('#session'); el.hidden = true; el.innerHTML = ''; document.body.classList.remove('in-session');
+  const el = $('#session'); el.hidden = true; el.innerHTML = ''; document.body.classList.remove('in-session'); cover(false); $('#main').focus({ preventScroll: true });
   const id = cur && cur.id; cur = null; if (!keep && id) St.live.drop(id);
 }
 function finish(timeUp){
@@ -600,5 +607,5 @@ function guardBack(){
 
 /* what the More menu and Help need to know about the open set */
 const info = () => cur ? { section: cur.section, limit: cur.limit, i: cur.i, n: cur.cfg.total || cur.items.length, kind: cur.kind, mode: cur.mode, hlOn: cur.hlOn } : {};
-window.Session = { info, start, saves, savedSet, answeredOf, resume, finishSaved, startAgain, tidy, resumers, guardBack, DESMOS, pick, comebacks, comebacksDue, twinsOf, genFrom, openMisses, twinFor, rwModule, mathModule, checkSPR, isRight, poolIds, genMath, stock, mmss, shuffle, get active(){ return !!cur; } };
+window.Session = { info, cover, start, saves, savedSet, answeredOf, resume, finishSaved, startAgain, tidy, resumers, guardBack, DESMOS, pick, comebacks, comebacksDue, twinsOf, genFrom, openMisses, twinFor, rwModule, mathModule, checkSPR, isRight, poolIds, genMath, stock, mmss, shuffle, get active(){ return !!cur; } };
 })();
