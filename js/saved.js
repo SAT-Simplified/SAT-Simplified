@@ -53,7 +53,7 @@ function section(shown){
 /* one line at the top of the other pages */
 const hidden = new Set();
 function bar(name, id){
-  if (['today', 'practice', 'calendar', 'results'].includes(name)) return '';
+  if (['today', 'practice', 'calendar', 'results', 'lesson'].includes(name) || (name === 'words' && window.App2.wmOn())) return '';      // and not on top of a lesson or a round that's going on
   const L = list().filter(x => !hidden.has(x.id) && !(name === 'check' && x.kind === 'check') && !(name === 'mock' && x.mock === id) && !(name === 'words' && x.kind === 'words') && !(name === 'lesson' && x.les === id)); if (!L.length) return '';
   const x = L[0];
   return `<div class="livebar"><div><b>Unfinished: ${esc(x.title)}</b><span>${x.done} of ${x.total} ${x.word}${x.left != null ? ` · ${mmss(x.left)} left` : ''}</span></div><button class="btn sm pri" data-act="svgo" data-id="${esc(x.id)}">Continue</button><a class="lnk" href="#/practice?open=unfinished">${L.length > 1 ? `See all ${L.length}` : 'More options'}</a><button class="x" data-act="svhide" aria-label="Hide this for now" title="Hide this for now">✕</button></div>`;

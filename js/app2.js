@@ -632,5 +632,5 @@ document.addEventListener('input', e => {
   const m2 = e.target.closest('[data-mf2]'); if (m2){ const id = m2.closest('[data-man]').dataset.man; const m = St.state.manual.find(x => x.id === id); if (m){ if (m2.dataset.mf2 === 'k'){ const k = m2.value; m.k = k === 'SEC' ? 'Boundaries' : k; m.k2 = k === 'SEC' ? 'Form, Structure, and Sense' : undefined; m.skill = St.missName(m); if (window.Adapt) window.Adapt.invalidate(); } else m[m2.dataset.mf2] = m2.value; St.save(); } }
 });
 
-window.App2 = { wmOpen, wmOver, prefillDraft, setAutoWM: n => { autoWM = n; }, act, copyAI, progressCode, aiText, makeProgressCode, backupNag, confirmRestore };
+window.App2 = { wmOn: () => !!(wm && !wm.done), wmOpen, wmOver, prefillDraft, setAutoWM: n => { autoWM = n; }, act, copyAI, progressCode, aiText, makeProgressCode, backupNag, confirmRestore };
 })();

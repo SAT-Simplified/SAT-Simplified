@@ -53,7 +53,7 @@ function build(){
     const doc = dp.parseFromString(`<div>${html}</div>`, 'text/html');
     doc.querySelectorAll('h2, h3, details > summary').forEach(h => {
       const box = h.tagName === 'SUMMARY' ? h.parentElement : null;
-      if (box && /^(pb-|gl-)/.test(box.id || '')) return;            // strategy cards and grammar rules are indexed on their own
+      if (box && (/^(pb-|gl-)/.test(box.id || '') || (C.FAQ || []).some(x => x[0] === h.textContent.trim()))) return;            // strategy cards, grammar rules and FAQ answers are indexed on their own
       // a summary can hold a number, a title and a tag: use the first piece that isn't just a number
       const pieces = Array.from(h.childNodes).map(n => n.textContent.trim().replace(/\s+/g, ' ')).filter(Boolean);
       const title2 = (h.tagName === 'SUMMARY' ? (pieces.find(x => !/^\d+$/.test(x)) || '') : h.textContent.trim().replace(/\s+/g, ' '));
@@ -121,7 +121,7 @@ function open(prefill){
     });
   }
   box.hidden = false; document.body.classList.add('noscroll');
-  const inp = box.querySelector('#sq'); inp.value = prefill || ''; sel = 0; render(inp.value); setTimeout(() => inp.focus(), 20);
+  const inp = box.querySelector('#sq'); inp.value = prefill || ''; sel = 0; render(inp.value); inp.focus(); setTimeout(() => inp.focus(), 20);
   if (!words) St.loadWords().then(w => { words = (w && w.words) || []; if (!box.hidden) render(inp.value); }).catch(() => { words = []; });
 }
 function close(){
