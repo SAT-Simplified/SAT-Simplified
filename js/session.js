@@ -10,6 +10,12 @@ const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--){ co
 
 /* ============ picking questions ============ */
 const unseen = id => !St.state.seen[id];
+/* questions waiting in an unfinished set aren't handed out again in a new one */
+let heldIds = new Set();
+const holdNow = () => { heldIds = new Set(); for (const o of saves()) for (const it of o.items || []) heldIds.add(it.qid); };
+const free = id => unseen(id) && !heldIds.has(id);
+/* new questions first; ones waiting in an unfinished set only when nothing else is left */
+const freshOf = ids => { const a = ids.filter(unseen), b = a.filter(id => !heldIds.has(id)); return b.length ? b : a; };
 function poolIds(section, key){
   const B = St.DATA.bank;
   if (section === 'RW'){
@@ -44,11 +50,12 @@ function reportLink(qid){
   if (!f) return u;
   return u + (u.includes('?') ? '&' : '?') + 'usp=pp_url&' + encodeURIComponent(f) + '=' + encodeURIComponent(qid);
 }
-function pick(section, key, n, opts = {}){
+function pick(section, key, n, opts = {}){ holdNow(); return pick1(section, key, n, opts); }
+function pick1(section, key, n, opts = {}){
   // several topics at once ("Algebra+Geometry and Trigonometry"): split the count evenly, keep test order
   if (key && key.includes('+')){
     const keys = key.split('+').filter(Boolean), out = [], used = new Set();
-    keys.forEach((k, i) => { const share = Math.floor(n / keys.length) + (i < n % keys.length ? 1 : 0); for (const it of pick(section, k, share, opts)) if (!used.has(it.qid)){ used.add(it.qid); out.push(it); } });
+    keys.forEach((k, i) => { const share = Math.floor(n / keys.length) + (i < n % keys.length ? 1 : 0); for (const it of pick1(section, k, share, opts)) if (!used.has(it.qid)){ used.add(it.qid); out.push(it); } });
     if (section === 'RW') out.sort((a, b) => { const A = St.q(a.qid), B = St.q(b.qid); return St.RW_ORDER.indexOf(St.statKey(A)) - St.RW_ORDER.indexOf(St.statKey(B)) || (A.t || 3) - (B.t || 3); });
     return section === 'Math' ? shuffle(out) : out;
   }
@@ -56,21 +63,22 @@ function pick(section, key, n, opts = {}){
   if (key === 'saved') return Object.keys(St.state.saved).filter(id => { const qq = St.q(id); return qq && qq.s === section; }).slice(0, n).map(id => ({ qid: id }));
   if (key === 'weak'){
     const w = (window.Adapt ? window.Adapt.turn(section, 0) : St.weakest(section, 2)).map(x => x.k);
-    return pick(section, [...new Set(w)].join('+') + (w.length < 2 ? '+' : ''), n, opts);
+    return pick1(section, [...new Set(w)].join('+') + (w.length < 2 ? '+' : ''), n, opts);
   }
   // a mixed set mixes topics the way the real test does, each at the student's level for that topic
   if (!key || key === 'all') return mixed(section, n, opts);
   let ids = poolIds(section, key);
   if (section === 'Math'){
     const band = opts.anyTier || key === 'hand' || key === 'fig' ? null : bandOf(St.MATH_DOMAINS.includes(key) ? key : (window.Adapt ? window.Adapt.top('Math', 1)[0].k : 'Algebra'));
-    const hand = shuffle(ids.filter(unseen).filter(id => !band || ((St.q(id).t || 3) >= band[0] && (St.q(id).t || 3) <= band[1])));
+    const hand = shuffle(freshOf(ids).filter(id => !band || ((St.q(id).t || 3) >= band[0] && (St.q(id).t || 3) <= band[1])));
     const wantHand = key === 'hand' ? n : Math.min(hand.length, Math.round(n * 0.3));
     const picked = hand.slice(0, wantHand);
     const fill = key === 'hand' ? [] : genMath(n - picked.length, key, key === 'fig', band);
     return shuffle(picked.concat(fill)).slice(0, n).map(id => ({ qid: id }));
   }
-  const un = shuffle(ids.filter(unseen));
+  const all = ids.filter(unseen), un = shuffle(all.filter(id => !heldIds.has(id)));
   let fresh = opts.anyTier ? un : byBand(un);
+  if (fresh.length < n) fresh = fresh.concat(shuffle(all.filter(id => heldIds.has(id))).slice(0, n - fresh.length));
   const reps = new Set();
   if (fresh.length < n && opts.allowSeen !== false){
     // out of new ones: repeat the ones you did longest ago (never a miss that's still open: those come back as twins)
@@ -87,7 +95,7 @@ function mixed(section, n, opts){
   const cnt = {}; let x = Math.random(), acc = 0; const order = shuffle(ks);
   for (const k of order){ acc += n * (SH[k] || 1) / tot; cnt[k] = 0; while (x < acc - 1e-9){ cnt[k]++; x++; } }       // each topic gets its share of the real test, rounded fairly
   const got = Object.values(cnt).reduce((a, b) => a + b, 0); if (got < n) cnt[order[0]] += n - got;
-  const out = []; for (const k of ks) if (cnt[k]) out.push(...pick(section, k, cnt[k], opts));
+  const out = []; for (const k of ks) if (cnt[k]) out.push(...pick1(section, k, cnt[k], opts));
   if (section === 'Math') out.sort((a, b) => (St.q(a.qid).t || 3) - (St.q(b.qid).t || 3));                              // easier first, like a real math module
   return out;
 }
@@ -104,7 +112,7 @@ function twinFor(missId, taken){
     const e = St.state.manual.find(x => 'man:' + x.id === missId); if (!e) return null;
     if (e.s === 'Math' || St.MATH_DOMAINS.includes(e.k)){ const ids = genMath(1, St.MATH_DOMAINS.includes(e.k) ? e.k : undefined, false, St.MATH_DOMAINS.includes(e.k) ? bandOf(e.k) : null); return ids[0] && !taken.has(ids[0]) ? ids[0] : null; }
     const ks = e.k2 ? [e.k, e.k2] : [e.k];
-    const cands = St.DATA.bank.rw.filter(x => !taken.has(x.id) && ks.includes(St.statKey(x)) && unseen(x.id));
+    const cands = St.DATA.bank.rw.filter(x => !taken.has(x.id) && ks.includes(St.statKey(x)) && free(x.id));
     const [lo, hi] = bandOf(e.k), inB = cands.filter(x => (x.t || 3) >= lo && (x.t || 3) <= hi);
     const list = inB.length ? inB : cands.length ? cands : St.DATA.bank.rw.filter(x => !taken.has(x.id) && ks.includes(St.statKey(x)));
     return list.length ? list[Math.floor(Math.random() * list.length)].id : null;
@@ -113,7 +121,7 @@ function twinFor(missId, taken){
   if (m.gen){ const tid = missId.split(':')[0]; for (let i = 0; i < 20; i++){ const g = S.GEN.make(tid, 1 + Math.floor(Math.random() * 2e9)); if (g && !taken.has(g.id)){ const qq = St.fromGen(g); St.byId[qq.id] = qq; return qq.id; } } return null; }
   if (m.s === 'Math'){ const ids = genMath(1, m.d); return ids[0] || null; }
   const key = St.statKey(m);
-  const cands = St.DATA.bank.rw.filter(x => x.id !== missId && !taken.has(x.id) && St.statKey(x) === key && unseen(x.id));
+  const cands = St.DATA.bank.rw.filter(x => x.id !== missId && !taken.has(x.id) && St.statKey(x) === key && free(x.id));
   const sameConcept = m.cn ? cands.filter(x => x.cn === m.cn) : [];
   const pool = sameConcept.length ? sameConcept : cands.filter(x => Math.abs((x.t || 3) - (m.t || 3)) <= 1);
   const list = pool.length ? pool : cands;
@@ -126,6 +134,7 @@ function openMisses(section){
 /* Spacing: the first twin comes the day after the miss, the second at least 3 days after the first one you get right.
    opts.now: include misses that aren't due yet (when a student asks for twins right away). */
 function comebacks(section, n, opts = {}){
+  holdNow();
   const open = openMisses(section), byDate = (a, b) => String(b[1].last).localeCompare(String(a[1].last));
   const due = open.filter(([, m]) => St.twinInfo(m).due).sort(byDate);
   const early = opts.now ? open.filter(([, m]) => !St.twinInfo(m).due).sort(byDate) : [];
@@ -145,6 +154,7 @@ function genFrom(ids, n){
 }
 /* twins of one miss (from its row in the mistake log) */
 function twinsOf(missId, n){
+  holdNow();
   const taken = new Set(), out = [];
   for (let i = 0; i < n * 3 && out.length < n; i++){ const t = twinFor(missId, taken); if (t && !taken.has(t)){ taken.add(t); out.push({ qid: t, twinOf: missId }); } }
   return out;
@@ -154,22 +164,24 @@ const RW_SLOTS = [['Words in Context',4],['Text Structure and Purpose',3],['Cros
 /* Module 1 of a real test mixes difficulties; these mix the band that fits the student, so a beginner isn't handed a wall of hard ones. */
 /* tiers: fixed question tiers instead of the student's own band (the easier second module of a practice test) */
 function rwModule(tiers){
+  holdNow();
   const out = [];
   for (const [k, n] of RW_SLOTS){
     const all = St.DATA.bank.rw.filter(q => St.statKey(q) === k).map(q => q.id);
     // an easier second module still mixes: some easy, mostly medium, a few hard
     const mix = ids => { const pool = ids.slice(), got = []; for (let j = 0; j < n && pool.length; j++){ const want = [2, 1, 2, 3][(out.length + j) % 4]; pool.sort((a, b) => Math.abs((St.q(a).t || 3) - want) - Math.abs((St.q(b).t || 3) - want)); got.push(pool.shift()); } return got; };
-    const un = tiers ? mix(shuffle(all.filter(unseen))) : byBand(shuffle(all.filter(unseen))), old = all.filter(id => !unseen(id)).sort((a, b) => String(St.state.seen[a].last).localeCompare(String(St.state.seen[b].last)));
+    const nu = shuffle(all.filter(free)).concat(all.filter(id => unseen(id) && heldIds.has(id))), un = tiers ? mix(nu.slice(0, Math.max(n, nu.filter(free).length))) : byBand(nu.filter(free)).concat(nu.filter(id => heldIds.has(id))), old = all.filter(id => !unseen(id)).sort((a, b) => String(St.state.seen[a].last).localeCompare(String(St.state.seen[b].last)));
     out.push(...un.slice(0, n).map(id => ({ qid: id })).concat(old.slice(0, Math.max(0, n - un.length)).map(id => ({ qid: id, rep: true }))).sort((a, b) => (St.q(a.qid).t || 3) - (St.q(b.qid).t || 3)));
   }
   return out;
 }
 function mathModule(tiers){
+  holdNow();
   const slots = [['Algebra',8],['Advanced Math',7],['Problem-Solving and Data Analysis',4],['Geometry and Trigonometry',3]];
   let all = [];
   for (const [d, n] of slots){
     const band = tiers || bandOf(d), fits = q => (q.t || 3) >= band[0] && (q.t || 3) <= band[1];
-    const hand = shuffle(St.DATA.bank.math.filter(q => St.statKey(q) === d && unseen(q.id) && fits(q))).slice(0, Math.floor(n * .35)).map(q => q.id);
+    const hand = shuffle(St.DATA.bank.math.filter(q => St.statKey(q) === d && free(q.id) && fits(q))).slice(0, Math.floor(n * .35)).map(q => q.id);
     all = all.concat(hand, genMath(n - hand.length, d, false, band));
   }
   all.sort((a, b) => (St.q(a).t || 3) - (St.q(b).t || 3));
@@ -195,18 +207,19 @@ function checkSPR(input, keys){
 const isRight = (qq, choice) => qq.c ? choice === qq.a : checkSPR(choice, qq.a);
 
 /* ============ the session screen ============ */
-/* A session in progress is saved in this browser after every answer (key LIVE), so a refresh, a crash or a closed
-   tab never loses work. App registers how to rebuild special sessions (mock modules, the starting check). */
-const LIVE = 'satsimplified.live';
+/* A session in progress is saved in this browser after every answer, under its own key (St.live), so a refresh, a crash, a closed tab
+   or starting something else never loses work. Each one remembers the plan task it came from (o.task) and how to make a new set like it
+   (o.spec, the launch code). App registers how to rebuild special sessions (mock modules, the starting check) in resumers. */
 const resumers = {};
 let cur = null, tick = null;
+const newId = () => 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
 function newItem(x){ const qq = St.q(x.qid); return { qid: x.qid, twinOf: x.twinOf, rep: x.rep || undefined, choice: null, ok: null, sec: 0, marked: false, struck: {}, checked: false, statKey: St.statKey(qq) }; }
 function start(cfg){
   const items = (cfg.items || []).map(x => typeof x === 'string' ? { qid: x } : x).filter(x => St.q(x.qid));
   if (!items.length){ window.App && App.toast('No questions left in that pool. Try another topic or allow seen questions.'); return; }
   cur = {
-    cfg, title: cfg.title || 'Practice', section: cfg.section || St.q(items[0].qid).s, kind: cfg.kind || 'gym',
+    id: newId(), planned: items.length, cfg, title: cfg.title || 'Practice', section: cfg.section || St.q(items[0].qid).s, kind: cfg.kind || 'gym',
     mode: cfg.mode || 'check', i: 0, paused: false, reading: false, hideClock: false, elim: false, hlOn: false,
     items: items.map(newItem), limit: cfg.limitSec ? St.withTime(cfg.section, cfg.limitSec / 60) * 60 : null, used: 0, last: Date.now(), away: 0, hash: location.hash
   };
@@ -223,32 +236,45 @@ function open(){
 }
 /* ---- saving and resuming ---- */
 function saveLive(){
-  if (!cur || cur.review === 'done') return;
-  const c = cur.cfg;
-  try { localStorage.setItem(LIVE, JSON.stringify({ v: 1, at: new Date().toISOString(), title: cur.title, section: cur.section, kind: cur.kind, mode: cur.mode, limit: cur.limit, used: Math.round(cur.used * 10) / 10, i: cur.i, review: !!cur.review,
-    extra: c.extra, resume: c.resume, total: c.total, task: window.App && App.peekTask ? App.peekTask() : null, items: cur.items })); } catch(e){}
-  cur._saved = Date.now();
+  if (!cur || cur.review === 'done') return false;
+  const c = cur.cfg; cur._saved = Date.now();
+  return cur.ok = St.live.put({ id: cur.id, v: 2, at: new Date().toISOString(), title: cur.title, section: cur.section, kind: cur.kind, mode: cur.mode, limit: cur.limit, used: Math.round(cur.used * 10) / 10, i: cur.i, review: !!cur.review,
+    extra: c.extra, resume: c.resume, total: c.total, spec: c.spec, planned: cur.planned, task: window.App && App.peekTask ? App.peekTask() : null, items: cur.items });
 }
-function live(){
-  try { const o = JSON.parse(localStorage.getItem(LIVE) || 'null');
-    if (!o || o.v !== 1 || !Array.isArray(o.items) || !o.items.length) return null;
-    if (Date.now() - new Date(o.at).getTime() > 14 * 864e5 || (o.resume && !resumers[o.resume.type])) return null;
-    if (!o.items.some(it => (it.choice != null && it.choice !== '') || it.dk) && !o.resume) return null;   // nothing answered yet: nothing to save
-    return o.items.every(it => St.q(it.qid)) ? o : null;
-  } catch(e){ return null; }
+const answeredOf = o => (o.items || []).filter(it => (it.choice != null && it.choice !== '') || it.dk).length;
+/* can this saved set still be opened? Sets with nothing answered yet have nothing to save (a full test's module does: its clock) */
+function valid(o){
+  if (!o || !Array.isArray(o.items) || !o.items.length) return false;
+  if (o.resume && (!resumers[o.resume.type] || !resumers[o.resume.type](o))) return false;
+  if (!answeredOf(o) && o.kind !== 'mock') return false;
+  return o.items.every(it => St.q(it.qid));
 }
-function dropLive(){ try { localStorage.removeItem(LIVE); } catch(e){} }
+/* every unfinished practice set, newest first (Word Match rounds and lessons keep their own: o.type) */
+const saves = () => St.DATA.bank ? St.live.all().filter(o => !o.type && valid(o)) : [];
+const savedSet = id => { const o = St.live.get(id); return o && !o.type && valid(o) ? o : null; };
+/* old leftovers nobody can open any more (nothing answered, or a finished test's module): cleared when the site opens, a day later */
+function tidy(){ for (const o of St.live.all()) if (!o.type && !valid(o) && Date.now() - new Date(o.at || 0).getTime() > 864e5) St.live.drop(o.id); St.live.trim(); }
 function restore(o){
   const extraCfg = o.resume ? resumers[o.resume.type](o) : {};
-  if (!extraCfg) { dropLive(); return false; }
-  const cfg = Object.assign({ title: o.title, section: o.section, kind: o.kind, mode: o.mode, limitSec: o.limit, extra: o.extra, resume: o.resume, total: o.total }, extraCfg);
-  cur = { cfg, title: o.title, section: o.section, kind: o.kind, mode: o.mode, i: Math.min(o.i || 0, o.items.length - 1), paused: false, reading: false, hideClock: false, elim: false, hlOn: false, wide: '',
+  if (!extraCfg) { St.live.drop(o.id); return false; }
+  const cfg = Object.assign({ title: o.title, section: o.section, kind: o.kind, mode: o.mode, limitSec: o.limit, extra: o.extra, resume: o.resume, total: o.total, spec: o.spec }, extraCfg);
+  cur = { id: o.id === 'old' ? newId() : o.id, planned: o.planned || o.items.length, cfg, title: o.title, section: o.section, kind: o.kind, mode: o.mode, i: Math.min(o.i || 0, o.items.length - 1), paused: false, reading: false, hideClock: false, elim: false, hlOn: false, wide: '',
     items: o.items, limit: o.limit, used: o.used || 0, last: Date.now(), away: 0, hash: location.hash, review: !!o.review && !cfg.next };
-  if (o.task && window.App && App.setTask) App.setTask(o.task);
+  if (o.id === 'old') St.live.drop('old');                                               // from the single slot older versions used to its own key
+  if (window.App && App.setTask) App.setTask(o.task ? Object.assign({}, o.task, { at: Date.now() }) : null);
   return true;
 }
-function resume(){ const o = live(); if (!o || !restore(o)) return false; open(); return true; }
-function finishLive(){ const o = live(); if (!o || !restore(o)) return false; endNow(); return true; }
+/* task: the plan task it's being continued from, when that isn't the one it was started from (a catch-up, for example) */
+function resume(id, task){ const o = savedSet(id); if (!o) return false; if (task) o.task = task; if (!restore(o)) return false; open(); return true; }
+function finishSaved(id){ const o = savedSet(id); if (!o || !restore(o)) return false; endNow(); return true; }
+/* the same questions again with a clean slate and a full clock */
+function startAgain(id){
+  const o = savedSet(id); if (!o) return false;
+  if (window.App && App.setTask) App.setTask(o.task ? Object.assign({}, o.task, { at: Date.now() }) : null);
+  St.live.drop(id);
+  start({ title: o.title, section: o.section, kind: o.kind, mode: o.mode, extra: o.extra, spec: o.spec, limitSec: o.kind === 'module' ? (o.section === 'RW' ? 32 : 35) * 60 : undefined, items: o.items.map(it => ({ qid: it.qid, twinOf: it.twinOf, rep: it.rep })) });
+  return true;
+}
 
 const X = () => window.Access;      // accommodations and test tools (js/access.js)
 const plainSec = s => s === 'Math' ? 'Math' : 'Reading and Writing';
@@ -451,12 +477,12 @@ function bind(){
     if (X().key(e, keyApi)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const tg = e.target, el = tg.closest ? tg.closest('button,a,summary') : null;
-    if (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT'){ if (e.key === 'Enter' && tg.id === 'sprIn') next(); return; }
+    if (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT'){ if (e.key === 'Enter' && tg.id === 'sprIn'){ e.preventDefault(); next(); } return; }
     if (e.key === 'Enter'){
       if (tg.tagName === 'MARK') return X().openNote(tg, saveHL);
       if (el && el.dataset.ch && el.getAttribute('aria-checked') === 'true'){ e.preventDefault(); return next(); }   // Enter again on the picked answer moves on
       if (el) return;                                                                                                // any other focused button does its own job, and only that
-      return next();
+      e.preventDefault(); return next();                                                                             // or the same keypress would also press the Next button that gets the focus, and skip the explanation
     }
     if (e.key === 'Escape'){ const m = $('#ssMore'); if (m && !m.hidden){ m.hidden = true; const b = $('[data-act=moretools]'); if (b){ b.setAttribute('aria-expanded', 'false'); b.focus({ preventScroll: true }); } return; } X().closeNote(); return toggleGrid(false); }
     if (cur.review){ if (e.key === 'ArrowLeft') go(cur.items.length - 1); return; }
@@ -527,14 +553,15 @@ function next(){
 }
 function askExit(){
   if (!cur) return;
-  const answered = cur.items.filter(it => (it.choice != null && it.choice !== '') || it.dk).length, test = !!cur.cfg.resume;
-  App.modal('Leave this session?', `<p>${answered ? `You've answered <b>${answered}</b>. ${cur.limit ? 'Your answers and the clock are saved.' : 'Your answers are saved.'}` : 'You haven\'t answered anything yet.'}</p>
+  const answered = answeredOf(cur), test = !!cur.cfg.resume, keep = answered || cur.kind === 'mock', tot = cur.cfg.total || cur.items.length, task = window.App && App.peekTask ? App.peekTask() : null;
+  const where = cur.kind === 'mock' ? 'the practice test\'s page and on <b>Practice</b>' : task ? '<b>Today</b> (the task will say Continue) and on <b>Practice</b>' : '<b>Practice</b> and <b>Today</b>, under Unfinished';
+  App.modal('Leave this session?', `<p>${answered ? `You've answered <b>${answered} of ${tot}</b>. ${cur.limit ? 'Your answers and the clock are saved.' : 'Your answers are saved.'}` : 'You haven\'t answered anything yet.'}</p>
     <div class="choice-cards"><button class="cc" data-m="stay"><b>Keep going</b></button>
-    ${answered || test ? `<button class="cc" data-m="later"><b>Finish later</b><small>Closes this now. A "Continue" button waits for you at the top of the site.</small></button>` : ''}
-    ${answered && !test ? `<button class="cc" data-m="end"><b>End now and see results</b><small>Only the questions you answered count.</small></button>` : ''}
-    ${!answered && !test ? '<button class="cc" data-m="quit"><b>Leave</b><small>Nothing will be saved.</small></button>' : ''}</div>`, m => {
+    ${keep ? `<button class="cc" data-m="later"><b>Save and exit</b><small>Come back any time, even another day. It waits for you on ${where}.</small></button>` : ''}
+    ${answered && !test ? `<button class="cc" data-m="end"><b>End now and see results</b><small>Only the ${answered === 1 ? 'question' : answered + ' questions'} you answered count${answered === 1 ? 's' : ''}. The rest are dropped.</small></button>` : ''}
+    ${!keep ? '<button class="cc" data-m="quit"><b>Leave</b><small>There\'s nothing to save yet.</small></button>' : ''}</div>`, m => {
       if (!cur) return;
-      if (m === 'later'){ saveLive(); close(true); App.route(); App.toast('Saved. Press Continue when you\'re ready.'); }
+      if (m === 'later'){ const ok = saveLive(), mock = cur.kind === 'mock'; close(true); App.route(); App.toast(!ok ? 'Your browser didn\'t let the site save this. Private windows and full storage often do that.' : mock ? 'Saved. Press Continue when you\'re ready.' : task ? 'Saved. This task now says Continue.' : 'Saved. It\'s under Unfinished on Practice and Today.'); }
       else if (m === 'end') endNow();
       else if (m === 'quit') { close(); App.route(); }
     });
@@ -543,24 +570,26 @@ function askExit(){
 function endNow(){
   cur.items = cur.items.filter(it => (it.choice != null && it.choice !== '') || it.dk);
   if (!cur.items.length){ close(); return App.route(); }
-  finish(false, true);
+  finish(false);
 }
 function close(keep){
   clearInterval(tick); tick = null; document.onkeydown = null; X().hooks.close();
   const el = $('#session'); el.hidden = true; el.innerHTML = ''; document.body.classList.remove('in-session');
-  cur = null; if (!keep) dropLive();
+  const id = cur && cur.id; cur = null; if (!keep && id) St.live.drop(id);
 }
 function finish(timeUp){
   if (!cur || cur.review === 'done') return;
   for (const it of cur.items){ if (it.choice === '') it.choice = null; if (it.ok == null) it.ok = it.choice != null ? isRight(St.q(it.qid), it.choice) : false; delete it.hl; delete it.hlq; delete it._nudged; }
   const att = St.record({ kind: cur.kind, title: cur.title, section: cur.cfg.section === 'Both' ? 'Both' : cur.section, mode: cur.mode, items: cur.items, totalSec: cur.used, extra: cur.cfg.extra, timeUp: !!timeUp });
   cur.review = 'done';
-  const cfg = cur.cfg, items = cur.items, used = cur.used, title = cur.title, limit = cur.limit;
+  const cfg = cur.cfg, items = cur.items, used = cur.used, title = cur.title, limit = cur.limit, planned = cur.planned;
   close();
   if (cfg.onDone){ cfg.onDone(att, { items, timeUp, used, limit }); return; }
-  App.showResults(att, { items, timeUp, used, title, cfg });
+  App.showResults(att, { items, timeUp, used, title, cfg, planned });
 }
 window.addEventListener('pagehide', () => saveLive());
+/* the same set was finished or deleted in another tab: close it here too, instead of bringing it back */
+window.addEventListener('live-sync', e => { const d = e.detail; if (!cur || cur.review === 'done' || !d.gone || (d.key !== null && d.key !== St.live.key(cur.id))) return; close(true); App.route(); App.toast('This set was finished or deleted in another tab.'); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveLive(); });
 /* the browser's Back button during a session: stay on the question and ask what to do */
 function guardBack(){
@@ -571,5 +600,5 @@ function guardBack(){
 
 /* what the More menu and Help need to know about the open set */
 const info = () => cur ? { section: cur.section, limit: cur.limit, i: cur.i, n: cur.cfg.total || cur.items.length, kind: cur.kind, mode: cur.mode, hlOn: cur.hlOn } : {};
-window.Session = { info, start, live, resume, finishLive, dropLive, resumers, guardBack, DESMOS, pick, comebacks, comebacksDue, twinsOf, genFrom, openMisses, twinFor, rwModule, mathModule, checkSPR, isRight, poolIds, genMath, stock, mmss, shuffle, get active(){ return !!cur; } };
+window.Session = { info, start, saves, savedSet, answeredOf, resume, finishSaved, startAgain, tidy, resumers, guardBack, DESMOS, pick, comebacks, comebacksDue, twinsOf, genFrom, openMisses, twinFor, rwModule, mathModule, checkSPR, isRight, poolIds, genMath, stock, mmss, shuffle, get active(){ return !!cur; } };
 })();

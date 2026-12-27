@@ -21,6 +21,8 @@ const PAGES = [
   ['#/words', 'Words (vocabulary)', 'Word Match, flashcards and word parts for Words in Context questions.', 'words vocabulary vocab flashcards word match definitions dictionary'],
   ['#/mistakes', 'Mistake log', 'Every question you missed, why, and twins to fix it.', 'mistakes mistake log errors misses wrong answers review comebacks error log'],
   ['#/scores', 'Scores', 'Log your practice test and real SAT scores and see your trend.', 'scores score log add score results practice test score real score chart trend my scores'],
+  ['#/decide', 'Decide: keep your score or retake?', 'Your realistic odds of a higher score, your colleges, the dates that still fit, and your decision.', 'decide decision retake again keep score stop stop score superscore odds chance colleges percentile common data set second time enough good score done with the sat'],
+  ['#/practice?open=unfinished', 'Unfinished sets', 'Everything you started and saved: continue it or start over.', 'unfinished continue resume save saved exit finish later restart start over in progress where is my set'],
   ['#/progress', 'Progress', 'Accuracy by skill, time per question, and what your data says.', 'progress stats statistics accuracy pace speed time insights'],
   ['#/links', 'Official SAT links', 'Bluebook, My Practice, registration, your real scores: every College Board page you need.', 'official college board links bluebook my practice student score reports register registration score release fee waiver accommodations'],
   ['#/tutor', 'Tutor tools', 'For tutors: plan links for students and reading a student\'s progress code.', 'tutor tutoring teacher student plan link progress code assignment'],
@@ -100,8 +102,9 @@ function snippet(e, q){
   return esc(s + (d.length > s.length && !s.endsWith('…') ? '…' : '')).replace(new RegExp('(' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<mark>$1</mark>');
 }
 
-let sel = 0, results = [];
+let sel = 0, results = [], back = null;                                                                        // back: what had the focus before the search opened
 function open(prefill){
+  if (document.activeElement && document.activeElement.id !== 'sq') back = document.activeElement;
   let box = document.getElementById('searchBox');
   if (!box){
     box = document.createElement('div'); box.id = 'searchBox'; box.className = 'sbox'; box.hidden = true;
@@ -121,7 +124,12 @@ function open(prefill){
   const inp = box.querySelector('#sq'); inp.value = prefill || ''; sel = 0; render(inp.value); setTimeout(() => inp.focus(), 20);
   if (!words) St.loadWords().then(w => { words = (w && w.words) || []; if (!box.hidden) render(inp.value); }).catch(() => { words = []; });
 }
-function close(){ const box = document.getElementById('searchBox'); if (box) box.hidden = true; document.body.classList.remove('noscroll'); }
+function close(){
+  const box = document.getElementById('searchBox'), inp = document.getElementById('sq'); if (box) box.hidden = true; document.body.classList.remove('noscroll');
+  if (inp) inp.blur();
+  if (back && back.isConnected && back !== document.body) back.focus({ preventScroll: true });
+  back = null;
+}
 function render(q, keepScroll){
   const out = document.getElementById('sres'); if (!out) return;
   if (!q.trim()){

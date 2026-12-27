@@ -20,12 +20,15 @@ function toast(msg, undo){
 }
 function modal(title, html, onPick){
   const m = $('#modal'); m.hidden = false; $('#toast').classList.remove('on', 'act');
-  m.innerHTML = `<div class="md-back" data-m="close"></div><div class="md" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="md-h"><h2>${esc(title)}</h2><button class="x" data-m="close" aria-label="Close">✕</button></div><div class="md-b">${html}</div></div>`;
+  m.innerHTML = `<div class="md-back" data-m="close"></div><div class="md" tabindex="-1" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="md-h"><h2>${esc(title)}</h2><button class="x" data-m="close" aria-label="Close">✕</button></div><div class="md-b">${html}</div></div>`;
   m.onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; const v = b.dataset.m;
     const vals = {}; m.querySelectorAll('input[id],select[id],textarea[id]').forEach(el => { vals[el.id] = el.type === 'checkbox' ? el.checked : el.value; });
     shut(); if (v !== 'close' && onPick) onPick(v, vals); };
-  const back = document.activeElement, shut = () => { m.hidden = true; m.innerHTML = ''; m.onkeydown = null; if (back && back.isConnected && back.focus) back.focus({ preventScroll: true }); };
-  m.onkeydown = e => { if (e.key === 'Escape'){ e.stopPropagation(); shut(); }
+  const back = document.activeElement, shut = () => { m.hidden = true; m.innerHTML = ''; m.onkeydown = null; document.removeEventListener('keydown', esc_, true); if (back && back.isConnected && back.focus) back.focus({ preventScroll: true }); };
+  // Esc closes it wherever the focus is (clicking on the text inside takes the focus off the buttons)
+  const esc_ = e => { if (e.key === 'Escape'){ e.stopPropagation(); e.preventDefault(); shut(); } };
+  document.removeEventListener('keydown', modal.esc, true); modal.esc = esc_; document.addEventListener('keydown', esc_, true);
+  m.onkeydown = e => {
     if (e.key === 'Tab'){ const f = $$('button:not(:disabled),a[href],input,select,textarea,summary', m).filter(x => x.offsetParent), a = f[0], z = f[f.length - 1]; if (!a) return; if (e.shiftKey && document.activeElement === a){ e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z){ e.preventDefault(); a.focus(); } } };      // Tab stays inside the box
   const f = m.querySelector('button,input,textarea,select'); if (f) setTimeout(() => f.focus(), 30);
 }
@@ -45,14 +48,14 @@ function launch(spec){
   if (kind === 'comebacks'){ const sec = rest[0] === 'all' ? null : rest[0]; const n = +rest[1] || 10; return startComebacks(sec, n, rest[2] === 'now'); }
   if (kind === 'lesson'){ location.hash = '#/lesson/' + rest[0]; return; }
   if (kind === 'check'){ location.hash = '#/check'; return; }
-  if (kind === 'words'){ if (rest[0] === 'match' && rest[1] && window.App2) window.App2.setAutoWM(+rest[1]); location.hash = '#/words' + (rest[0] ? '?m=' + rest[0] + (rest[1] ? '&n=' + rest[1] : '') : ''); return; }
+  if (kind === 'words'){ if (rest[0] === 'match' && rest[1] && window.App2) window.App2.setAutoWM(+rest[1], spec); location.hash = '#/words' + (rest[0] ? '?m=' + rest[0] + (rest[1] ? '&n=' + rest[1] : '') : ''); return; }
   if (kind === 'log'){ location.hash = '#/log' + (rest[0] ? '?t=' + rest[0] : ''); return; }
-  if (kind === 'twins'){ const id = rest.join(':'); const items = Ss.twinsOf(id, 3); if (!items.length){ toast('No twins available for that one right now.'); return; } Ss.start({ title: 'Twins of one miss', section: St.q(items[0].qid).s, kind: 'twins', mode: 'check', items }); return; }
+  if (kind === 'twins'){ const id = rest.join(':'); const items = Ss.twinsOf(id, 3); if (!items.length){ toast('No twins available for that one right now.'); return; } Ss.start({ title: 'Twins of one miss', section: St.q(items[0].qid).s, kind: 'twins', mode: 'check', items, spec: 'twins:' + id }); return; }
   if (kind === 'grammar'){ location.hash = '#/learn/grammar?open=' + rest[0]; return; }
   if (kind === 'learn'){ const [page, anchor] = (rest[0] || '').split('#'); location.hash = '#/learn' + (page ? '/' + page : '') + (anchor ? '?open=' + anchor : ''); return; }
   if (kind === 'mistakes'){ location.hash = '#/mistakes'; return; }
   if (kind === 'share'){ location.hash = '#/share'; return; }
-  if (kind === 'gen'){ const items = Ss.genFrom((rest[0] || '').split(','), +rest[1] || 10); if (!items.length){ toast('Couldn\'t make those questions. Try again.'); return; } Ss.start({ title: 'Basics practice', section: 'Math', kind: 'gym', mode: 'check', items }); return; }
+  if (kind === 'gen'){ const items = Ss.genFrom((rest[0] || '').split(','), +rest[1] || 10); if (!items.length){ toast('Couldn\'t make those questions. Try again.'); return; } Ss.start({ title: 'Basics practice', section: 'Math', kind: 'gym', mode: 'check', items, spec: String(spec) }); return; }
   if (kind === 'scores'){ location.hash = '#/scores'; return; }
   if (kind === 'url'){ window.open(rest.join(':'), '_blank', 'noopener'); return; }
 }
@@ -70,13 +73,13 @@ function startGym(section, pool, n, mode){
   const items = Ss.pick(section, pool, n);
   if (!items.length){ toast(pool === 'saved' ? 'No saved questions yet. Tap ☆ Save after checking a question.' : pool === 'comebacks' ? 'No comebacks due. Nice.' : 'Nothing left in that pool.'); return; }
   const title = `${section === 'RW' ? 'Reading and Writing' : 'Math'} · ${poolLabel(section, pool)}`;
-  Ss.start({ title: title.charAt(0).toUpperCase() + title.slice(1), section, kind: 'gym', mode, items });
+  Ss.start({ title: title.charAt(0).toUpperCase() + title.slice(1), section, kind: 'gym', mode, items, spec: `gym:${section}:${pool || 'all'}:${n}:${mode}` });
 }
 function startComebacks(section, n, recent){
   let items = Ss.comebacks(section, n, recent ? { recent: true } : {}), early = !!recent;
   if (!items.length){ items = Ss.comebacks(section, n, { now: true }); early = true; }
   if (!items.length){ toast(Ss.openMisses().length ? 'No twins available right now. Try again tomorrow.' : 'No open misses. Comebacks appear after you miss something.'); return; }
-  Ss.start({ title: early ? 'Twins of your misses' : 'Comebacks · new twins of your misses', section: St.q(items[0].qid).s, kind: 'twins', mode: 'check', items });
+  Ss.start({ title: early ? 'Twins of your misses' : 'Comebacks · new twins of your misses', section: St.q(items[0].qid).s, kind: 'twins', mode: 'check', items, spec: `comebacks:${section || 'all'}:${n}${early ? ':now' : ''}` });
 }
 /* new questions like the ones just missed (from a results page or a test report) */
 function twinsOfThese(ids, n){
@@ -87,7 +90,7 @@ function twinsOfThese(ids, n){
 }
 function startModule(section){
   const items = section === 'RW' ? Ss.rwModule() : Ss.mathModule();
-  Ss.start({ title: section === 'RW' ? 'Reading and Writing · timed module' : 'Math · timed module', section, kind: 'module', mode: 'timed', limitSec: section === 'RW' ? 32 * 60 : 35 * 60, items });
+  Ss.start({ title: section === 'RW' ? 'Reading and Writing · timed module' : 'Math · timed module', section, kind: 'module', mode: 'timed', limitSec: section === 'RW' ? 32 * 60 : 35 * 60, items, spec: 'module:' + section });
 }
 
 /* ============ router ============ */
@@ -103,19 +106,20 @@ function refresh(){
 function route(){
   if (Ss.guardBack()) return;
   if (window.Adapt) window.Adapt.invalidate();
+  window.Saved.forget();
   const h = decodeURI(location.hash.slice(1) || '/');
   const [path, qs] = h.split('?');
   const parts = path.split('/').filter(Boolean);
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
   const name = parts[0] || 'home';
   const fn = ROUTES[name] || ROUTES.home;
-  $$('[data-nav]').forEach(a => { const inTab = !!a.closest('#tabbar'); const moreSet = ['check', 'tutor', 'me', 'about', 'links', 'start', 'calendar', 'log', 'share', 'move', 'more', 'accommodations'].concat(inTab ? ['words', 'mistakes', 'progress'] : []);
+  $$('[data-nav]').forEach(a => { const inTab = !!a.closest('#tabbar'); const moreSet = ['check', 'tutor', 'me', 'about', 'links', 'start', 'calendar', 'log', 'share', 'move', 'more', 'accommodations', 'assign'].concat(inTab ? ['words', 'mistakes', 'progress', 'decide'] : []);
     const on = a.dataset.nav === name || (name === 'lesson' && a.dataset.nav === 'learn') || (name === 'mock' && a.dataset.nav === 'practice') || (a.dataset.nav === 'more' && moreSet.includes(name)) || (name === 'results' && a.dataset.nav === 'practice');
     a.classList.toggle('on', on); if (on && a.tagName === 'A') a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   closeMore();
   document.body.classList.toggle('no-chrome', false);
   if ((name === 'today' || name === 'calendar') && !Ss.active) pendingTask = null;      // back at the list: whatever was started isn't running any more
-  try { main.innerHTML = liveBar(name) + taskBar(name) + (fn(parts.slice(1), params) || '') + C.pageFaq(name); }
+  try { main.innerHTML = window.Saved.bar(name, parts[1]) + taskBar(name) + (fn(parts.slice(1), params) || '') + C.pageFaq(name); }
   catch(e){ console.error(e); main.innerHTML = `<section class="page"><h1>Something went wrong</h1><p>${esc(e.message)}</p><p><a href="#/">Go home</a></p></section>`; }
   window.scrollTo(0, 0);
   if (params.open){ const el = document.getElementById(params.open) || document.getElementById('gl-' + params.open) || document.getElementById('pb-' + params.open); if (el){ if (el.tagName === 'DETAILS') el.open = true; setTimeout(() => { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2200); }, 60); } }
@@ -126,12 +130,6 @@ function route(){
   if (at !== counted){ counted = at; if (window.goatcounter && window.goatcounter.count) try { window.goatcounter.count({ path: at }); } catch(e){} }      // redrawing the same page isn't a new visit
   document.title = (pageTitle || SITE.SITE_NAME) + (pageTitle ? ' · ' + SITE.SITE_NAME : ' · Free Digital SAT prep');
   pageTitle = '';
-}
-/* an unfinished session: one line at the top of every page until it's continued or closed */
-function liveBar(name){
-  const o = Ss.live(); if (!o) return '';
-  const done = o.items.filter(it => (it.choice != null && it.choice !== '') || it.dk).length, tot = o.total || o.items.length, test = !!o.resume;
-  return `<div class="livebar"><div><b>Unfinished: ${esc(o.title)}</b><span>${done} of ${tot} answered${o.limit ? ` · ${mmss(Math.max(0, o.limit - o.used))} left` : ''} · saved ${ago(o.at)}</span></div><button class="btn sm pri" data-act="livego">Continue</button>${done && !test ? '<button class="btn sm ghost" data-act="liveend">See results</button>' : ''}<button class="lnk" data-act="livedrop">Discard</button></div>`;
 }
 /* reading tasks (a Learn page, the mistake log) have no finish line of their own, so they get a "Done" button that ticks the task and goes back */
 function taskBar(name){
@@ -160,7 +158,7 @@ document.addEventListener('keydown', e => {
   if (go == null) return;
   e.preventDefault(); (e.key === 'ArrowUp' && i === 0 ? b : as[Math.max(0, Math.min(as.length - 1, go))]).focus();
 });
-document.addEventListener('focusin', e => { const { m, b } = moreEls(); if (m && !m.hidden && e.target !== b && !m.contains(e.target)) closeMore(); });
+document.addEventListener('focusin', e => { if (e.target.id === 'sizeCustom') $('input[name=size][value=custom]').checked = true; const { m, b } = moreEls(); if (m && !m.hidden && e.target !== b && !m.contains(e.target)) closeMore(); });
 ROUTES.links = () => { pageTitle = 'Official SAT links'; return C.officialPage(); };
 
 /* ============ HOME ============ */
@@ -201,7 +199,7 @@ ROUTES.start = (parts, params) => {
   pageTitle = cur && !isNew ? 'Edit your plan' : 'Build your plan';
   const p = (isNew && cur ? {} : cur) || {}, prof = St.state.profile;
   const ups = C.upcomingDates();
-  const td = p.testDate || prof.testDate || ups[0] || St.ymd(St.addDays(new Date(), 60));
+  const td = (/^\d{4}-\d\d-\d\d$/.test(params.date || '') && params.date) || p.testDate || prof.testDate || ups[0] || St.ymd(St.addDays(new Date(), 60));
   const days = p.days || [0, 1, 2, 3, 4, 6];
   const bbDone = p.bbDone || [], pace = p.pace || 'build';
   const head = cur && !isNew
@@ -358,7 +356,7 @@ function pastPlans(){
 function pasteOldData(){
   return `<details class="pasteold"><summary><b>Used this site before?</b> Bring your progress and plan with you</summary>
   <p>On the device or browser you used before, open <b>My data → Copy a backup code</b>. Then paste it here. Your plan, practice history, scores, mistakes and words all come across.</p>
-  <textarea id="oldData" rows="3" placeholder="Paste your backup code here"></textarea><div class="row"><button class="btn pri" data-act="pasteold">Bring my progress over</button><a class="btn ghost" href="#/me">Use a backup file instead</a></div></details>`;
+  <textarea id="oldData" rows="3" aria-label="Your backup code" placeholder="Paste your backup code here"></textarea><div class="row"><button class="btn pri" data-act="pasteold">Bring my progress over</button><a class="btn ghost" href="#/me">Use a backup file instead</a></div></details>`;
 }
 
 /* ============ CALENDAR ============ */
@@ -420,10 +418,10 @@ function howBlock(t){
 const canArrange = t => !/^(test|pack)$/.test(P.keyType(t.key)) || /^as:/.test(t.key);      // test day and the night-before list stay where they are
 const dayWord = ds => { const n = St.daysBetween(new Date(), St.parseYmd(ds)); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : St.fmtDate(ds); };
 function taskRow(t, ds){
-  const done = !!St.state.done[t.key], skipped = !done && P.isSkipped(t.key), quiet = done || skipped;
-  const btn = t.launch ? `<button class="btn sm ${quiet ? 'ghost' : 'pri'}" data-launch="${esc(t.launch)}" data-task="${esc(t.key)}" data-tt="${esc(t.text.slice(0, 140))}" data-tm="${t.mins || 0}"${t.orig ? ` data-torig="${esc(t.orig)}"` : ''}>Start</button>` : t.ext ? `<a class="btn sm ${quiet ? 'ghost' : 'pri'}" href="${esc(t.ext)}" target="_blank" rel="noopener">Open ↗</a>` : '';
+  const done = !!St.state.done[t.key], skipped = !done && P.isSkipped(t.key), quiet = done || skipped, sv = quiet ? null : window.Saved.forTask(t);
+  const btn = sv ? '' : t.launch ? `<button class="btn sm ${quiet ? 'ghost' : 'pri'}" data-launch="${esc(t.launch)}" data-task="${esc(t.key)}" data-tt="${esc(t.text.slice(0, 140))}" data-tm="${t.mins || 0}"${t.orig ? ` data-torig="${esc(t.orig)}"` : ''}>Start</button>` : t.ext ? `<a class="btn sm ${quiet ? 'ghost' : 'pri'}" href="${esc(t.ext)}" target="_blank" rel="noopener">Open ↗</a>` : '';
   const ctl = skipped ? `<button class="lnk tmove" data-act="unskip" data-key="${esc(t.key)}" data-ds="${ds}">Undo skip</button>` : !done && canArrange(t) ? `<button class="lnk tmove" data-act="taskmenu" data-key="${esc(t.key)}" data-ds="${ds}" aria-label="Skip or move: ${esc(t.text.slice(0, 80))}">Skip or move</button>` : '';
-  return `<li class="task${done ? ' done' : ''}${skipped ? ' skipped' : ''}${t.bonus ? ' bonus' : ''}" data-key="${esc(t.key)}"><label class="tk"><input type="checkbox" data-done="${esc(t.key)}" data-t="${esc(t.text.slice(0, 140))}" data-m="${t.mins || 0}"${t.orig ? ` data-orig="${esc(t.orig)}"` : ''} ${done ? 'checked' : ''}><span>${esc(t.text)}${t.mins ? ` <small class="nowrap">${t.mins} min</small>` : ''}${t.bonus ? ' <small class="pill">bonus</small>' : ''}${skipped ? ' <small class="pill skp">skipped</small>' : ''}${t.from ? ` <small class="pill">moved from ${esc(dayWord(t.from))}</small>` : ''}</span></label>${btn}<div class="tfoot">${howBlock(t) || '<span></span>'}${ctl}</div></li>`;
+  return `<li class="task${sv ? ' saved' : ''}${done ? ' done' : ''}${skipped ? ' skipped' : ''}${t.bonus ? ' bonus' : ''}" data-key="${esc(t.key)}"><label class="tk"><input type="checkbox" data-done="${esc(t.key)}" data-t="${esc(t.text.slice(0, 140))}" data-m="${t.mins || 0}"${t.orig ? ` data-orig="${esc(t.orig)}"` : ''} ${done ? 'checked' : ''}><span>${esc(t.text)}${t.mins ? ` <small class="nowrap">${t.mins} min</small>` : ''}${t.bonus ? ' <small class="pill">bonus</small>' : ''}${skipped ? ' <small class="pill skp">skipped</small>' : ''}${t.from ? ` <small class="pill">moved from ${esc(dayWord(t.from))}</small>` : ''}</span></label>${btn}${sv ? window.Saved.strip(sv, t) : ''}<div class="tfoot">${howBlock(t) || '<span></span>'}${ctl}</div></li>`;
 }
 /* a day off hides its own tasks; anything already ticked, or moved here on purpose, still shows */
 function taskList(ts, ds){ const show = P.isDayOff(ds) ? ts.filter(t => St.state.done[t.key] || !P.isSkipped(t.key)) : ts; return show.length ? `<ul class="tasks">${show.map(t => taskRow(t, ds)).join('')}</ul>` : ''; }
@@ -512,10 +510,12 @@ function howPage(){
   const seen = !!St.state.settings.seenToday;
   if (!seen) return `<div class="howpage new"><b>New here?</b><ul>
     <li><b>Start</b> opens the task here and ticks it when you finish. <b>Open ↗</b> goes to another site, so come back and tick the box yourself.</li>
+    <li>Need to stop halfway? Press <b>Exit</b>, then <b>Save and exit</b>. The task then says <b>Continue</b>.</li>
     <li>Not sure what to do? <b>Why and how</b> has the exact steps.</li>
     <li>Can't do one? <b>Skip or move</b> it. If you just leave it, the most useful one comes back next time.</li></ul><button class="btn sm pri" data-act="seentoday">Got it</button></div>`;
   return `<details class="howpage"><summary>How this page works</summary><ul>
     <li><b>Start</b> opens the task here and ticks it when you finish (reading tasks have a <b>Done</b> button at the top). <b>Open ↗</b> goes to another site (Bluebook, the Question Bank, Khan Academy): come back and tick the box yourself.</li>
+    <li><b>Stopping halfway?</b> Press <b>Exit</b>, then <b>Save and exit</b>. The task shows how far you got, with <b>Continue</b> and <b>Start over</b>.</li>
     <li><b>Why and how</b> under each task gives the exact steps and the reason for it.</li>
     <li><b>Skip or move</b> puts a task on another day, or drops it on purpose. Busy all day? Press <b>Can't study today?</b> instead.</li>
     <li><b>Didn't get to something?</b> Just leave it unticked. The most useful one comes back on your next study day, so nothing piles up.</li>
@@ -539,7 +539,7 @@ ROUTES.today = () => {
   const stats = `<div class="stats"><div><b>${St.streak()}</b><span>day streak</span></div><div><b>${St.minutesOn(today)}</b><span>min practiced today</span></div><div><b>${tot.n ? pct(tot.r, tot.n) + '%' : '—'}</b><span>accuracy (${tot.n})</span></div><div><a href="#/mistakes"><b>${open}</b><span>open misses</span></a></div></div>`;
   if (!p && !as){
     return `<section class="page"><h1>Today</h1><div class="empty">${st.diag ? `<h2>Your check is done. One step left.</h2><p>Pick your test date and daily time, and this page fills with a short to-do list for every day.</p><a class="btn pri big" href="#/check">See my results and make my plan</a>` : `<h2>Start with the 15-minute check</h2><p>14 questions. You'll see roughly where you'd score and the three skills costing you the most points, then get a to-do list for every day until your test.</p><div class="row center"><a class="btn pri big" href="#/check">Start the check</a><a class="btn ghost big" href="#/start">I know my score: build my plan</a></div>`}</div>
-    ${tot.n || st.tests.length ? '' : pasteOldData()}
+    ${window.Saved.section()}${tot.n || st.tests.length ? '' : pasteOldData()}
     <h2>Or just practice</h2><div class="quick">${quickButtons()}</div>${tot.n ? window.Coach.block(3) + stats : ''}</section>`;
   }
   let top = '', list = '', lower = '';
@@ -549,7 +549,7 @@ ROUTES.today = () => {
     const nt = PI.fullTests.find(f => f.ymd >= today);
     const nameOf = f => f.src === 'bluebook' ? `Bluebook Practice Test ${f.bb}` : /^mock/.test(f.src) ? 'this site\'s practice test ' + f.src.slice(-1) : f.src === 'princeton' ? 'the Princeton Review free test' : 'a Question Bank test you build';
     const nextT = nt ? `Next full test: <b>${nameOf(nt)}</b>, ${nt.ymd === today ? 'today' : St.fmtDate(nt.ymd, { weekday:'short', month:'short', day:'numeric' })}` : PI.dress && PI.dress >= today ? `Next full test: <b>your dress rehearsal</b>, ${St.fmtDate(PI.dress, { weekday:'short', month:'short', day:'numeric' })}` : '';
-    top = `<p class="dayline">${left > 0 ? `<span><b class="dl-n">${left}</b> days to your SAT</span>` : left === 0 ? '<b>Test day.</b> Good luck. You\'ve done the work.' : 'Your test date has passed. <a href="#/scores">Log your score</a>, then <a href="#/start">plan the next one</a>.'}${nextT ? `<span>${nextT}</span>` : ''}</p>`;
+    top = `<p class="dayline">${left > 0 ? `<span><b class="dl-n">${left}</b> days to your SAT</span>` : left === 0 ? '<b>Test day.</b> Good luck. You\'ve done the work.' : 'Your test date has passed. <a href="#/log?t=sat">Log your score</a>, then <a href="#/decide">decide: keep it or retake</a>.'}${nextT ? `<span>${nextT}</span>` : ''}</p>`;
     const off = P.isDayOff(today), all = tasks.filter(t => !t.bonus), core = all.filter(t => st.done[t.key] || !P.isSkipped(t.key)), skipN = all.length - core.length, doneN = core.filter(t => st.done[t.key]).length, total = core.reduce((x, t) => x + (t.mins || 0), 0);
     const budget = P.budgetFor(p, today), studyDay = core.length && !core.some(t => /:(full|dress|test|pack)$/.test(t.key)), moved = movedLines(p, today);
     const opts = [20, 30, 45, 60, 90, 120, 180].concat([20, 30, 45, 60, 90, 120, 180].includes(budget) ? [] : [budget]).sort((x, y) => x - y);
@@ -564,6 +564,8 @@ ROUTES.today = () => {
     list = `${off ? dayOffBox(today) : ''}${tasks.length ? `${sum}${studyDay && !off && window.App3 ? window.App3.splitLine(tasks) : ''}${doneBox}${taskList(tasks, today)}` : off ? '' : moved ? `<div class="empty"><h2>Nothing left today</h2><p>You moved today's tasks to another day.</p>${more.replace('Keep going: add one more task', 'Do one small task anyway')}</div>` : `<div class="empty"><h2>Rest day</h2><p>Nothing to do. Rest is part of the plan, and it doesn't break your streak.</p>${Ss.comebacksDue() ? '<button class="btn sm" data-launch="comebacks:all:5">Feel like something light? 5 comebacks</button>' : ''}</div>`}${moved}`;
     lower = `${planProgressLine(p)}${window.App3 ? window.App3.onTrack(true) : ''}${window.App3 ? window.App3.levelLine() : ''}<p class="muted small"><b>${P.PHASE_NAMES[ph]}:</b> ${P.PHASE_GOALS[ph]}</p>`;
   }
+  // unfinished work that isn't one of the tasks on this page
+  const shown = new Set((p ? P.tasksFor(p, today) : []).concat(asToday).filter(t => !st.done[t.key] && !P.isSkipped(t.key)).map(t => window.Saved.forTask(t)).filter(Boolean).map(x => x.id)), unf = window.Saved.section(shown);
   const asBlock = as ? `<section class="assign"><h2>From your tutor: ${esc(as.title || 'Assignment')}</h2>${as.note ? `<p>${esc(as.note)}</p>` : ''}
     ${asToday.length ? `<ul class="tasks">${asToday.map(t => taskRow(t, today)).join('')}</ul>` : upcomingAssign(as, today)}
     ${as.prompts && as.prompts.length ? `<details><summary>AI prompts from your tutor</summary>${as.prompts.map((pr, i) => `<div class="prompt-card"><div class="pc-h"><b>Prompt ${i + 1}</b><button class="btn sm ghost" data-copytext="${esc(pr)}">Copy</button></div><p>${esc(pr)}</p></div>`).join('')}</details>` : ''}
@@ -572,7 +574,7 @@ ROUTES.today = () => {
   const urgent = window.Coach.insights().find(x => x.prio >= 88 && x.prio < 90);   // "log the test you just took" is the one thing that goes above the list
   return `<section class="page"><h1>Today <small class="muted">${St.fmtDate(today, { weekday:'long', month:'long', day:'numeric' })}</small></h1>${top}
   ${p ? missedTestCard(p) : ''}${urgent ? window.Coach.card(urgent, true) : ''}${p && !st.settings.seenToday ? howPage() : ''}${p && window.App3 ? window.App3.recapCard() : ''}
-  ${list}${asBlock}${p && st.settings.seenToday ? howPage() : ''}
+  ${list}${asBlock}${unf}${p && st.settings.seenToday ? howPage() : ''}
   ${p && window.App3 ? window.App3.regReminder(p) : ''}${window.App2.backupNag()}${week}
   <h2>How it's going</h2>${lower}${stats}
   ${window.Coach.block(4)}
@@ -600,8 +602,6 @@ ROUTES.learn = (parts) => {
 afterHooks.learn = () => {
   const si = () => { const r = +($('#siRW') || {}).value || 0, m = +($('#siM') || {}).value || 0; const o = $('#siOut'); if (o) o.textContent = 'Index: ' + Math.round((2 * r + m) / 10); };
   if ($('#siRW')){ $('#siRW').oninput = si; $('#siM').oninput = si; si(); }
-  const sf = $('#stopForm');
-  if (sf){ const upd = () => { const fd = new FormData(sf); const a = {}; for (const [k, v] of fd.entries()) a[k] = v; St.state.stop = a; St.save(); $('#stopOut').innerHTML = C.stopVerdict(a); }; sf.oninput = upd; sf.onchange = upd; upd(); }
 };
 
 /* ============ PRACTICE ============ */
@@ -619,7 +619,7 @@ ROUTES.practice = (parts, params) => {
   const openM = Ss.openMisses(pracSec).length, cb = Ss.comebacksDue(pracSec), saved = Object.keys(St.state.saved).filter(id => { const qq = St.q(id); return qq && qq.s === pracSec; }).length;
   return `<section class="page"><h1>Practice</h1>
   <p class="lede">Original questions on a test-style screen, picked to fit your level. Misses go into your mistake log and come back later as new twin questions.</p>
-  ${St.totals().n ? window.Coach.block(1) : ''}
+  ${window.Saved.section()}${St.totals().n ? window.Coach.block(1) : ''}
   <div class="seg" role="tablist"><button role="tab" class="${pracSec === 'RW' ? 'on' : ''}" data-sec="RW">Reading and Writing</button><button role="tab" class="${pracSec === 'Math' ? 'on' : ''}" data-sec="Math">Math</button></div>
   <div class="gym">
     <div class="gym-pools"><h3>1. What to practice</h3>
@@ -633,7 +633,7 @@ ROUTES.practice = (parts, params) => {
       ${pools.filter(([k]) => k !== 'all').map(([k, label, n, a]) => `<label class="pool"><input type="checkbox" name="topic" value="${esc(k)}"><span class="pl">${esc(label)}${St.COVERS[k] ? `<small>${esc(St.COVERS[k])}</small>` : ''}</span><span class="pn">${n === '∞' ? 'endless' : n + ' new'}</span>${a || ''}</label>`).join('')}
       </div>
     </div>
-    <div class="gym-opts"><h3>2. How many</h3><div class="sizes">${[5, 10, 15, 22, 27].map(n => `<label class="chip"><input type="radio" name="size" value="${n}" ${n === 10 ? 'checked' : ''}>${n}</label>`).join('')}<label class="chip"><input type="radio" name="size" value="custom">Other <input type="number" id="sizeCustom" min="1" max="100" value="20"></label></div>
+    <div class="gym-opts"><h3>2. How many</h3><div class="sizes">${[5, 10, 15, 22, 27].map(n => `<label class="chip"><input type="radio" name="size" value="${n}" ${n === 10 ? 'checked' : ''}>${n}</label>`).join('')}<label class="chip"><input type="radio" name="size" value="custom">Other <input type="number" id="sizeCustom" min="1" max="100" value="20" aria-label="How many questions"></label></div>
     <h3>3. Mode</h3><div class="modes">
       <label class="mode"><input type="radio" name="mode" value="check" checked><span><b>Check each answer</b><small>See the explanation right away. The clock stops while you read.</small></span></label>
       <label class="mode"><input type="radio" name="mode" value="test"><span><b>Test mode</b><small>No feedback until you submit.</small></span></label>
@@ -644,7 +644,7 @@ ROUTES.practice = (parts, params) => {
   <div class="quick">
     <button class="qb" data-launch="module:RW"><b>Timed Reading and Writing module</b><small>27 questions · ${St.modMin('RW')} min · test order</small></button>
     <button class="qb" data-launch="module:Math"><b>Timed math module</b><small>22 questions · ${St.modMin('Math')} min</small></button>
-    ${Object.keys(B.mocks).map(id => { const m = St.state.mocks[id]; const s = m ? (m.stage === 'done' ? `done · est. ${m.est ? m.est.total : ''}` : 'in progress') : `98 questions · ${St.customTime() ? St.testLen() : 'about 2 h 15 min'} · full score report`; return `<a class="qb" href="#/mock/${id}"><b>Full practice test ${id}</b><small>${s}</small></a>`; }).join('')}
+    ${Object.keys(B.mocks).map(id => { const m = St.state.mocks[id]; const s = m ? (m.stage === 'done' ? `done · est. ${m.est ? m.est.total : ''}` : 'in progress: continue') : `98 questions · ${St.customTime() ? St.testLen() : 'about 2 h 15 min'} · full score report`; return `<a class="qb" href="#/mock/${id}"><b>Full practice test ${id}</b><small>${s}</small></a>`; }).join('')}
   </div>
   ${window.Access.line()}
   <p class="muted">Questions start at your level and get harder as you improve. The hardest ones are at least as hard as the hardest real module, so 70% on those is a good sign. Mix in official questions from the <a href="${C.LINKS.qb}" target="_blank" rel="noopener">Question Bank</a> too.</p>
@@ -654,12 +654,14 @@ ROUTES.practice = (parts, params) => {
 /* ============ RESULTS ============ */
 let lastResults = null;
 /* a task started from Today ticks itself when the practice is mostly done (pendingTask is set near the top of this file) */
-function takePending(){ const t = pendingTask; pendingTask = null; return t && Date.now() - t.at < 4 * 3600e3 ? t : null; }
+/* for: which launch codes this ending counts for, so finishing a lesson can't tick a reading task that was opened before it */
+function takePending(what){ const t = pendingTask; pendingTask = null; return t && Date.now() - t.at < 14 * 3600e3 && !(what && t.l && !what.test(t.l)) ? t : null; }
 /* tick a task. Ticking undoes a skip, and a finished catch-up also ticks the task it stands for. */
 function setDone(key, rec, orig){ const st = St.state; st.done[key] = rec; delete st.skip[key]; if (orig && !st.done[orig]) st.done[orig] = { at: rec.at, t: String(rec.t || '').replace(/^Catch-up from \w+: /, ''), m: 0, via: key }; St.save(); }
 function unDone(key){ const st = St.state; delete st.done[key]; for (const [k, v] of Object.entries(st.done)) if (v && v.via === key) delete st.done[k]; St.save(); }
 function tickTask(t, why){ if (!t || St.state.done[t.key]) return; setDone(t.key, { at: new Date().toISOString(), t: t.t || '', m: t.m || 0, auto: true }, t.orig); toast(why || 'Nice. That task is ticked off.'); }
-function showResults(att, info){ const t = takePending(); if (t && att && att.answered >= Math.max(1, Math.ceil((att.n || 1) * 0.6))) tickTask(t); lastResults = { att, info }; const h = '#/results?id=' + att.id; if (location.hash === h) route(); else location.hash = h; }
+function showResults(att, info){ const t = takePending(/^(gym|module|comebacks|twins|gen|check)\b/); const of = Math.max(info.planned || 0, att.n || 1);
+  if (t && att && att.answered >= Math.max(1, Math.ceil(of * 0.6))) tickTask(t); else if (t && !St.state.done[t.key]) toast(`You answered ${att.answered} of ${of}, so this task stays on your list.`); lastResults = { att, info }; const h = '#/results?id=' + att.id; if (location.hash === h) route(); else location.hash = h; }
 /* a saved session as a list the review can draw */
 const itemsOf = att => att.items.map(x => ({ qid: x.q, choice: x.c, ok: x.ok, sec: x.s, statKey: x.k, twinOf: x.tw, blank: !!x.b }));
 const CAUSES = ['Vocabulary', 'Didn\'t fully get the text', 'Picked something the text doesn\'t say', 'Logic or direction', 'Grammar rule', 'Math: careless or misread', 'Math: didn\'t know the method', 'Guessed / ran out of time'];
@@ -703,7 +705,8 @@ function missForm(qid, m){
 
 /* ============ global events ============ */
 document.addEventListener('click', e => {
-  const L = e.target.closest('[data-launch]'); if (L){ e.preventDefault(); pendingTask = L.dataset.task ? { key: L.dataset.task, t: L.dataset.tt || '', m: +L.dataset.tm || 0, orig: L.dataset.torig || undefined, back: /^#\/calendar/.test(location.hash) ? location.hash : '#/today', at: Date.now() } : null; launch(L.dataset.launch); return; }
+  if (e.target.closest('a.skip')){ e.preventDefault(); main.focus(); window.scrollTo(0, 0); return; }      // "Skip to content": move there without changing the page
+  const L = e.target.closest('[data-launch]'); if (L){ e.preventDefault(); pendingTask = L.dataset.task ? { key: L.dataset.task, t: L.dataset.tt || '', m: +L.dataset.tm || 0, orig: L.dataset.torig || undefined, l: L.dataset.launch, back: /^#\/calendar/.test(location.hash) ? location.hash : '#/today', at: Date.now() } : null; launch(L.dataset.launch); return; }
   const mk = e.target.closest('[data-mock]'); if (mk){ window.Tests.mockAct(mk.dataset.mock); return; }
   const sec = e.target.closest('[data-sec]'); if (sec){ pracSec = sec.dataset.sec; route(); return; }
   const ex = e.target.closest('[data-ex]'); if (ex){ ex.classList.toggle('open'); return; }
@@ -731,7 +734,7 @@ document.addEventListener('click', e => {
     pendingTask = null;
     let pool = ($('input[name=pool]:checked') || {}).value || 'topics';
     if (pool === 'topics'){ const ks = [...document.querySelectorAll('input[name=topic]:checked')].map(x => x.value); pool = ks.length ? ks.join('+') : 'all'; }
-    let size = ($('input[name=size]:checked') || {}).value || '10'; if (size === 'custom') size = +$('#sizeCustom').value || 10;
+    let size = ($('input[name=size]:checked') || {}).value || '10'; if (size === 'custom') size = Math.round(+$('#sizeCustom').value) || 10;
     const mode = ($('input[name=mode]:checked') || {}).value || 'check';
     if (pool === 'comebacks') return startComebacks(pracSec, +size);
     startGym(pracSec, pool, Math.max(1, Math.min(100, +size)), mode);
@@ -740,9 +743,7 @@ document.addEventListener('click', e => {
     else if (a0.section !== 'RW' && a0.section !== 'Math') location.hash = '#/practice';
     else { const ks = [...new Set(a0.items.map(x => x.k))]; startGym(a0.section, ks.length > 4 ? 'all' : ks.join('+'), a0.n, a0.mode); } }
   else if (act === 'twinsthese' && lastResults){ const w = lastResults.info.items.filter(it => !it.ok).map(it => it.qid); twinsOfThese(w, Math.min(12, w.length * 2)); }
-  else if (act === 'livego'){ if (!Ss.resume()) { Ss.dropLive(); route(); } }
-  else if (act === 'liveend'){ if (!Ss.finishLive()) { Ss.dropLive(); route(); } }
-  else if (act === 'livedrop'){ modal('Discard this session?', '<p>The answers you gave in it are deleted. Everything else stays.</p><div class="row"><button class="btn danger" data-m="yes">Discard</button><button class="btn ghost" data-m="no">Keep it</button></div>', v => { if (v === 'yes'){ Ss.dropLive(); route(); } }); }
+  else if (window.Saved.act(act, a)) {}
   else if (window.Tests && window.Tests.act(act, a)) {}
   else if (window.Lessons && window.Lessons.act(act, a)) {}
   else if (act === 'topicsall' || act === 'topicsnone'){ document.querySelectorAll('input[name=topic]').forEach(x => { x.checked = act === 'topicsall'; }); const r = $('input[name=pool][value=topics]'); if (r) r.checked = true; }
@@ -767,6 +768,7 @@ document.addEventListener('click', e => {
   else if (act === 'seentoday'){ St.state.settings.seenToday = St.ymd(); St.save(); refresh(); }
   else if (act === 'keepgoing'){ const t = St.state.plan && P.moreFor(St.state.plan); if (!t) return toast('That\'s everything for today. Rest well.'); toast('Added one more task.'); route(); }
   else if (act === 'registered'){ const d = a.dataset.d; St.state.profile.registered = Object.assign({}, St.state.profile.registered, { [d]: true }); St.save(); route(); }
+  else if (window.Decide && window.Decide.act(act, a)) {}
   else if (window.App3 && window.App3.act && window.App3.act(act, a)) {}
   else if (window.App2 && window.App2.act) window.App2.act(act, a);
 });
@@ -778,6 +780,7 @@ document.addEventListener('change', e => {
   const ck = e.target.closest('[data-ck]'); if (ck){ if (ck.checked) St.state.checklist[ck.dataset.ck] = true; else delete St.state.checklist[ck.dataset.ck]; St.save(); return; }
 });
 document.addEventListener('input', e => {
+  if (e.target.id === 'sizeCustom'){ $('input[name=size][value=custom]').checked = true; return; }                  // the number arrows change it without focusing it
   const f = e.target.closest('.missform [data-f]'); if (!f) return;
   const qid = f.closest('.missform').dataset.miss; const m = St.state.miss[qid]; if (!m) return;
   m[f.dataset.f] = f.type === 'checkbox' ? f.checked : f.value; St.save();
@@ -808,7 +811,7 @@ async function boot(){
   try { await St.loadAll(); }
   catch(e){ main.innerHTML = `<section class="page"><h1>Couldn't load the questions</h1><p>${esc(e.message)}. If you opened the file directly from your computer, run it from a web server or GitHub Pages instead.</p></section>`; return; }
   window.addEventListener('hashchange', () => { const t = $('#toast'); if (t.classList.contains('act')) t.classList.remove('on', 'act'); route(); });
-  route();
+  Ss.tidy(); route();
   if (SITE.GOATCOUNTER){ window.goatcounter = { no_onload: true, allow_local: false }; const s = document.createElement('script'); s.async = true; s.src = 'https://gc.zgo.at/count.js'; s.dataset.goatcounter = `https://${SITE.GOATCOUNTER}.goatcounter.com/count`; s.onload = () => { try { window.goatcounter.count({ path: '/' + location.hash.replace(/^#\/?/, '').split('?')[0] }); } catch(e){} }; document.head.appendChild(s); }
   // offline + install-as-app; skipped inside previews hosted by Claude
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/i.test(location.hostname)){
@@ -827,3 +830,5 @@ const coversTable = sec => `<dl class="coverlist">${(sec === 'Math' ? St.MATH_DO
 window.App = { coversTable, refresh, setDone, countDay, itemsOf, reviewItem, twinsOfThese, readPlanForm, peekTask: () => pendingTask, setTask: t => { pendingTask = t; }, route, ROUTES, afterHooks, toast, modal, copy, launch, showResults, takePending, tickTask, fmtMin, taskRow, assignmentTasks, missForm, CAUSES, plural, pct, startGym, startComebacks, setTitle: t => { pageTitle = t; }, planProgressLine };
 document.addEventListener('DOMContentLoaded', () => setTimeout(boot, 0));
 })();
+/* in the first minutes after an update a browser can still hold the config.js from before 1.10.0, whose list doesn't have these two files */
+if (document.readyState === 'loading') ['js/saved.js', 'js/decide.js'].filter(f => !(window.SITE.FILES || []).includes(f)).forEach(f => document.write('<script src="' + f + '?v=' + encodeURIComponent(window.SITE.VERSION) + '"><\/script>'));

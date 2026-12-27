@@ -44,7 +44,9 @@ function nextCheck(items){
 }
 const checkCfg = () => ({ next: nextCheck, total: SLOTS.length, section: 'Both', resume: { type: 'check' }, onDone: checkDone });
 Ss.resumers.check = () => checkCfg();
-function startCheck(){ Ss.start(Object.assign(checkCfg(), { title: '15-minute check', kind: 'diag', mode: 'test', items: [{ qid: nextCheck([]) }] })); }
+/* forget the unfinished sets that belong to the check, or to one test */
+function dropSets(f){ St.live.all().forEach(o => { if (o.resume && f(o.resume)) St.live.drop(o.id); }); window.Saved.forget(); }
+function startCheck(){ dropSets(o => o.type === 'check'); Ss.start(Object.assign(checkCfg(), { title: '15-minute check', kind: 'diag', mode: 'test', items: [{ qid: nextCheck([]) }] })); }
 const a0 = (ans, k) => ans.some(a => a.k === k);
 const { levelOf, REAL_B } = Ad;
 function checkDone(att, info){
@@ -82,13 +84,15 @@ function skillCard(x, i){
 R.check = () => {
   A.setTitle('15-minute check');
   const st = St.state, d = st.diag, p = st.plan;
-  if (!d) return `<section class="page narrow"><h1>The 15-minute check</h1><p class="lede">14 questions, one of each main type. They get harder or easier as you go, so everyone meets questions at their level.</p>
+  const lv0 = window.Saved.list().find(x => x.kind === 'check');
+  const going = lv0 ? `<section class="card"><h2>You're partway through</h2><p>${lv0.done} of ${lv0.total} answered. Your answers are saved.</p><div class="row"><button class="btn pri big" data-act="svgo" data-id="${esc(lv0.id)}">Continue the check</button><button class="btn ghost big" data-act="svover" data-id="${esc(lv0.id)}">Start over</button></div></section>` : '';
+  if (!d) return `<section class="page narrow"><h1>The 15-minute check</h1>${going}<p class="lede">14 questions, one of each main type. They get harder or easier as you go, so everyone meets questions at their level.</p>
     <ul class="plain-list"><li><b>You'll get:</b> a rough score range, the three skills costing you the most points, and a study plan built from them.</li><li><b>Don't know one?</b> Press <b>I don't know</b> instead of guessing. It makes your result more accurate.</li><li><b>You can't go back</b> to an earlier question, because each one depends on the last.</li><li>Have scratch paper ready. A calculator is built in for the math.</li></ul>
-    <div class="row"><button class="btn pri big" data-act="checkgo">Start</button><a class="btn ghost big" href="#/start">Skip it: I know my score</a></div>
+    ${lv0 ? '' : '<div class="row"><button class="btn pri big" data-act="checkgo">Start</button><a class="btn ghost big" href="#/start">Skip it: I know my score</a></div>'}
     <p class="muted small">It's a quick estimate, not a real score. A full Bluebook practice test is far more accurate, and your plan includes them.</p></section>`;
   const top = costliest(d), ups = C.upcomingDates(), lv = (P.LEVELS.find(l => l[0] === d.level) || [])[1];
   const att = st.attempts.find(a => a.id === d.a), old = St.daysBetween(new Date(d.at), new Date());
-  return `<section class="page narrow"><h1>Your starting point</h1>
+  return `<section class="page narrow"><h1>Your starting point</h1>${going}
   <div class="scorecard"><div class="sc-main"><span>Estimated score</span><b>${d.total}</b><small>likely between ${d.lo} and ${d.hi}</small>${rangeBar(d.lo, d.hi, d.total, 400, 1600)}</div>
     <div class="sc-sec"><div><span>Reading and Writing</span><b>${d.rw}</b><small>${d.rwR[0]}–${d.rwR[1]}</small></div><div><span>Math</span><b>${d.math}</b><small>${d.mR[0]}–${d.mR[1]}</small></div></div></div>
   <p class="muted small">14 questions can only give a rough range${old > 0 ? ` (taken ${old === 1 ? 'yesterday' : old + ' days ago'})` : ''}. Your practice and your first Bluebook test sharpen it.</p>
@@ -99,7 +103,7 @@ R.check = () => {
       <label>Time each study day<select name="minutes">${P.MIN_OPTS.map(m => `<option value="${m}" ${m === 60 ? 'selected' : ''}>${A.fmtMin(m)}</option>`).join('')}</select></label>
       <label>Target score (optional)<input type="number" name="target" min="400" max="1600" step="10" placeholder="e.g. ${Math.min(1600, Math.ceil((d.total + 120) / 50) * 50)}"></label>
       <button class="btn pri big" data-act="saveplan" data-mode="new">Make my plan</button></form><p class="muted small">Friday is your day off and full tests go on Saturdays unless you change it: <a href="#/start">more options</a>.</p>`}
-  <p class="muted">${att ? `<a href="#/results?id=${att.id}">Review the 14 questions</a> · ` : ''}<button class="lnk" data-act="checkagain">Take the check again</button> (new questions)</p></section>`;
+  <p class="muted">${att ? `<a href="#/results?id=${att.id}">Review the 14 questions</a>` : ''}${lv0 ? '' : `${att ? ' · ' : ''}<button class="lnk" data-act="checkagain">Take the check again</button> (new questions)`}</p></section>`;
 };
 H.check = () => { const d = $('#pfDate'); if (d) d.onchange = () => { $('#pfCustom').hidden = d.value !== 'custom'; }; };
 
@@ -117,7 +121,7 @@ function estLower(m, ks, cap){
   const ans = []; for (const k of ks){ const a = St.state.attempts.find(x => x.id === m.res[k].attempt); if (a) a.items.forEach(it => ans.push(ansOf(it.q, it.ok, it.c == null))); }
   return Math.min(cap, r10(posterior(ans, 480, 140).mu));
 }
-const liveFor = id => { const o = Ss.live(); return o && o.resume && o.resume.type === 'mock' && o.resume.id === id ? o : null; };
+const liveFor = id => Ss.saves().find(o => o.resume && o.resume.type === 'mock' && o.resume.id === id) || null;
 const mockIds = () => Object.keys(St.DATA.bank.mocks);
 
 R.mock = parts => {
@@ -132,7 +136,9 @@ R.mock = parts => {
   <p class="lede">Built like the real SAT: two Reading and Writing modules, a break, two Math modules, all timed. The second module of each section adapts to how you did on the first, like test day. You see your results at the end, not between modules.</p>
   <div class="table-wrap"><table class="t"><tbody>${row('rw1')}${brkRow(St.breaks().rw)}${row('rw2')}${brkRow(St.breaks().mid)}${row('m1')}${brkRow(St.breaks().math)}${row('m2')}</tbody></table></div>
   ${window.Access.line()}
-  <button class="btn pri big" data-mock="${id}:${m || lv ? 'next' : 'start'}">${label}</button>
+  ${lv ? `<p><b>${Ss.answeredOf(lv)} of ${lv.items.length}</b> answered in this module · <b>${mmss(Math.max(0, lv.limit - lv.used))}</b> left on the clock.</p>` : ''}
+  <div class="row"><button class="btn pri big" data-mock="${id}:${m || lv ? 'next' : 'start'}">${label}</button>${lv ? `<button class="btn ghost big" data-act="svover" data-id="${esc(lv.id)}">Start this module over</button>` : ''}</div>
+  ${m && Object.keys(m.res || {}).length ? `<p class="muted small"><button class="lnk" data-mock="${id}:reset">Start the whole test over</button></p>` : ''}
   <h2>What you get at the end</h2><ul class="plain-list"><li>An estimated score with a range, for the total and each section</li><li>Which skills cost you points, and what each is worth</li><li>Your timing: where you ran slow and where you rushed</li><li>Every question with a full explanation, and each miss turned into future practice</li></ul>
   <p class="muted small">Plan ${St.testLen()} in one sitting. You can pause at any time or stop and come back later: every answer and the clock are saved as you go. Official Bluebook tests predict your real score better, so use those first and these for extra practice.</p></section>`;
 };
@@ -153,17 +159,22 @@ function moduleItems(id, m, stage){
 }
 function startModule(id){
   const m = St.state.mocks[id], stage = m.stage, isRW = stage[0] === 'r';
+  dropSets(o => o.type === 'mock' && o.id === id);
   Ss.start(Object.assign({ title: NAME[stage], section: isRW ? 'RW' : 'Math', kind: 'mock', mode: 'timed', limitSec: LIMIT0[stage] * 60, items: moduleItems(id, m, stage) }, mockCfg(id, stage)));
 }
+/* the same module from question 1 with a full clock; modules already finished stay */
+function restartModule(id){ const m = St.state.mocks[id]; if (!m || m.stage === 'done') return A.route(); A.setTask(m.task ? Object.assign({ at: Date.now() }, m.task) : A.peekTask()); startModule(id); }
+/* forget one test completely (its past sessions and misses stay in the history) */
+function dropTest(id){ dropSets(o => o.type === 'mock' && o.id === id); delete St.state.mocks[id]; St.save(); }
 function mockAct(spec){
   const [id, act] = spec.split(':'), st = St.state;
-  if (act === 'reset'){ A.modal('Take this test again?', '<p>This report is removed and you start over. The questions are the same, so the new score will run high. Your mistake log and past sessions stay.</p><div class="row"><button class="btn pri" data-m="yes">Clear and retake</button><button class="btn ghost" data-m="no">Cancel</button></div>', v => { if (v === 'yes'){ delete st.mocks[id]; St.save(); A.route(); } }); return; }
+  if (act === 'reset'){ const over = st.mocks[id] && st.mocks[id].stage === 'done';
+    A.modal(over ? 'Take this test again?' : 'Start the whole test over?', `<p>${over ? 'This report is removed and you start over. The questions are the same, so the new score will run high.' : 'The modules you finished in this test are cleared, and you start again from Module 1 with the same questions.'} Your mistake log and past sessions stay.</p><div class="row"><button class="btn pri" data-m="yes">${over ? 'Clear and retake' : 'Start over'}</button><button class="btn ghost" data-m="no">Cancel</button></div>`, v => { if (v === 'yes'){ dropTest(id); A.route(); } }); return; }
   if (act === 'start' && !st.mocks[id]){ st.mocks[id] = { stage: 'rw1', res: {}, route: {}, startedAt: new Date().toISOString() }; St.save(); }
   const m = st.mocks[id]; if (!m || m.stage === 'done') return A.route();
-  if (liveFor(id) && Ss.resume()) return;
+  { const t = A.peekTask(); if (t && (!t.l || t.l === 'mock:' + id)){ m.task = { key: t.key, t: t.t, m: t.m, orig: t.orig, l: t.l }; St.save(); } }      // so finishing it another day still ticks the task it came from
+  const lv = liveFor(id); if (lv && Ss.resume(lv.id)) return;
   if (m.stage === 'break' || m.mb) return breakScreen(id);
-  const other = Ss.live();
-  if (other){ A.modal('You have an unfinished session', `<p><b>${esc(other.title)}</b> is still open. Starting this test closes it, and only its answered questions will count.</p><div class="row"><button class="btn pri" data-m="yes">Start the test</button><button class="btn ghost" data-m="no">Go back</button></div>`, v => { if (v === 'yes'){ Ss.dropLive(); startModule(id); } }); return; }
   startModule(id);
 }
 function moduleDone(id, stage, att, info){
@@ -177,10 +188,12 @@ function moduleDone(id, stage, att, info){
   if (rest) m.mb = { at: Date.now(), min: rest };                      // approved extra break between the two modules of a section
   if (m.stage === 'done') score(id, m);
   St.save();
-  if (m.stage === 'done'){ const t = A.takePending(); if (t) A.tickTask(t); over('You\'re all done', 'All your work has been saved. Your score report is ready.', 'See my score report', () => { shut(); if (location.hash === '#/mock/' + id) A.route(); else location.hash = '#/mock/' + id; }); return; }
+  if (m.stage === 'done'){ const t = A.takePending(new RegExp('^mock:' + id)) || m.task || ownTask(id); if (t) A.tickTask(t); over('You\'re all done', 'All your work has been saved. Your score report is ready.', 'See my score report', () => { shut(); if (location.hash === '#/mock/' + id) A.route(); else location.hash = '#/mock/' + id; }); return; }
   if (m.stage === 'break' || m.mb) return breakScreen(id);
   over('This module is over', `All your work has been saved.${info.timeUp ? ' Time ran out.' : ''} Next: ${NAME[m.stage]}.`, 'Start the next module', () => { shut(); startModule(id); }, id);
 }
+/* taken from the Practice page on the day the plan had it: that task is done too */
+function ownTask(id){ const p = St.state.plan, t = p && P.tasksFor(p, St.ymd()).find(x => x.launch === 'mock:' + id && /^(full|dress)$/.test(P.keyType(x.key)) && !St.state.done[x.key]); return t ? { key: t.key, t: t.text, m: t.mins } : null; }
 function score(id, m){
   const w = k => m.res[k].total - m.res[k].correct, rwW = w('rw1') + w('rw2'), mW = w('m1') + w('m2');
   const rw = m.route.rw === 'lower' ? estLower(m, ['rw1', 'rw2'], 650) : est1(rwW, RW_EST), math = m.route.math === 'lower' ? estLower(m, ['m1', 'm2'], 650) : est1(mW, M_EST), sp = v => v >= 740 ? 30 : 40;
@@ -254,10 +267,8 @@ function report(id, m){
 function act(name, el){
   const st = St.state;
   if (name === 'checkgo' || name === 'checkagain'){
-    const go = () => { Ss.dropLive(); startCheck(); }, o = Ss.live();
-    if (o && o.resume && o.resume.type === 'check'){ Ss.resume(); return true; }
-    if (o){ A.modal('You have an unfinished session', `<p><b>${esc(o.title)}</b> is still open. Starting the check closes it.</p><div class="row"><button class="btn pri" data-m="yes">Start the check</button><button class="btn ghost" data-m="no">Go back</button></div>`, v => { if (v === 'yes') go(); }); return true; }
-    go(); return true;
+    const o = window.Saved.list().find(x => x.kind === 'check'); if (o) Ss.resume(o.id); else startCheck();
+    return true;
   }
   if (name === 'checklevel'){ const p = st.plan, d = st.diag; if (p && d){ p.level = d.level; p.edited = p.levelAt = St.ymd(); st.profile.level = d.level; St.save(); Ad.invalidate(); A.toast('Done. Your plan now fits your level. Your progress is kept.'); A.route(); } return true; }
   if (name === 'mocktwins'){ const m = st.mocks[el.dataset.id], ids = []; for (const k of ['rw1', 'rw2', 'm1', 'm2']){ const a = st.attempts.find(x => x.id === (m.res[k] || {}).attempt); if (a) a.items.forEach(it => { if (!it.ok) ids.push(it.q); }); } A.twinsOfThese(Ss.shuffle(ids), 12); return true; }
@@ -270,7 +281,7 @@ function act(name, el){
   return false;
 }
 document.addEventListener('click', e => { const a = e.target.closest('a[data-act=mockq]'); if (a) e.preventDefault(); });
-window.Tests = { act, mockAct, posterior, pRight, nextCheck, SLOTS, TIER_B, startCheck, costliest, mockIds };
+window.Tests = { restartModule, dropTest, act, mockAct, posterior, pRight, nextCheck, SLOTS, TIER_B, startCheck, costliest, mockIds };
 })();
 /* a page saved from before 1.9.0 doesn't know about access.js, and the practice screen needs it */
 if (!window.Access && document.readyState === 'loading') document.write('<script src="js/access.js?v=' + encodeURIComponent(window.SITE.VERSION) + '"><\/script>');

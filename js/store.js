@@ -24,7 +24,8 @@ const blank = () => ({
   saved: {},              // bookmarked qids
   grammar: {},            // ruleId -> {best, last, runs}
   checklist: {},          // test-day checklist ticks
-  stop: {},               // retake tool answers
+  stop: {},               // answers from the old retake guide (before 1.10.0); the Decide page starts from them
+  decide: null,           // the Decide page: {rw, math, ..., choice, why, at}
   mocks: {},              // adaptive mock progress
   tutor: { assignment: null, students: [], notes: {} },
   days: {},               // ymd -> {sig, pid, tasks}: each day's list as first shown, so ticks always line up
@@ -47,6 +48,8 @@ function migrate(obj){
   for (const k of ['attempts', 'manual', 'tests', 'plans']) if (!Array.isArray(out[k])) out[k] = [];
   if (out.plan && !out.plan.id) out.plan.id = 'p' + String(out.plan.created || '').replace(/-/g, '');
   out.tutor = Object.assign({ assignment: null, students: [], notes: {} }, o.tutor || {}); if (!Array.isArray(out.tutor.students)) out.tutor.students = []; if (!out.tutor.notes || typeof out.tutor.notes !== 'object') out.tutor.notes = {};
+  if (!out.decide || typeof out.decide !== 'object' || Array.isArray(out.decide)) out.decide = null;
+  delete out.open;                                             // unfinished sets travel inside a backup as "open"; they live under their own keys (see live)
   if (!out.lv || typeof out.lv !== 'object' || !out.lv.cur || !Array.isArray(out.lv.log)) out.lv = null;
   out.share = Object.assign({ id: null, nick: '' }, o.share || {});
   out.settings = Object.assign({ clock: 'coach' }, o.settings || {});
@@ -56,6 +59,38 @@ function migrate(obj){
   out.v = SCHEMA;
   return out;
 }
+/* ---------- unfinished work ----------
+   Every unfinished set, Word Match round and lesson is saved under its own key, LIVE + '.' + id, so starting something new never
+   overwrites something old. LIVE on its own is the single slot that versions before 1.10.0 used: it's still read, never renamed.
+   DRAFT + name holds half-filled forms (Log a test, a tutor's plan). */
+const LIVE = 'satsimplified.live', DRAFT = 'satsimplified.draft.', LIVE_MAX = 60;
+const live = {
+  key: id => id === 'old' ? LIVE : LIVE + '.' + id,
+  all(){
+    const out = [];
+    try { for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if (k !== LIVE && !k.startsWith(LIVE + '.')) continue;
+      try { const o = JSON.parse(localStorage.getItem(k)); if (o && typeof o === 'object'){ o.id = k === LIVE ? 'old' : k.slice(LIVE.length + 1); out.push(o); } } catch(e){} } } catch(e){}
+    return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  },
+  get(id){ try { const o = JSON.parse(localStorage.getItem(live.key(id)) || 'null'); if (o) o.id = id; return o; } catch(e){ return null; } },
+  put(o){
+    const w = () => localStorage.setItem(live.key(o.id), JSON.stringify(o));
+    try { w(); return true; }
+    catch(e){ const l = live.all().filter(x => x.id !== o.id); if (l.length < 2) return false; live.drop(l[l.length - 1].id); try { w(); return true; } catch(e2){ return false; } }      // storage is full: the oldest one makes room
+  },
+  drop(id){ try { localStorage.removeItem(live.key(id)); } catch(e){} },
+  clear(){ live.all().forEach(o => live.drop(o.id)); try { localStorage.removeItem(LIVE); } catch(e){} },
+  trim(){ live.all().slice(LIVE_MAX).forEach(o => live.drop(o.id)); }
+};
+const draft = {
+  get(n){ try { return JSON.parse(localStorage.getItem(DRAFT + n) || 'null'); } catch(e){ return null; } },
+  put(n, o){ try { localStorage.setItem(DRAFT + n, JSON.stringify(o)); } catch(e){} },
+  drop(n){ try { localStorage.removeItem(DRAFT + n); } catch(e){} },
+  clear(){ ['log', 'tutor'].forEach(draft.drop); }
+};
+/* everything a backup holds: the saved state plus the unfinished sets */
+const full = () => Object.assign({}, state, { open: live.all() });
+function bringOpen(list){ if (!Array.isArray(list)) return; for (const o of list){ if (!o || typeof o !== 'object' || !/^[\w-]{1,60}$/.test(o.id || '')) continue; const id = o.id === 'old' ? 'b' + Date.now().toString(36) : o.id, have = live.get(id); if (!have || String(o.at) > String(have.at)) live.put(Object.assign({}, o, { id })); } live.trim(); }
 let state;
 try { state = migrate(JSON.parse(localStorage.getItem(KEY) || 'null')); }
 catch(e){ state = blank(); }
@@ -65,6 +100,7 @@ window.addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
 try { localStorage.setItem(KEY + '.test', '1'); localStorage.removeItem(KEY + '.test'); } catch(e){ storageOk = false; }
 /* If the site is open in two tabs, keep them in step instead of one overwriting the other. */
 window.addEventListener('storage', e => {
+  if (e.key === null || e.key === LIVE || String(e.key).startsWith(LIVE + '.')) window.dispatchEvent(new CustomEvent('live-sync', { detail: { key: e.key, gone: !e.newValue } }));
   if (e.key !== KEY || !e.newValue) return;
   try { state = migrate(JSON.parse(e.newValue)); window.dispatchEvent(new Event('store-sync')); } catch(err){}
 });
@@ -77,11 +113,12 @@ function save(){
   }, 60);
 }
 function saveNow(){ clearTimeout(saveTimer); saveTimer = null; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){ storageOk = false; } }
-function reset(){ state = blank(); saveNow(); try { localStorage.removeItem('satsimplified.live'); } catch(e){} }
-function replace(obj){ state = migrate(JSON.parse(JSON.stringify(obj))); saveNow(); }
+function reset(){ state = blank(); saveNow(); live.clear(); draft.clear(); }
+function replace(obj){ const open = obj && obj.open; state = migrate(JSON.parse(JSON.stringify(obj))); saveNow(); live.clear(); bringOpen(open); }
 /* Merge a backup into what's here: nothing already here is lost. */
 function merge(obj){
   const o = migrate(JSON.parse(JSON.stringify(obj))), s = state;
+  bringOpen(obj && obj.open);
   const newer = (a, b) => (String(b && (b.last || b.at || '')) > String(a && (a.last || a.at || '')) ? b : a);
   const ids = new Set(s.attempts.map(a => a.id));
   s.attempts = s.attempts.concat(o.attempts.filter(a => !ids.has(a.id))).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 400);
@@ -107,23 +144,24 @@ function merge(obj){
   if (!s.tutor.assignment && o.tutor.assignment) s.tutor.assignment = o.tutor.assignment;
   const codes = new Set(s.tutor.students.map(x => x.code)); s.tutor.students = s.tutor.students.concat(o.tutor.students.filter(x => !codes.has(x.code)));
   if (!Object.keys(s.stop).length) s.stop = o.stop;
+  if (o.decide && (!s.decide || String(o.decide.at || '') > String(s.decide.at || ''))) s.decide = o.decide;
   saveNow();
 }
 /* Delete one kind of data. */
 const PARTS = {
-  practice: ['Practice history', 'every practice session, accuracy and time stats, which questions you\'ve seen, your starting check and site practice tests', s => { s.attempts = []; s.seen = {}; s.mocks = {}; s.diag = null; s.focus = null; s.lv = null; try { localStorage.removeItem('satsimplified.live'); } catch(e){} }],
+  practice: ['Practice history', 'every practice session, unfinished sets, accuracy and time stats, which questions you\'ve seen, your starting check and site practice tests', s => { s.attempts = []; s.seen = {}; s.mocks = {}; s.diag = null; s.focus = null; s.lv = null; live.clear(); }],
   mistakes: ['Mistake log', 'every logged miss, your reasons, cause tags and rules, and misses you added by hand', s => { s.miss = {}; s.manual = []; }],
   scores: ['Scores', 'every score you logged', s => { s.tests = []; }],
   words: ['Word progress', 'which words you know and your Word Match history', s => { s.words = {}; }],
   plan: ['Study plan', 'your plan, past plans, test date, and every ticked, skipped or moved task', s => { s.plan = null; s.plans = []; s.profile = {}; s.done = {}; s.skip = {}; s.moves = {}; s.days = {}; s.dayMins = {}; }],
   saved: ['Saved questions', 'your bookmarked questions', s => { s.saved = {}; }],
-  tutor: ['Tutor data', 'an assignment from your tutor, and (for tutors) saved students and your notes on them', s => { s.tutor = { assignment: null, students: [], notes: {} }; }],
-  extras: ['Tools', 'lesson and Grammar Lab results, test-day checklist ticks and your retake-guide answers', s => { s.grammar = {}; s.lessons = {}; s.checklist = {}; s.stop = {}; }]
+  tutor: ['Tutor data', 'an assignment from your tutor, and (for tutors) saved students and your notes on them', s => { s.tutor = { assignment: null, students: [], notes: {} }; draft.drop('tutor'); }],
+  extras: ['Tools', 'lesson and Grammar Lab results, test-day checklist ticks and your answers on the Decide page', s => { s.grammar = {}; s.lessons = {}; s.checklist = {}; s.stop = {}; s.decide = null; }]
 };
 function clearParts(keys){ for (const k of keys) if (PARTS[k]) PARTS[k][2](state); saveNow(); }
 function counts(o = state){
-  return { practice: o.attempts.length, mistakes: Object.keys(o.miss).length + o.manual.length, scores: o.tests.length, words: Object.keys(o.words).length,
-    plan: (o.plan ? 1 : 0) + (o.plans || []).length, ticks: Object.keys(o.done || {}).length, saved: Object.keys(o.saved).length, tutor: (o.tutor.assignment ? 1 : 0) + o.tutor.students.length, extras: Object.keys(o.grammar).length + Object.keys(o.lessons || {}).length + Object.keys(o.checklist).length + Object.keys(o.stop).length };
+  return { practice: o.attempts.length, open: o === state ? live.all().length : (o.open || []).length, mistakes: Object.keys(o.miss).length + o.manual.length, scores: o.tests.length, words: Object.keys(o.words).length,
+    plan: (o.plan ? 1 : 0) + (o.plans || []).length, ticks: Object.keys(o.done || {}).length, saved: Object.keys(o.saved).length, tutor: (o.tutor.assignment ? 1 : 0) + o.tutor.students.length, extras: Object.keys(o.grammar).length + Object.keys(o.lessons || {}).length + Object.keys(o.checklist).length + Object.keys(o.stop).length + (o.decide ? 1 : 0) };
 }
 function markBackup(){ state.meta.lastBackup = new Date().toISOString(); saveNow(); }
 
@@ -327,7 +365,7 @@ async function unpack(code){
 }
 
 window.Store = {
-  get state(){ return state; }, save, saveNow, reset, replace, merge, migrate, clearParts, counts, PARTS, markBackup, KEY, get storageOk(){ return storageOk; },
+  get state(){ return state; }, live, draft, full, save, saveNow, reset, replace, merge, migrate, clearParts, counts, PARTS, markBackup, KEY, get storageOk(){ return storageOk; },
   DATA, loadAll, loadWords, q, fromGen, byId,
   RW_ORDER, RW_DOMAIN, MATH_DOMAINS, SHORT, COVERS, missName, statKey, timing, extraTime, withTime, modMin, breaks, testMin, testLen, testTask, customTime, hm,
   record, twinInfo, TWIN_WAIT, skillStats, totals, weakest, streak, minutesOn,

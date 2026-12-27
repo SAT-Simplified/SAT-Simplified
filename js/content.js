@@ -173,7 +173,7 @@ const PAGES = [
   ['vocab', 'Vocabulary', 'How to beat hard words without memorizing a dictionary.', 'abc'],
   ['testday', 'Test day', 'A checklist for the week before, the night before, the morning and during.', 'check'],
   ['psat', 'PSAT and National Merit', 'Why the junior-year PSAT matters and how the Selection Index works.', 'medal'],
-  ['retake', 'Retakes and when to stop', 'A tool that helps you decide, plus superscoring explained.', 'repeat'],
+  ['retake', 'Retakes and when to stop', 'Score ranges, superscoring, and good reasons to stop or try again.', 'repeat'],
   ['ai', 'Studying with AI', 'How to use AI as a tutor without letting it think for you. Copy-paste prompts.', 'spark'],
   ['resources', 'Resources, ranked', 'What to use first, what to pay for (if anything) and what to skip.', 'list'],
   ['dates', 'Test dates', 'Upcoming SAT dates and registration deadlines.', 'cal'],
@@ -422,47 +422,20 @@ function psat(){
 <li>It's one shot, so it can feel tenser than the SAT. Practice under pressure if you can.</li></ul>`);
 }
 function retake(){
-  const a = window.Store.state.stop;
-  const v = k => a[k] != null ? esc(a[k]) : '';
   return wrap('retake', 'Retakes and when to stop', `
-<p class="lede">On score day you'll be emotional. So decide, before you test, the score that would make you stop. Then use the questions below to check the decision.</p>
+<p class="lede">On score day you'll be emotional. So decide, before you test, the score that would make you stop. After it, look at the facts below, then make the call on the <a href="#/decide">Decide</a> page.</p>
+<div class="callout big"><b>The Decide page does the thinking with you.</b> Put in your score and it shows your realistic odds of a higher one, how you compare with your colleges, which dates still fit, and what it all adds up to. <br><a class="btn sm pri" href="#/decide">Open Decide</a></div>
 <h2>Things worth knowing</h2>
-<ul><li><b>Your score has a range.</b> A 10–30 point difference between sittings is often noise.</li>
-<li><b>Superscoring:</b> many colleges combine your best section scores across dates. Some colleges require you to send every score. Check each college's own admissions page.</li>
-<li><b>Compare with the middle 50%</b> of admitted students at the colleges you care about (on their admissions site or Common Data Set).</li>
+<ul><li><b>Your score has a range.</b> College Board says a total can move about 40 points either way just from taking the test on another day. A 10–30 point difference between sittings is usually noise.</li>
+<li><b>Superscoring:</b> many colleges combine your best section scores across dates. Some colleges want you to send every score. Check each college's own admissions page.</li>
+<li><b>Most students do score higher the second time,</b> according to College Board. That's an average: it includes people who studied in between.</li>
+<li><b>Compare with the middle 50%</b> of students at the colleges you care about (on their admissions site, or section C9 of their Common Data Set).</li>
 <li><b>Is the score your real level?</b> Compare it with the average of your last few practice tests. If it matches, a retake will probably land near the same place unless you study differently.</li>
 <li><b>Count the real cost:</b> time, money and stress, plus what else that time could do for your application.</li></ul>
-<h2>The stop guide</h2>
-<p class="muted">Your answers stay on this device.</p>
-<form class="stop" id="stopForm" onsubmit="return false">
-<label>Your stop score (decide this before the test) <input type="number" name="stopScore" min="400" max="1600" step="10" value="${v('stopScore')}"></label>
-<div class="row"><label>Your best score so far (or superscore) <input type="number" name="best" min="400" max="1600" step="10" value="${v('best')}"></label>
-<label>Average of your last 3 practice tests <input type="number" name="avg" min="400" max="1600" step="10" value="${v('avg')}"></label></div>
-<div class="row"><label>Top college: 25th percentile (total) <input type="number" name="p25" min="400" max="1600" step="10" value="${v('p25')}"></label>
-<label>Top college: 75th percentile (total) <input type="number" name="p75" min="400" max="1600" step="10" value="${v('p75')}"></label></div>
-<div class="row"><label>Times you've taken the SAT <input type="number" name="sittings" min="0" max="10" value="${v('sittings')}"></label>
-<label>Do your colleges superscore? <select name="superscore"><option value="">Not sure</option><option value="yes" ${a.superscore === 'yes' ? 'selected' : ''}>Yes, most do</option><option value="no" ${a.superscore === 'no' ? 'selected' : ''}>No / they want every score</option></select></label></div>
-<div class="row"><label>Is one section much weaker? <select name="split"><option value="">No, they're close</option><option value="rw" ${a.split === 'rw' ? 'selected' : ''}>Reading and Writing is weaker</option><option value="math" ${a.split === 'math' ? 'selected' : ''}>Math is weaker</option></select></label>
-<label>Would studying for a retake cost you something important? <select name="cost"><option value="">Not much</option><option value="some" ${a.cost === 'some' ? 'selected' : ''}>Some</option><option value="lots" ${a.cost === 'lots' ? 'selected' : ''}>A lot (big projects, exams)</option></select></label></div>
-</form>
-<div id="stopOut" class="verdict"></div>`);
-}
-function stopVerdict(a){
-  const n = k => a[k] === '' || a[k] == null ? null : +a[k];
-  const best = n('best'), avg = n('avg'), p25 = n('p25'), p75 = n('p75'), stopS = n('stopScore'), sit = n('sittings') || 0;
-  if (!best) return '<p class="muted">Enter at least your best score to get a read.</p>';
-  const why = []; let score = 0; // positive = lean retake
-  if (stopS){ if (best >= stopS){ score -= 3; why.push(`You've reached your own stop score (${stopS}). That's the strongest reason to stop: you decided it with a calm head.`); } else { score += 1; why.push(`You're ${stopS - best} points under the stop score you set.`); } }
-  if (p75 && best >= p75){ score -= 3; why.push(`You're at or above the 75th percentile (${p75}) of your top college. More points won't change much there; the rest of your application matters more.`); }
-  else if (p25 && p75 && best >= p25){ score += 0.5; why.push(`You're inside your top college's middle 50% (${p25}–${p75}). That's a competitive score; a retake is a small upgrade, not a rescue.`); }
-  else if (p25 && best < p25){ score += 2.5; why.push(`You're below the 25th percentile (${p25}) of your top college. A retake is worth serious thought.`); }
-  if (avg){ if (avg >= best + 30){ score += 2; why.push(`Your practice average (${avg}) is well above this score, so this sitting was probably below your level.`); } else if (avg <= best){ score -= 1.5; why.push(`This score is at or above your practice average (${avg}): it's probably your real level right now. A retake would need different studying, not just another try.`); } }
-  if (a.split){ score += 0.5; why.push(`One section is weaker, so targeted work there could raise a superscore${a.superscore === 'yes' ? ' (your colleges superscore, which helps)' : ''}.`); }
-  if (a.superscore === 'no'){ score -= 0.5; why.push('Your colleges see every score, so a lower retake is visible. Only retake if you\'re clearly ready.'); }
-  if (sit >= 3){ score -= 2; why.push(`You've taken it ${sit} times. Gains usually shrink after the second or third sitting.`); }
-  if (a.cost === 'lots'){ score -= 1.5; why.push('It would cost you something important. That time may do more for your application elsewhere.'); } else if (a.cost === 'some') score -= 0.5;
-  const verdict = score >= 2 ? ['retake', 'Lean retake'] : score <= -2 ? ['stop', 'Lean stop'] : ['close', 'Close call'];
-  return `<div class="v-${verdict[0]}"><h3>${verdict[1]}</h3><ul>${why.map(w => `<li>${w}</li>`).join('')}</ul><p class="muted">This is a rough guide built from common advice, not a rule. It's your decision.</p></div>`;
+<h2>Good reasons to take it again</h2>
+<ul><li>You scored well below your practice average.</li><li>You're under the middle 50% at colleges you really want, and there's time to study.</li><li>You know exactly which skills cost you points, and you're ready to fix them.</li></ul>
+<h2>Good reasons to stop</h2>
+<ul><li>You reached the stop score you set beforehand.</li><li>You're at or above the top of the range at your colleges.</li><li>You've taken it two or three times and the score has settled.</li><li>The study time would come out of something that matters more.</li></ul>`);
 }
 const PROMPTS = [
   ['After a practice test', 'Here are the questions I missed on a practice test and, for each one, why I picked my answer: [paste your list]. Don\'t give me the right answers yet. Group my mistakes by cause, tell me which cause is costing me the most points, and give me a one-hour plan for tomorrow.'],
@@ -582,7 +555,9 @@ const FAQ_GROUPS = [
 ]],
 ['Practice, tests and accommodations', [
   ['How do I pause a practice test?', 'Press <b>Pause</b>, under the clock. The clock stops and the question is hidden until you press Resume. It works in every kind of practice here, full tests included. On the real SAT, only students approved for breaks as needed can pause.'],
-  ['Can I stop a practice test and finish it another day?', 'Yes. Press <b>Exit</b>, then <b>Finish later</b>. Your answers and your time are saved on this device for 14 days, and a <b>Continue</b> button waits at the top of every page. Closing the tab by accident is fine too: it saves after every answer. For a score you can trust, though, take a full test in one sitting.'],
+  ['Can I stop halfway and finish later?', 'Yes, with everything here: practice sets, timed modules, full tests, lessons and Word Match. Press <b>Exit</b>, then <b>Save and exit</b>. Your answers and your clock are saved on this device until you finish or delete them. If it was a task on <a href="#/today">Today</a>, that task now says <b>Continue</b>. Everything else waits under <b>Unfinished</b> on <a href="#/practice?open=unfinished">Practice</a> and Today. Closing the tab by accident is fine too: it saves after every answer. For a score you can trust, though, take a full test in one sitting.'],
+  ['What\'s the difference between Continue and Start over?', '<b>Continue</b> opens the set where you left it, with your answers and the time you had left. <b>Start over</b> clears those answers and begins again: pick the <b>same questions</b> or <b>new ones</b> on the same topics. The answers you clear don\'t count anywhere. Want them to count? Press <b>End it and see results</b> under <a href="#/practice?open=unfinished">Unfinished</a> instead.'],
+  ['Can I have more than one unfinished set?', 'Yes. Each one is saved separately, so starting something new never deletes something old. They\'re all listed under <b>Unfinished</b> on <a href="#/practice?open=unfinished">Practice</a>, newest first.'],
   ['I get extra time on the real SAT. Can I practice with it?', 'Yes. Set it on the <a href="#/accommodations">Accommodations</a> page: time and one-half, double time or more, for the whole test or Math only. Timed modules, timed sets and full practice tests all use it, and the extra breaks that come with it are added for you.'],
   ['Which accommodations can I practice with here?', 'Extended time, extra breaks, extended breaks, breaks as needed, read aloud (text-to-speech), larger text, color contrast, your own screen reader, and dictation. The <a href="#/accommodations">Accommodations</a> page has them all, with what each one means on test day.'],
   ['How do I get accommodations on the real SAT?', 'Ask your school\'s SSD coordinator (often a counselor). They send the request to College Board, at least seven weeks before your test date. Setting something on this site doesn\'t get you approved. The steps and official links are on the <a href="#/accommodations">Accommodations</a> page.'],
@@ -601,6 +576,7 @@ const FAQ_GROUPS = [
   ['Do I need to pay for SAT prep?', 'No. Bluebook, the Question Bank and Khan Academy are free and official, and so is this site.'],
   ['How much should I study each day?', 'About an hour, consistently. Short, focused sessions beat long ones you can\'t keep up.'],
   ['I\'m stuck at the same score. What now?', 'Stop taking full tests for a week. Go through your last two or three tests, tag every mistake by cause, and practice only the top cause. Most plateaus break when you change how you study, not how much.'],
+  ['Should I keep my score or take the SAT again?', 'Open <a href="#/decide">Decide</a>. Put in your score, tap the score that would make another try worth it, and it shows your realistic odds, your colleges, the dates that still fit, and what it all adds up to. You make the final call, and it saves your reason.'],
   ['Should I jump around in a module?', 'You can move freely inside a module. Some people do better going in order and using the bail rule (1:30 in reading, 2:30 in math) so one question can\'t eat their time.'],
   ['Is the PSAT worth preparing for?', 'In junior year, yes, if you might qualify for National Merit. It\'s also good SAT practice: the format is the same.'],
   ['How do I get better at vocabulary?', 'Less memorizing, more reading the clue in the text, splitting unknown words into parts, and never picking a word you know doesn\'t fit. See the Vocabulary page.'],
@@ -624,25 +600,27 @@ const FAQ_GROUPS = [
 ];
 const FAQ = FAQ_GROUPS.flatMap(g => g[1]);
 /* the words this site uses, in one place */
-const WORDS_USED = [['Module', 'One timed part of the test. Each section has two: 27 questions in Reading and Writing, 22 in Math.'], ['Miss', 'A question you got wrong or left blank. It goes into your mistake log by itself.'], ['Twin', 'A new question that tests the same thing as one you missed.'], ['Comebacks', 'The twins that are due today.'], ['Catch-up', 'The one most useful task you didn\'t get to on your last study day.'], ['Cause', 'Why you missed a question: a word you didn\'t know, a misread, a grammar rule, and so on. You pick it.'], ['Bail rule', 'Stuck past 1:30 in reading or 2:30 in math? Guess, mark it, move on, and come back later.'], ['Bluebook', 'College Board\'s free app for the real test and the official practice tests.'], ['My Practice', 'College Board\'s website that shows your Bluebook practice scores and every question you missed.'], ['Question Bank', 'College Board\'s free website with thousands of official questions, sorted by topic and difficulty.'], ['Dress rehearsal', 'Your last full practice test, 4 days before the real one, at the same time of day.'], ['Desmos', 'The graphing calculator built into the real test, and into the practice screen here.']];
+const WORDS_USED = [['Module', 'One timed part of the test. Each section has two: 27 questions in Reading and Writing, 22 in Math.'], ['Miss', 'A question you got wrong or left blank. It goes into your mistake log by itself.'], ['Twin', 'A new question that tests the same thing as one you missed.'], ['Comebacks', 'The twins that are due today.'], ['Catch-up', 'The one most useful task you didn\'t get to on your last study day.'], ['Cause', 'Why you missed a question: a word you didn\'t know, a misread, a grammar rule, and so on. You pick it.'], ['Unfinished', 'Anything you started and saved: a practice set, a test, a lesson or a Word Match round. Each has Continue and Start over.'], ['Stop score', 'The score where you\'re done with the SAT. Pick it before you test.'], ['Superscore', 'Your best Reading and Writing plus your best Math, even from different test dates. Many colleges use it.'], ['Bail rule', 'Stuck past 1:30 in reading or 2:30 in math? Guess, mark it, move on, and come back later.'], ['Bluebook', 'College Board\'s free app for the real test and the official practice tests.'], ['My Practice', 'College Board\'s website that shows your Bluebook practice scores and every question you missed.'], ['Question Bank', 'College Board\'s free website with thousands of official questions, sorted by topic and difficulty.'], ['Dress rehearsal', 'Your last full practice test, 4 days before the real one, at the same time of day.'], ['Desmos', 'The graphing calculator built into the real test, and into the practice screen here.']];
 /* the questions people ask most, shown first */
-const FAQ_TOP = ['Where do I start?', 'Can I move a task to another day?', 'My progress is gone!', 'How do I pause a practice test?', 'I get extra time on the real SAT. Can I practice with it?', 'How do I log the questions I missed on a Bluebook test?'];
+const FAQ_TOP = ['Where do I start?', 'Can I stop halfway and finish later?', 'Can I move a task to another day?', 'My progress is gone!', 'How do I pause a practice test?', 'I get extra time on the real SAT. Can I practice with it?', 'How do I log the questions I missed on a Bluebook test?'];
 const faqItem = ([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`;
 const faqPick = list => list.map(q => FAQ.find(x => x[0] === q)).filter(Boolean);
 /* the questions that belong to each page, shown at the bottom of it, so nobody has to go looking */
 const PAGE_FAQ = {
-  today: ['Why do some tasks tick themselves and others don\'t?', 'Can I move a task to another day?', 'What\'s the difference between skipping a task and leaving it unticked?', 'I can\'t study today (or I\'m going away). What do I do?', 'I missed a few days. Am I behind?'],
+  today: ['Why do some tasks tick themselves and others don\'t?', 'Can I stop halfway and finish later?', 'Can I move a task to another day?', 'What\'s the difference between skipping a task and leaving it unticked?', 'I can\'t study today (or I\'m going away). What do I do?', 'I missed a few days. Am I behind?'],
   calendar: ['Can I move a task to another day?', 'I can\'t take a full practice test on the day my plan picked.', 'Will my questions get harder?', 'How do I change my test date, study days or daily time?'],
   start: ['How do I change my test date, study days or daily time?', 'How many practice tests should I take?', 'How much should I study each day?', 'Do I need a prep book (like a math prep book)?', 'I get extra time on the real SAT. Can I practice with it?'],
-  practice: ['How do I pause a practice test?', 'Can I stop a practice test and finish it another day?', 'I get extra time on the real SAT. Can I practice with it?', 'Are this site\'s questions like the real test?', 'What are twins and comebacks?'],
-  mock: ['How do I pause a practice test?', 'Can I stop a practice test and finish it another day?', 'I get extra time on the real SAT. Can I practice with it?', 'What happens when time runs out?', 'Is the practice screen the same as Bluebook?'],
+  practice: ['Can I stop halfway and finish later?', 'What\'s the difference between Continue and Start over?', 'How do I pause a practice test?', 'I get extra time on the real SAT. Can I practice with it?', 'Are this site\'s questions like the real test?', 'What are twins and comebacks?'],
+  mock: ['How do I pause a practice test?', 'Can I stop halfway and finish later?', 'I get extra time on the real SAT. Can I practice with it?', 'What happens when time runs out?', 'Is the practice screen the same as Bluebook?'],
   check: ['Where do I start?', 'How do I pause a practice test?', 'Will my questions get harder?'],
   accommodations: ['How do I get accommodations on the real SAT?', 'Can the site read the questions to me?', 'How do I use the line reader?', 'How do I make the text bigger or change the colors?', 'How do I pause a practice test?', 'Is the practice screen the same as Bluebook?'],
   log: ['How do I log the questions I missed on a Bluebook test?', 'Which math topic is my question?', 'I took a practice test on a different day than planned.'],
   mistakes: ['What are twins and comebacks?', 'Which math topic is my question?', 'I think a question or an answer is wrong.'],
   scores: ['How many practice tests should I take?', 'I\'m stuck at the same score. What now?', 'I took a practice test on a different day than planned.'],
   progress: ['Will my questions get harder?', 'What does the day streak count?', 'I\'m stuck at the same score. What now?'],
-  words: ['How do I get better at vocabulary?'],
+  words: ['How do I get better at vocabulary?', 'Can I stop halfway and finish later?'],
+  decide: ['Should I keep my score or take the SAT again?', 'I\'m stuck at the same score. What now?', 'How many practice tests should I take?'],
+  lesson: ['Can I stop halfway and finish later?'],
   me: ['My progress is gone!', 'How do I use the site on two devices?', 'Can I put it on my phone like an app?', 'Will an update delete my progress?']
 };
 const pageFaq = name => { const l = faqPick(PAGE_FAQ[name] || []); return l.length ? `<section class="page narrow pagefaq" aria-labelledby="pfqH"><h2 id="pfqH">Questions about this page</h2>${l.map(faqItem).join('')}<p><a href="#/learn/faq"><b>See every question in the FAQ</b></a></p></section>` : ''; };
@@ -677,5 +655,5 @@ function directions(section, mode){
   return `<p>Each question has one passage (or two, or a table or graph) and one best answer. Read the passage, then pick the choice that the passage supports best.</p><p>Tools: Mark for Review, the answer eliminator (the ABC button with a line through it), and Highlights &amp; Notes (turn it on, then select words). <b>More</b> has the line reader, read aloud, text size and colors, and Help. ${mode === 'check' ? 'Tap Check to see if you\'re right; the clock stops while you read.' : 'Your answers are checked when you submit.'}</p>`;
 }
 
-window.Content = { pageFaq, PAGE_FAQ, FAQ_TOP, faqFilter, FAQ_GROUPS, DATES, etDeadline, fmtLocal, localTZ, inET, BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { lessons: () => window.Lessons ? window.Lessons.page() : '', plan: planPage, basics, test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, stopVerdict, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
+window.Content = { pageFaq, PAGE_FAQ, FAQ_TOP, faqFilter, FAQ_GROUPS, DATES, etDeadline, fmtLocal, localTZ, inET, BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { lessons: () => window.Lessons ? window.Lessons.page() : '', plan: planPage, basics, test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
 })();

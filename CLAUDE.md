@@ -42,9 +42,15 @@ Updating the site never touches it, as long as you keep these rules:
    `Plan.tasksFor` (moves applied) and `Plan.isSkipped`; `baseFor` is the raw list. Skipped tasks and days off never count as missed, never return as catch-up
    and never break the streak (`App.countDay`, `Store.streak`). `Plan.tookTest` ticks a logged Bluebook test on the plan, whatever day it was really taken.
    Tick and untick only through `App.setDone` / `unDone` (they clear skips and keep a catch-up and its original in step).
-7. **Work in progress is saved too.** An unfinished session lives under a second key, `satsimplified.live` (`LIVE` in
-   `js/session.js`), saved after every answer. Special sessions (a mock module, the starting check) register how to
-   rebuild themselves in `Session.resumers`. Don't rename the key or break `restore()`: a refresh must never lose answers.
+7. **Work in progress is saved too, and each unfinished thing has its own place.** Every set, module, test module, check, lesson and Word Match round
+   that's been started lives under its own key, `satsimplified.live.<id>` (`St.live` in `js/store.js`: `all/get/put/drop`, newest 60 kept), saved after
+   every answer, so starting one thing never touches another. Never go back to one shared slot: that was the bug where "Save and exit" lost people's work.
+   The old single key `satsimplified.live` is still read (id `'old'`) and moved to its own key when opened; don't remove that. Half-filled forms are kept
+   under `satsimplified.draft.<name>` (`St.draft`). Backups must use `St.full()` (progress + unfinished work), never `St.state` alone.
+   **Anything that starts practice must pass its launch code as `spec`** (`Ss.start({ …, spec })`), or "Start over with new questions" can't work.
+   Special sessions (a mock module, the starting check) register how to rebuild themselves in `Session.resumers`. `js/saved.js` draws all of it:
+   the Continue / Start over strip on the task a set came from, the **Unfinished** list on Today and Practice, and the one-line bar on other pages.
+   Questions waiting in an unfinished set are held back from new sets (`holdNow` in `js/session.js`). A task is ticked only if at least 60% was answered.
 5. **Editing a plan must never reset progress.** Ticked tasks are keyed `YYYY-MM-DD:taskkey`
    and the schedule is built from `plan.start`, so "Edit plan" goes through `Plan.edit()`,
    which keeps `id`, `start` and `created`, keeps full tests already taken (`pastFull`) and
@@ -107,6 +113,8 @@ Updating the site never touches it, as long as you keep these rules:
 | `js/content.js` | Learn pages (incl. Basics for students under 800, and "How your plan works" at `#/learn/plan`), FAQ, test dates, resources |
 | `js/plan.js` | Study plan builder. `DAYS` holds six kinds of day per phase; `buildDay` splits the minutes between the sections with `Adapt.mathShare()`, every task carries `sec: 'R'` or `'M'`, and no study day is one section only. Today uses the level from results; future days use the forecast. `READS` = the free article sites (check they are still free and open worldwide before adding one). Levels: `basics` (under 800), `new`, `base`, `mid`, `high`, `top` |
 | `js/howto.js` | "Why and how" for every task: `WHY_THIS` (why the task exists and why it's shaped that way) and `STEPS` (numbered steps: exact Question Bank filters, which Khan Academy course and level, what to write down) |
+| `js/saved.js` | Everything started and not finished: the strip on a task, the Unfinished list, the bar, Continue / Start over / End it / Delete |
+| `js/decide.js` | The Decide page (`#/decide`, `state.decide`): keep this score or retake? Realistic odds (`odds()`: next section score ~ normal around the level, sd 30, or 33 with no practice average, rounded to 10s), the visitor's own colleges (they type the 25th/75th percentiles; no college data is stored in the site), dates that still fit a deadline, five questions, a verdict that is only advice, and their own decision. Never tell anyone what to do with certainty, and keep it private to the device |
 | `js/session.js` | The practice screen (built to behave like the real test: review page in every mode, grid with "Go to Review Page", clock that keeps running when the tab is hidden in timed work, Desmos College Board calculator in a panel, highlighter), saving/resuming, question picking, comeback spacing (`St.twinInfo`: first twin next day, second right twin at least 3 days later), `stock()` |
 | `js/access.js` | Accommodations and test tools: the More menu, Help, keyboard shortcuts (`KEYS`, Bluebook's own, Windows and Mac), line reader, read aloud (`sentences()` turns the page into spoken sentences, `speechSynthesis` reads them), text size and colors (`--z`, `data-theme` on `.ss`), highlight colors and notes, and the `#/accommodations` page. `Session` calls it through `Access.hooks`, `Access.act`, `Access.key` |
 | `js/tests.js` | The 15-minute check (`#/check`, adaptive, saved in `state.diag`) and the full practice tests: module 2 comes from module 1's result (the harder one is the test's own, the easier one is built from unseen tier 1–3 questions and saved in `m.sets`; its score is capped like the real test's), no answers between modules, break screen, score report (`#/mock/A`…) |

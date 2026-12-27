@@ -371,7 +371,8 @@ function buildDay(p, ds, ph, studyIndex, live, budget, turnNo = 0, lessonNo = nu
     for (let back = 1; back <= 3 && !catchT; back++){
       const pd = St.ymd(St.addDays(St.parseYmd(ds), -back)), sn = St.state.days && St.state.days[pd];
       if (!sn || !sn.tasks || !sn.tasks.length || St.state.skip[pd + ':*']) continue;      // a day taken off on purpose isn't "missed"
-      const miss = tasksFor(p, pd).find(t => !t.bonus && (t.launch || t.ext) && !St.state.done[t.key] && !isSkipped(t.key) && !/^(full|dress|dressm|review|dressrev|score|pack|rules|kit|test|catch|cb|oth\d)$/.test(t.key.split(':')[1] || ''));
+      const open = tasksFor(p, pd).filter(t => !t.bonus && (t.launch || t.ext) && !St.state.done[t.key] && !isSkipped(t.key) && !/^(full|dress|dressm|review|dressrev|score|pack|rules|kit|test|catch|cb|oth\d)$/.test(t.key.split(':')[1] || ''));
+      const miss = open.find(t => window.Saved && window.Saved.forTask(t)) || open[0];      // one that was started and saved comes first
       if (miss) catchT = { key: ds + ':catch', orig: miss.key, text: `Catch-up from ${DAYNAMES[St.parseYmd(pd).getDay()]}: ${miss.text}`, launch: miss.launch, ext: miss.ext, hp: miss.hp, lab: miss.lab, sec: miss.sec, mins: Math.min(miss.mins || 15, 20), why: `You didn't get to this on ${DAYNAMES[St.parseYmd(pd).getDay()]}. Only the single most useful missed task carries over, so nothing piles up. Don't want it back? Press "Skip or move".` };
       break;   // only look at the most recent study day that has a list
     }

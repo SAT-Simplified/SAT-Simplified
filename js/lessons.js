@@ -26,12 +26,28 @@ function pick(rw, m, away, skip = 0){
 function page(){
   const n = all().filter(l => done(l.id)).length;
   return `<article class="page"><a class="crumb" href="#/learn">← Learn</a><h1>Interactive lessons</h1><p class="lede">${all().length} short lessons. Each one is a single idea you tap through in about 4 minutes, with practice at the end. Wrong taps are fine: they tell you why.</p>${n ? `<p class="muted">${n} of ${all().length} done.</p>` : ''}
-  ${GROUPS.map(([g, t, d]) => `<h2>${t}</h2><p class="muted">${d}</p><div class="lgrid">${all().filter(l => l.g === g).map(l => `<a class="lcard${done(l.id) ? ' done' : ''}" href="#/lesson/${l.id}"><b>${esc(l.t)}</b><span>${esc(l.goal)}</span><small>${done(l.id) ? `✓ Done · ${St.state.lessons[l.id].first}/${St.state.lessons[l.id].n} first try` : `${l.m} min`}</small></a>`).join('')}</div>`).join('')}</article>`;
+  ${GROUPS.map(([g, t, d]) => `<h2>${t}</h2><p class="muted">${d}</p><div class="lgrid">${all().filter(l => l.g === g).map(l => `<a class="lcard${done(l.id) ? ' done' : ''}" href="#/lesson/${l.id}"><b>${esc(l.t)}</b><span>${esc(l.goal)}</span><small>${done(l.id) ? `✓ Done · ${St.state.lessons[l.id].first}/${St.state.lessons[l.id].n} first try` : (o => o && o.i ? `Step ${o.i + 1} of ${l.steps.length}: continue` : `${l.m} min`)(St.live.get('lesson-' + l.id))}</small></a>`).join('')}</div>`).join('')}</article>`;
 }
 
 /* ---- one lesson ---- */
 let L = null;   // {les, i, board, first, asked, st}
-function begin(id){ const les = byId(id); if (!les) return false; L = { les, i: 0, board: [], first: 0, asked: 0, st: {} }; enter(); return true; }
+function begin(id, fresh){
+  const les = byId(id); if (!les) return false;
+  const o = fresh ? null : St.live.get('lesson-' + id);
+  if (o && o.i > 0 && o.i < les.steps.length){
+    const s = les.steps[o.i], q = o.st || {}, fits = s.pick ? Array.isArray(q.order) && q.order.length === s.c.length && q.bad : s.tap ? Array.isArray(q.toks) && q.hit : s.graph ? !!q.v : 'ok' in q;
+    L = { les, i: o.i, board: Array.isArray(o.board) ? o.board : [], first: o.first || 0, asked: o.asked || 0, st: q, back: true }; if (!fits) enter();      // the lesson changed since it was saved: same step, fresh
+    return true;
+  }
+  L = { les, i: 0, board: [], first: 0, asked: 0, st: {} }; enter(); return true;
+}
+/* where you are in a lesson is saved after every step and tap, so leaving halfway (or a refresh) picks up at the same step */
+function saveStep(){
+  if (!L) return; const id = 'lesson-' + L.les.id;
+  if (L.i <= 0 || L.i >= L.les.steps.length) return St.live.drop(id);
+  St.live.put({ id, v: 2, type: 'lesson', at: new Date().toISOString(), les: L.les.id, i: L.i, board: L.board, first: L.first, asked: L.asked, st: L.st, task: A.peekTask() });
+}
+function drop(id){ St.live.drop('lesson-' + id); if (L && L.les.id === id) L = null; }
 const asks = s => !!(s.pick || s.tap || s.graph);
 function enter(){
   const s = L.les.steps[L.i]; if (!s) return;
@@ -54,6 +70,7 @@ R.lesson = parts => {
   const s = les.steps[L.i];
   return `<section class="page narrow lesson"><div class="ls-top"><a class="crumb" href="#/learn/lessons">← All lessons</a><span class="muted">${L.i + 1} of ${n}</span></div>
   <div class="ls-bar"><i style="width:${100 * L.i / n}%"></i></div><h1>${esc(les.t)}</h1>
+  ${L.back ? '<p class="muted small ls-back">You\'re back where you left off. <button class="lnk" data-act="lsagain">Start over</button></p>' : ''}
   <div class="ls-card" id="lsCard">${step(s)}</div>
   <div class="ls-foot">${L.i ? '<button class="btn ghost" data-act="lsback">Back</button>' : '<span></span>'}<button class="btn pri big" data-act="lsnext" ${L.st.ok ? '' : 'disabled'}>${L.i === n - 1 ? 'Finish' : 'Continue'}</button></div></section>`;
 };
@@ -100,11 +117,11 @@ document.addEventListener('input', e => {
   let x = +r.value; if (r.dataset.ls === 'a' && x === 0){ x = v.a > 0 ? -.5 : .5; r.value = x; }
   v[r.dataset.ls] = x; $('#lsPlot').innerHTML = plot(s); $('#lsPlot').setAttribute('aria-label', 'Graph of ' + eq(s.graph, v)); $('#lsEq').textContent = eq(s.graph, v); $('#lsv-' + r.dataset.ls).textContent = nice(x);
   const hit = Object.entries(s.to).every(([k, t]) => t === 'neg' ? v[k] < 0 : v[k] === t);
-  if (hit && !L.st.ok){ answer(true, s.ok); const m = $('.ls-msg'); m.outerHTML = msg(); $('[data-act=lsnext]').disabled = false; }
+  if (hit && !L.st.ok){ answer(true, s.ok); const m = $('.ls-msg'); m.outerHTML = msg(); $('[data-act=lsnext]').disabled = false; } saveStep();
 });
 function finish(){
   const les = L.les, st = St.state, prev = st.lessons[les.id];
-  if (!L.saved){ L.saved = true; st.lessons[les.id] = { at: new Date().toISOString(), first: prev ? Math.max(prev.first, L.first) : L.first, n: L.asked, runs: (prev ? prev.runs : 0) + 1 }; St.save(); const t = A.takePending(); if (t) A.tickTask(t, 'Lesson done. That task is ticked off.'); }
+  if (!L.saved){ L.saved = true; St.live.drop('lesson-' + les.id); st.lessons[les.id] = { at: new Date().toISOString(), first: prev ? Math.max(prev.first, L.first) : L.first, n: L.asked, runs: (prev ? prev.runs : 0) + 1 }; St.save(); const t = A.takePending(new RegExp('^lesson:' + les.id + '$')); if (t) A.tickTask(t, 'Lesson done. That task is ticked off.'); }
   const nx = all().filter(l => l.g === les.g && !done(l.id))[0] || all().find(l => !done(l.id));
   return `<section class="page narrow lesson"><div class="ls-top"><a class="crumb" href="#/learn/lessons">← All lessons</a></div><div class="ls-bar"><i style="width:100%"></i></div>
   <h1>Lesson done</h1><p class="lede">${L.first} of ${L.asked} right on the first try.${L.first === L.asked ? ' You\'ve got this idea.' : ' The ones you missed are the ones you just learned.'}</p>
@@ -115,16 +132,17 @@ function redraw(focus){ A.route(); const f = focus && $(focus); if (f) f.focus({
 function act(name, el){
   if (!/^ls/.test(name) || !L) return false;
   const s = L.les.steps[L.i], y = window.scrollY, keep = f => { redraw(f); window.scrollTo(0, y); };
-  if (name === 'lsnext'){ L.i++; enter(); redraw('[data-act=lsnext]:not([disabled])'); return true; }
-  if (name === 'lsback'){ L.i = Math.max(0, L.i - 1); L.board = []; enter(); redraw(); return true; }
-  if (name === 'lsagain'){ begin(L.les.id); redraw(); return true; }
-  if (name === 'lspick'){ const i = +el.dataset.i; if (i === 0){ answer(true, s.y[0]); if (s.then) L.board.push(s.then); } else { L.st.bad[i] = 1; answer(false, s.y[i]); } keep(L.st.ok ? '[data-act=lsnext]' : null); return true; }
+  if (name === 'lsnext'){ L.i++; L.back = false; enter(); saveStep(); redraw('[data-act=lsnext]:not([disabled])'); return true; }
+  if (name === 'lsback'){ L.i = Math.max(0, L.i - 1); L.board = []; L.back = false; enter(); saveStep(); redraw(); return true; }
+  if (name === 'lsagain'){ St.live.drop('lesson-' + L.les.id); begin(L.les.id, true); redraw(); return true; }
+  if (name === 'lspick'){ const i = +el.dataset.i; if (i === 0){ answer(true, s.y[0]); if (s.then) L.board.push(s.then); } else { L.st.bad[i] = 1; answer(false, s.y[i]); } saveStep(); keep(L.st.ok ? '[data-act=lsnext]' : null); return true; }
   if (name === 'lstap'){ const i = +el.dataset.i, t = L.st.toks[i]; if (L.st.hit[i] && t.ok) return true; L.st.hit[i] = 1; const need = L.st.toks.filter(x => x.ok).length, got = L.st.toks.filter((x, j) => x.ok && L.st.hit[j]).length;
     if (t.ok && got === need) answer(true, s.ok); else if (t.ok) { L.st.msg = ''; L.st.part = got; L.st.ok = false; } else answer(false, t.n ? '“' + t.w + '”: ' + t.n : s.d);
+    saveStep();
     keep(L.st.ok ? '[data-act=lsnext]' : null); if (t.ok && got < need){ const m = $('.ls-msg'); if (m){ m.className = 'ls-msg ok'; m.innerHTML = `<b>That's one.</b> ${need - got} more to find.`; } } return true; }
   return false;
 }
-/* leaving a lesson and coming back starts it fresh */
+/* leaving a lesson puts it away; coming back opens the saved step */
 window.addEventListener('hashchange', () => { if (L && !location.hash.startsWith('#/lesson/' + L.les.id)) L = null; });
-window.Lessons = { page, forSkill, pick, all, act, parse };
+window.Lessons = { drop, page, forSkill, pick, all, act, parse };
 })();

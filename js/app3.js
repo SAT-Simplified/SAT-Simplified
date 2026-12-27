@@ -25,12 +25,16 @@ const testInfo = id => /^bb\d+$/.test(id) ? { id, label: 'Bluebook Practice Test
 let lg = null;
 /* the day a test was most likely taken: the day your plan had it, if that was in the last two weeks; otherwise today */
 function likelyDate(t){ const p = St.state.plan, bb = /^bb(\d+)$/.exec(t || ''); if (!p || !bb) return St.ymd(); const I = P.info(p), f = I.fullTests.find(x => x.bb === +bb[1]), d = f ? f.ymd : I.dressTest === +bb[1] ? I.dress : null; return d && d <= St.ymd() && St.daysBetween(St.parseYmd(d), new Date()) <= 14 ? d : St.ymd(); }
+/* what's typed and tapped so far is kept until it's saved, so switching to My Practice and back (phones often reload the page) loses nothing */
+function keepLog(){ if (!lg || lg.saved) return; const any = Object.keys(lg.picks).length || Object.values(lg.counts).some(n => n > 0) || lg.rw || lg.math; if (any) St.draft.put('log', { test: lg.test, date: lg.date, rw: lg.rw, math: lg.math, picks: lg.picks, counts: lg.counts }); else St.draft.drop('log'); }
 const newLog = t => ({ test: t || null, date: likelyDate(t), rw: '', math: '', picks: {}, counts: {}, saved: null });
 function loggedTests(){ const s = new Set(); St.state.tests.forEach(t => { if (t.bb) s.add('bb' + t.bb); }); St.state.manual.forEach(m => { if (m.test) s.add(m.test); }); return s; }
 R.log = (parts, params) => {
   A.setTitle('Log a test');
+  if (!lg){ const d = St.draft.get('log'); if (d && d.picks && d.counts && (!params.t || d.test === params.t)) lg = Object.assign(newLog(d.test), d, { saved: null, kept: true }); }      // half-filled and then the page was closed or refreshed
   if (!lg || (params.t && lg.test !== params.t)) lg = newLog(params.t || null);
   if (lg.saved) return logDone();
+  keepLog();
   const done = loggedTests();
   const tests = C.BLUEBOOK_TESTS.map(n => ['bb' + n, 'Practice Test ' + n]).concat([['psatp', 'PSAT practice test'], ['other', 'Other full test'], ['qb', 'Question Bank set'], ['sat', 'Real SAT'], ['psat', 'Real PSAT']]);
   const T = lg.test ? testInfo(lg.test) : null;
@@ -51,6 +55,7 @@ R.log = (parts, params) => {
   return `<section class="page"><h1>Log a test</h1><p class="lede">Took a full practice test or a Question Bank set? Log it here in about two minutes. Every miss becomes practice: the site serves new twin questions that test the same skill, and your daily plan leans toward the skills that cost you points.</p>
   <section class="lg-step"><h2>1. Which test?</h2><div class="lg-tests">${tests.map(([id, l]) => `<button class="lg-test${lg.test === id ? ' on' : ''}" data-act="lgtest" data-t="${id}">${esc(l)}${done.has(id) ? ' <small>✓ logged</small>' : ''}</button>`).join('')}</div>
   ${lg.test && done.has(lg.test) && T && !T.qb ? '<p class="muted small">You logged this one before. Saving again adds only questions you haven\'t logged yet, and updates the score if you type one.</p>' : ''}</section>
+  ${lg.kept && nMiss ? `<p class="callout">We kept what you'd filled in last time (${plural(nMiss, 'miss', 'misses')}). <button class="lnk" data-act="lgclear">Clear it and start over</button></p>` : ''}
   ${body}
   ${T ? `<div class="lg-save"><button class="btn pri big" data-act="lgsave">Save${nMiss ? ` · ${plural(nMiss, 'miss', 'misses')}` : ''}</button><span class="muted small">Saved only on this device.</span></div>` : ''}</section>`;
 };
@@ -110,6 +115,7 @@ function saveLog(){
   if (p){ if (T.bb) planned = P.tookTest(p, T.bb, lg.date);
     for (const t of P.tasksFor(p, St.ymd())) if (t.launch === 'log:' + T.id && !st.done[t.key]) A.setDone(t.key, { at: now, t: t.text.slice(0, 140), m: t.mins || 0, auto: true }); }
   St.save(); Ad.invalidate();
+  St.draft.drop('log');
   lg.saved = { label: T.label, n, skipped, planned, score: scoreTxt, top: Object.entries(bySkill).sort((a, b) => b[1] - a[1]).slice(0, 4) };
   A.route(); window.scrollTo(0, 0);
 }
@@ -288,7 +294,7 @@ function dashboard(){
   return `<section class="card tdash"><h2>Your students</h2>
   <p class="muted">Students send you a link from their <b>Share with your tutor</b> page. Opening it adds them here (a newer link replaces the older snapshot). Everything stays on this device.</p>
   ${ready.length ? `<div class="stus">${ready.map(card).join('')}</div>` : pending.length ? '<p>Loading…</p>' : '<p>No students yet.</p>'}
-  <details ${ready.length ? '' : 'open'}><summary>Add a student by pasting their link or code</summary><textarea id="tdIn" rows="3" placeholder="Paste the link or code your student sent"></textarea><button class="btn pri" data-act="tdadd">Add student</button><div id="tdMsg"></div></details></section>`;
+  <details ${ready.length ? '' : 'open'}><summary>Add a student by pasting their link or code</summary><textarea id="tdIn" rows="3" aria-label="Your student's link or code" placeholder="Paste the link or code your student sent"></textarea><button class="btn pri" data-act="tdadd">Add student</button><div id="tdMsg"></div></details></section>`;
 }
 function detail(o, sid){
   const sk = o.sk || {}, row = k => { const v = sk[k]; return `<div class="bar"><span>${esc(SHORT(k))}</span><i style="--w:${v && v[0] ? pct(v[1], v[0]) : 0}%" class="${v && v[0] ? (v[1] / v[0] >= .8 ? 'g' : v[1] / v[0] >= .6 ? 'm' : 'b') : ''}"></i><b>${v && v[0] ? `${pct(v[1], v[0])}% · ${v[0]}` : '—'}</b></div>`; };
@@ -425,6 +431,7 @@ function act(name, el){
   if (name === 'lgq'){ readLogInputs(); const id = el.dataset.m + ':' + el.dataset.q; if (lg.picks[id]) delete lg.picks[id]; else lg.picks[id] = { k: el.dataset.m.startsWith('RW') ? guessRW(+el.dataset.q) : 'Math', cause: '' }; const y = window.scrollY; A.route(); window.scrollTo(0, y); return true; }
   if (name === 'lgplus' || name === 'lgminus'){ readLogInputs(); const k = el.dataset.k; lg.counts[k] = Math.max(0, (lg.counts[k] || 0) + (name === 'lgplus' ? 1 : -1)); const y = window.scrollY; A.route(); window.scrollTo(0, y); return true; }
   if (name === 'lgsave'){ saveLog(); return true; }
+  if (name === 'lgclear'){ const t = lg.test; St.draft.drop('log'); lg = newLog(t); A.route(); return true; }
   if (name === 'lgnew'){ lg = newLog(null); try { history.replaceState(null, '', '#/log'); } catch(e){} A.route(); return true; }
   if (name === 'progresscode'){ location.hash = '#/share'; return true; }
   if (name === 'shmake'){ makeShare(); return true; }
@@ -435,15 +442,16 @@ function act(name, el){
   if (name === 'tdplan'){ const s = findStu(el.dataset.sid); if (s && window.App2.prefillDraft){ window.App2.prefillDraft(Object.assign(suggestFor(s.data), { forName: s.label })); A.route(); setTimeout(() => { const t = $('#planLinkCard'); if (t) t.scrollIntoView({ behavior: 'smooth' }); }, 60); A.toast(`Drafted a week for ${s.label} from their weakest skills. Edit anything, then make the link.`); } return true; }
   if (name === 'tddel'){ const s = findStu(el.dataset.sid); if (!s) return true; A.modal(`Remove ${esc(s.label)}?`, '<p>Their snapshot and your notes about them are deleted from this device. They can send you a new link any time.</p><div class="row"><button class="btn danger" data-m="yes">Remove</button><button class="btn ghost" data-m="no">Cancel</button></div>', v => { if (v === 'yes'){ St.state.tutor.students = St.state.tutor.students.filter(x => x !== s); delete St.state.tutor.notes[el.dataset.sid]; St.save(); A.route(); } }); return true; }
   if (name === 'ics'){ icsFile(); return true; }
-  if (name === 'movego'){ St.pack(St.state).then(code => { location.href = window.SITE.MOVE_TO.replace(/#.*$/, '') + '#/move?d=' + code; }); return true; }
+  if (name === 'movego'){ St.pack(St.full()).then(code => { location.href = window.SITE.MOVE_TO.replace(/#.*$/, '') + '#/move?d=' + code; }); return true; }
   return false;
 }
 const findStu = sid => St.state.tutor.students.find(s => (s.sid || s.label) === sid);
 document.addEventListener('change', e => {
-  const k = e.target.closest('[data-lgk]'); if (k && lg && lg.picks[k.dataset.lgk]){ lg.picks[k.dataset.lgk].k = k.value; return; }
-  const w = e.target.closest('[data-lgw]'); if (w && lg && lg.picks[w.dataset.lgw]){ lg.picks[w.dataset.lgw].cause = w.value; return; }
+  const k = e.target.closest('[data-lgk]'); if (k && lg && lg.picks[k.dataset.lgk]){ lg.picks[k.dataset.lgk].k = k.value; keepLog(); return; }
+  const w = e.target.closest('[data-lgw]'); if (w && lg && lg.picks[w.dataset.lgw]){ lg.picks[w.dataset.lgw].cause = w.value; keepLog(); return; }
 });
 document.addEventListener('input', e => {
+  if (/^lg(Rw|Math|Date)$/.test(e.target.id) && lg && !lg.saved){ readLogInputs(); keepLog(); }
   const n = e.target.closest('[data-tnote]'); if (n){ St.state.tutor.notes[n.dataset.tnote] = n.value; St.save(); }
 });
 H.tutor = () => { const m = /[?&]add=([^&]+)/.exec(location.hash); if (m) tutorAdd({ add: decodeURIComponent(m[1]) }); };
