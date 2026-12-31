@@ -55,7 +55,7 @@ function launch(spec){
   if (kind === 'learn'){ const [page, anchor] = (rest[0] || '').split('#'); location.hash = '#/learn' + (page ? '/' + page : '') + (anchor ? '?open=' + anchor : ''); return; }
   if (kind === 'mistakes'){ location.hash = '#/mistakes'; return; }
   if (kind === 'share'){ location.hash = '#/share'; return; }
-  if (kind === 'gen'){ const items = Ss.genFrom((rest[0] || '').split(','), +rest[1] || 10); if (!items.length){ toast('Couldn\'t make those questions. Try again.'); return; } Ss.start({ title: 'Basics practice', section: 'Math', kind: 'gym', mode: 'check', items, spec: String(spec) }); return; }
+  if (kind === 'gen'){ const items = Ss.genFrom((rest[0] || '').split(','), +rest[1] || 10); if (!items.length){ toast('Couldn\'t make those questions. Try again.'); return; } Ss.start({ title: rest[2] || 'Basics practice', section: 'Math', kind: 'gym', mode: 'check', items, spec: String(spec) }); return; }
   if (kind === 'scores'){ location.hash = '#/scores'; return; }
   if (kind === 'url'){ window.open(rest.join(':'), '_blank', 'noopener'); return; }
 }

@@ -648,7 +648,7 @@ const GEN = (() => {
     } });
 
   /* ---------- v6 (Oct 8): more templates + geometry ---------- */
-  add({ id:'radparam', domain:'Advanced Math', skill:'Radical equations', tier:4, t:[120,210], trap:'Desmos estimate instead of the exact discriminant value',
+  add({ id:'radparam', domain:'Advanced Math', skill:'Radical equations', tier:4, t:[120,210], trap:'Reading a slider instead of finding the exact value',
     make(r){
       const c = ri(r, 9, 75), kind = pick(r, ['min4k', 'min4k', 'mink', 'maxtwo']);
       // sqrt(k - x) = c - x  ->  x^2 - (2c-1)x + (c^2 - k) = 0, D = 4k - 4c + 1
@@ -664,7 +664,7 @@ const GEN = (() => {
         const is4 = kind === 'min4k';
         prompt = `${eq}<br><br>In the given equation, $k$ is a constant. The equation has exactly one real solution. What is the minimum possible value of ${is4 ? '$4k$' : '$k$'}?`;
         ans = is4 ? [String(4 * c - 1)] : sprKeys(4 * c - 1, 4);
-        expl = `${core} Exactly one root of the quadratic happens when the discriminant is 0: $4k = ${4 * c - 1}$, so $k = ${num((4 * c - 1) / 4)}$. That double root is $x = ${num(c - 0.5)}$, and $${c} - ${num(c - 0.5)} = 0.5 \\ge 0$ ✓, so it's a real solution. (For $${num(c - 0.25)} < k \\le ${c}$ there are two valid solutions; for $k > ${c}$ there is one again, but those values are larger.) Minimum ${is4 ? '$4k$' : '$k$'}: ${is4 ? 4 * c - 1 : num((4 * c - 1) / 4)}.<br><br><b>Desmos warning:</b> a slider lands NEAR the tangent point (like ${is4 ? (4 * c - 1) + '.1' : num((4 * c - 1) / 4 + 0.03)}), never exactly on it. If Desmos hands you a messy decimal on a typed answer, the exact value is almost always a clean number nearby: switch to the discriminant.`;
+        expl = `${core} Exactly one root of the quadratic happens when the discriminant is 0: $4k = ${4 * c - 1}$, so $k = ${num((4 * c - 1) / 4)}$. That double root is $x = ${num(c - 0.5)}$, and $${c} - ${num(c - 0.5)} = 0.5 \\ge 0$ ✓, so it's a real solution. (For $${num(c - 0.25)} < k \\le ${c}$ there are two valid solutions; for $k > ${c}$ there is one again, but those values are larger.) Minimum ${is4 ? '$4k$' : '$k$'}: ${is4 ? 4 * c - 1 : num((4 * c - 1) / 4)}.<br><br><b>Traps:</b> hunting for $k$ with a slider. It lands near the right value, never exactly on it, so a typed answer comes out slightly off.`;
       }
       return { prompt, choices:null, answer: ans, explanation: expl, _p:{c, kind} };
     } });
@@ -904,7 +904,7 @@ const GEN = (() => {
   }
   const ROMAN = ['I only', 'II only', 'I and II', 'Neither I nor II'];
 
-  add({ id:'vietacross', domain:'Advanced Math', skill:'Quadratic equations (roots)', tier:4, t:[110,210], trap:'Guess-and-check in Desmos instead of pairing the conjugate roots',
+  add({ id:'vietacross', domain:'Advanced Math', skill:'Quadratic equations (roots)', tier:4, t:[110,210], trap:'Guessing c on a graph instead of working from the four roots',
     make(r){
       const m = pick(r, [2, 3, 5, 6, 7, 10, 11, 13]), p = ri(r, 2, 7), q = ri(r, 2, 9), k = pick(r, [2, 2, 3]); if (p === q) return null;
       const c1 = p * p - m, c2 = q * q - k * k * m, cross = r() < 0.65, j = cross ? k - 1 : k + 1, S = p + q, c = S * S - j * j * m, B = 2 * S;
@@ -916,7 +916,7 @@ const GEN = (() => {
       const A1 = cross ? `r + u = -${S} + ${surdTex((k - 1) * (k - 1) * m)}` : `r + t = -${S} - ${surdTex((k + 1) * (k + 1) * m)}`;
       const A2 = cross ? `s + t = -${S} - ${surdTex((k - 1) * (k - 1) * m)}` : `s + u = -${S} + ${surdTex((k + 1) * (k + 1) * m)}`;
       const wrongJ = cross ? k + 1 : k - 1, wrong = S * S - wrongJ * wrongJ * m;
-      const expl = `Write the four roots with the quadratic formula (or complete the square): $r = ${rv}$, $s = ${sv}$, $t = ${tv}$, $u = ${uv}$. Then $${A1}$ and $${A2}$. Those two are conjugates, so their product is (the rational part)² − (the radical part)²: $c = ${S}^{2} - (${surdTex(j * j * m)})^{2} = ${S * S} - ${j * j * m} = ${c}$. Check the other coefficient: the new roots add to $(r + s) + (t + u) = -${2 * p} + (-${2 * q}) = -${B}$, which matches the $${B}x$ term.<br><br><b>Traps:</b> pairing the roots the other way gives ${wrong}; adding or multiplying the two old constants (${c1 + c2}, ${c1 * c2}) uses the wrong roots entirely. <b>Desmos warning:</b> guess-and-check on $c$ drifts. If you want Desmos, type the four roots, add them in the asked pairs, and multiply. Don't hunt for $c$.`;
+      const expl = `Write the four roots with the quadratic formula (or complete the square): $r = ${rv}$, $s = ${sv}$, $t = ${tv}$, $u = ${uv}$. Then $${A1}$ and $${A2}$. Those two are conjugates, so their product is (the rational part)² − (the radical part)²: $c = ${S}^{2} - (${surdTex(j * j * m)})^{2} = ${S * S} - ${j * j * m} = ${c}$. Check the other coefficient: the new roots add to $(r + s) + (t + u) = -${2 * p} + (-${2 * q}) = -${B}$, which matches the $${B}x$ term.<br><br><b>Traps:</b> pairing the roots the other way gives ${wrong}; adding or multiplying the two old constants (${c1 + c2}, ${c1 * c2}) uses the wrong roots entirely. Guessing values of $c$ on a graph never lands on the exact one.`;
       return { prompt, choices:null, answer:[String(c)], explanation: expl, _p:{ p, q, k, m, cross, c, c1, c2, B } };
     } });
 

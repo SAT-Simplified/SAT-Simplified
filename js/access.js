@@ -206,6 +206,25 @@ function openNote(m, save){
   $('#ntTx').addEventListener('input', e => { const v = e.target.value.trim(); if (v){ first.dataset.note = v; first.title = v; } else { delete first.dataset.note; first.removeAttribute('title'); } saveHL(); });
   el.addEventListener('keydown', e => { if (e.key === 'Escape'){ e.stopPropagation(); closeNote(); first.focus && first.focus(); } });
 }
+/* select words and this small bar pops up beside them, like in Bluebook: a color, an underline or a note. Click anywhere else and it goes away.
+   act(kind) does the highlighting; kind = '' | 'c2' | 'c3' | 'ul' | 'note'. The selection itself is kept by Session, because tapping a button can clear it. */
+let selBusy = 0;
+function closeSel(){ const p = $('#ssSel'); if (p) p.remove(); }
+function openSel(r, touch, act){
+  if (T.click){ return closeSel(); }                                 // in read-aloud click mode a tap already means "read this"
+  closeSel(); const el = document.createElement('div'); el.id = 'ssSel'; el.className = 'nt sel'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', 'Highlight the selected words');
+  el.innerHTML = HL.map(([k, l]) => `<button type="button" class="nt-c nt-${k || 'c1'}" data-sel="${k}" aria-label="${k === 'ul' ? 'Underline' : 'Highlight ' + l.toLowerCase()}" title="${l}">${k === 'ul' ? '<u>U</u>' : ''}</button>`).join('') + '<button type="button" class="sel-n" data-sel="note">Add a note</button>';
+  $('.ss').appendChild(el);
+  const rs = [...r.getClientRects()].filter(b => b.width > 1), b0 = rs[0] || r.getBoundingClientRect(), b1 = rs[rs.length - 1] || b0, p = $('.ss').getBoundingClientRect(), body = $('#ssBody').getBoundingClientRect();
+  // a mouse gets it above the first line; a finger gets it below the last one, clear of the phone's own Copy bar and the drag handles
+  const up = b0.top - el.offsetHeight - 8, dn = b1.bottom + (touch ? 30 : 8), roomUp = up > body.top, roomDn = dn + el.offsetHeight < Math.min(body.bottom, innerHeight - 4);
+  const y = touch ? (roomDn ? dn : Math.max(body.top + 4, up - 44)) : roomUp ? up : roomDn ? dn : body.top + 4, bx = (touch ? roomDn : !roomUp) ? b1 : b0;
+  el.style.top = y - p.top + 'px'; el.style.left = clamp(bx.left + bx.width / 2 - el.offsetWidth / 2 - p.left, 8, Math.max(8, p.width - el.offsetWidth - 8)) + 'px';
+  el.addEventListener('pointerdown', e => { selBusy = Date.now(); if (e.pointerType === 'mouse') e.preventDefault(); });
+  el.addEventListener('mousedown', e => e.preventDefault());
+  el.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('[data-sel]'); if (!b) return; closeSel(); selBusy = 0; act(b.dataset.sel); });
+}
+const selHeld = () => Date.now() - selBusy < 700;                    // a button on the bar is being pressed right now
 function unwrap(m){ const p = m.parentNode; if (!p) return; while (m.firstChild) p.insertBefore(m.firstChild, m); m.remove(); p.normalize(); }
 
 /* ================= the More menu, Help and shortcuts ================= */
@@ -258,7 +277,7 @@ function help(){
   ${d('What does every button do?', `<ul class="plain-list">
     <li><b>Mark for Review</b> flags a question so you can find it again in the question menu.</li>
     <li><b><s>ABC</s></b> (answer eliminator) lets you cross out choices you think are wrong. Tap Undo to bring one back.</li>
-    ${M ? '<li><b>Calculator</b> opens Desmos, the same one as on the real test. Drag its top bar to move it.</li><li><b>Reference</b> shows the formula sheet.</li>' : '<li><b>Highlights &amp; Notes</b>: turn it on, then select words. Tap a highlight to change its color, add a note or remove it.</li>'}
+    ${M ? '<li><b>Calculator</b> opens Desmos, the same one as on the real test. Drag its top bar to move it.</li><li><b>Reference</b> shows the formula sheet.</li><li><b>Highlight or add a note:</b> select words in the question, then pick a color or <b>Add a note</b>.</li>' : '<li><b>Highlight or add a note:</b> select words with your mouse or finger, then pick a color or <b>Add a note</b>. Tap a highlight to change it or remove it. Turn on <b>Highlights &amp; Notes</b> if you\'d rather have every selection highlighted right away.</li>'}
     <li><b>Question ${c.i + 1} of ${c.n}</b> at the bottom opens the question menu: jump to any question, and see what's unanswered or marked.</li>
     <li><b>Directions</b>, at the top left, explains the section.</li>
     <li>On a computer, the two arrows between the passage and the question make one side wider.</li>
@@ -289,12 +308,12 @@ const hooks = {
   open(){ T.open = false; T.click = false; T.at = null; T.state = 'idle'; lastSec = null; lr = null; applyLook(); const b = $('#ssBody'); b.addEventListener('click', clickRead, true); if (set().lr) lineReader(true); if (window.ResizeObserver){ const o = new ResizeObserver(() => placeLR()); o.observe(b); } },
   /* fresh = a different question (or the review page) is on screen now */
   drawn(fresh, sec){
-    if (fresh){ closeNote(); startLR(); if (T.state !== 'idle') stopTTS(); }
+    if (fresh){ closeNote(); closeSel(); startLR(); if (T.state !== 'idle') stopTTS(); }
     else if (T.state !== 'idle'){ const n = build(); if (n.length >= T.i){ T.list = n; if (n[T.i]) glow(n[T.i]); } }
     if (sec !== lastSec){ lastSec = sec; const want = set().tts === 'all' || (set().tts === 'math' && sec === 'Math'); if (want && !T.open) toggleTTS(true); else if (!want && set().tts === 'math' && T.open) toggleTTS(false); }
   },
-  quiet(){ if (T.state === 'play') playPause(); moreMenu(false); closeNote(); },          // paused, or on a break
-  close(){ stopTTS(); T.open = false; T.click = false; lr = null; closeNote(); }
+  quiet(){ if (T.state === 'play') playPause(); moreMenu(false); closeNote(); closeSel(); },          // paused, or on a break
+  close(){ stopTTS(); T.open = false; T.click = false; lr = null; closeNote(); closeSel(); }
 };
 window.addEventListener('pagehide', () => { if (synth) synth.cancel(); });
 window.addEventListener('store-sync', () => { if (Ss.active) applyLook(); });          // settings changed in another tab
@@ -365,5 +384,5 @@ H.accommodations = () => {
 };
 function reset(){ const s = set(); for (const k of ['xt', 'xtMath', 'brk', 'ban', 'tts', 'ttsRate', 'ttsVol', 'ttsVoice', 'zoom', 'theme', 'lr', 'lrH']) delete s[k]; St.save(); A.refresh(); A.toast('Back to standard time, breaks and display.'); }
 
-window.Access = { summary, line, act, key, hooks, openNote, closeNote, reset, sentences, build, KEYS, tts: T };
+window.Access = { summary, line, act, key, hooks, openNote, closeNote, openSel, closeSel, selHeld, reset, sentences, build, KEYS, tts: T };
 })();

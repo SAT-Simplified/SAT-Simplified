@@ -1,6 +1,6 @@
 /* explain.js — turns a question's explanation into a full, easy-to-follow breakdown:
-   the correct answer spelled out, what you picked, why, the trap, the method for this question type,
-   and plain-English definitions of the terms the explanation uses. */
+   the correct answer spelled out, what you picked, the fast way (Desmos for math, a shortcut for Reading and Writing),
+   the full reasoning, the trap, the method for this question type, and plain-English definitions of the terms it uses. */
 (function(){
 'use strict';
 const S = window.SAT, St = window.Store;
@@ -96,6 +96,52 @@ function wordMeanings(qq, choice){
   if (!rows.length) return '';
   return `<div class="xp-words"><h4>What each choice means</h4><ul>${rows.join('')}</ul><p class="muted small">The right answer is the word whose meaning matches the clue in the passage. A word can be true or impressive and still not fit.</p></div>`;
 }
+/* ---- the fast way ---- */
+/* Reading and Writing: one shortcut per question type */
+const RW_FAST = {
+  'Words in Context': 'Cover the choices. Find the clue in the text and say your own word for the blank. Then uncover and match. An unknown word can be right, but a word you know doesn\'t fit never is.',
+  'Text Structure and Purpose': 'Check each choice piece by piece. One wrong word ("criticizes", "proves") kills the whole choice, even if the rest is perfect.',
+  'Cross-Text Connections': 'Decide one thing first: would Text 2 agree or disagree with Text 1\'s claim? That usually cuts the choices in half before you compare details.',
+  'Central Ideas and Details': 'Say the whole text in 8 words or fewer. Then cross out choices that are only one detail, or that go further than the text.',
+  'Command of Evidence': 'Read only the claim first and turn it into a prediction with a direction ("more X, so less Y"). Then look for the choice that shows exactly that.',
+  'Command of Evidence (Quantitative)': 'Read the claim before the graph. Several choices will be <b>true</b> about the graph. Only one is about the claim.',
+  'Inferences': 'Pick the most boring choice. The right one only says what the text already forces. If you have to add a "maybe", it\'s wrong.',
+  'Boundaries': 'Only look at both sides of the blank. Full sentence on each side: period or semicolon. If a period and a semicolon are both choices with the same words, they do the same job, so both are wrong.',
+  'Form, Structure, and Sense': 'Compare the choices first to see what\'s being tested. Verbs? Find the subject and cross out everything between it and the blank. If three verbs are plural and one is singular, that one is very often right.',
+  'Transitions': 'Ignore the choices. Read the sentence before and the sentence after, and name the link: same direction, opposite, result or example. If two choices mean the same thing, both are wrong.',
+  'Rhetorical Synthesis': 'You don\'t need to read the notes. Read only the goal ("The student wants to…") and pick the choice that does exactly that. Go to the notes only if two are left.'
+};
+const TYPING = `<details class="ds-type"><summary>How do I type these?</summary><ul><li><b>Fraction:</b> type /, then press → to get out of the bottom. Forgetting the → is the most common typing mistake.</li><li><b>Power:</b> type ^, then → to get back down.</li><li><b>x₁:</b> type x1. Desmos makes the 1 small by itself.</li><li><b>~</b> is usually Shift and the key left of the 1 (next to the Z on some keyboards).</li><li><b>√</b> is sqrt, <b>| |</b> is abs, <b>π</b> is pi, <b>≤</b> is &lt;=.</li><li><b>Copy</b> puts the lines on your clipboard: click an empty line in Desmos and paste. You can't paste into Bluebook on test day, so practice typing them too.</li></ul></details>`;
+const D = window.Desmos;
+const mathLine = l => S.rich('$' + D.forSite(D.toLatex(l)) + '$');
+function stepHTML(s){
+  if (typeof s === 'string') return `<li>${S.rich(s)}</li>`;
+  const copy = s.t && s.t.length ? s.t.map(l => D.toLatex(l)).join('\n') : '';
+  return `<li>${S.rich(s.x || '')}${s.tb ? `<table class="ds-tb"><tr><th>x₁</th><th>y₁</th></tr>${s.tb.map(r => `<tr><td>${D.tools.num(r[0])}</td><td>${D.tools.num(r[1])}</td></tr>`).join('')}</table>` : ''}${copy ? `<div class="ds-in"><div class="ds-ls">${s.t.map(l => `<div class="ds-l">${mathLine(l)}</div>`).join('')}</div><button type="button" class="ds-cp" data-dscopy="${esc(copy)}" aria-label="Copy for Desmos">Copy</button></div>` : ''}</li>`;
+}
+const HEAD = { go: ['Desmos solves it', 'The fast way: Desmos'], calc: ['Desmos does the arithmetic', 'The fast way: set it up, let Desmos calculate'], head: ['Quicker without Desmos', 'The fast way'], no: ['Desmos can\'t do this one', 'The fast way'] };
+function fastWay(qq, m){
+  if (qq.s === 'RW'){ const t = RW_FAST[St.statKey(qq)]; return t ? `<section class="xp-ds rw"><h4>Shortcut for this type</h4><p>${t}</p></section>` : ''; }
+  if (!m) return '';
+  const lines = m.s.some(s => s.t && s.t.length);
+  return `<section class="xp-ds k-${m.k}"><h4>${HEAD[m.k][1]} <span class="ds-tag">${HEAD[m.k][0]}</span></h4>${m.s.length === 1 && typeof m.s[0] === 'string' ? `<p>${S.rich(m.s[0])}</p>` : `<ol>${m.s.map(stepHTML).join('')}</ol>`}${m.tip ? `<p class="ds-tip">${S.rich(m.tip)}</p>` : ''}${lines ? TYPING : ''}</section>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-dscopy]');
+  if (b){ const done = ok => { b.textContent = ok ? 'Copied ✓' : 'Couldn\'t copy'; setTimeout(() => { b.textContent = 'Copy'; }, 1600); }; try { navigator.clipboard.writeText(b.dataset.dscopy).then(() => done(true), () => done(false)); } catch(x){ done(false); } return; }
+  // remember whether this student likes the by-hand math open or closed
+  const h = e.target.closest && e.target.closest('.xp-hand > summary'); if (h){ St.state.settings.hand = h.parentNode.open ? 'closed' : 'open'; St.save(); }
+});
+/* the by-hand math starts open when it's what the student needs: Desmos can't do the question, it's a basics question,
+   or their math is still under about 500 (learn the method first, then the shortcut). After that it follows their own choice. */
+function handOpen(qq, m){
+  if (!m || m.k === 'no' || m.k === 'head') return true;
+  const t = qq.gen && S.GEN.byId && S.GEN.byId[String(qq.id).split(':')[0]]; if (t && t.basic) return true;
+  const own = St.state.settings.hand; if (own) return own === 'open';
+  try { return window.Adapt.now().Math < 500; } catch(e){ return false; }
+}
+/* the reasoning and its "Traps:" part, so the traps stay in view when the by-hand math is folded */
+function splitTraps(e){ const m = /^([\s\S]*?)(?:<br>\s*)*(<b>Traps?:<\/b>[\s\S]*)$/.exec(e || ''); return m && m[1].trim() ? [m[1], m[2]] : [e, '']; }
 /* opts: {choice, ok, inSession} */
 function block(qq, opts = {}){
   const { choice, ok, inSession } = opts;
@@ -103,15 +149,18 @@ function block(qq, opts = {}){
   const wrong = choice != null && choice !== '' && ok === false;
   const yours = wrong ? (qq.c ? `<b>${esc(choice)}.</b> ${S.rich(qq.c['ABCD'.indexOf(choice)] || '')}` : `<b>${esc(choice)}</b>`) : '';
   const learnPage = qq.s === 'RW' ? 'rw' : 'math';
+  const m = D && D.method ? D.method(qq) : null, [why, traps] = m ? splitTraps(qq.e) : [qq.e, ''];
   return `<div class="xp">
   <div class="xp-row xp-key"><span class="xp-lab">Correct answer</span><div>${answerText(qq)}</div></div>
   ${wrong ? `<div class="xp-row xp-you"><span class="xp-lab">Your answer</span><div>${yours}</div></div>` : ''}
-  <div class="xp-why"><h4>Why</h4>${S.rich(qq.e)}</div>
+  ${fastWay(qq, m)}
+  ${m ? `<details class="xp-hand"${handOpen(qq, m) ? ' open' : ''}><summary>The math behind it</summary><div class="xp-why">${S.rich(why)}</div>${m.k === 'go' ? '<p class="muted small">Learn this too. On a question where the trick doesn\'t fit, this is what gets you the point.</p>' : ''}</details>` : `<div class="xp-why"><h4>Why</h4>${S.rich(why)}</div>`}
+  ${traps ? `<div class="xp-trap">${S.rich(traps)}</div>` : ''}
   ${wordMeanings(qq, choice)}
   ${qq.tr && !qq.gen ? `<div class="xp-trap"><b>${S.plain(qq.tr).split(/\s+/).length <= 6 ? 'Trap type' : 'The trap to watch for'}:</b> ${S.rich(qq.tr)}</div>` : ''}
-  ${card ? `<details class="xp-how"${wrong ? ' open' : ''}><summary>How to approach this type of question</summary><p class="muted">${esc(card.title)}${card.time ? ' · ' + esc(card.time) : ''}</p><ol>${card.steps.slice(0, 6).map(s => `<li>${S.rich(s)}</li>`).join('')}</ol>${inSession ? '' : `<a href="#/learn/${learnPage}?open=pb-${card.id}">Open the full strategy card →</a>`}</details>` : ''}
+  ${card ? `<details class="xp-how"${wrong && !m ? ' open' : ''}><summary>How to approach this type of question</summary><p class="muted">${esc(card.title)}${card.time ? ' · ' + esc(card.time) : ''}</p><ol>${card.steps.slice(0, 6).map(s => `<li>${S.rich(s)}</li>`).join('')}</ol>${inSession ? '' : `<a href="#/learn/${learnPage}?open=pb-${card.id}">Open the full strategy card →</a>`}</details>` : ''}
   ${terms.length ? `<details class="xp-terms"><summary>Key terms, in plain English (${terms.length})</summary><dl>${terms.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join('')}</dl></details>` : ''}
   </div>`;
 }
-window.Explain = { block, termsFor, GLOSSARY };
+window.Explain = { block, termsFor, GLOSSARY, RW_FAST, stepHTML, mathLine, TYPING };
 })();

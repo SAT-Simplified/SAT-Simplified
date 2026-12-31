@@ -27,8 +27,9 @@ const ansOf = (qid, ok, dk) => { const q = St.q(qid); return { b: TIER_B[q.t || 
 const SLOTS = [['RW', 'Words in Context'], ['RW', 'Text Structure and Purpose'], ['RW', 'Command of Evidence'], ['RW', 'Inferences'], ['RW', 'Boundaries'], ['RW', 'Form, Structure, and Sense'], ['RW', 'Transitions'], ['RW', 'Rhetorical Synthesis'],
   ['Math', 'Algebra'], ['Math', 'Advanced Math'], ['Math', 'Problem-Solving and Data Analysis'], ['Math', 'Algebra'], ['Math', 'Geometry and Trigonometry'], ['Math', 'Advanced Math']];
 function nextCheck(items){
+  // answers can still change and questions can be skipped, so only the ones with an answer right now count
   const i = items.length; if (i >= SLOTS.length) return null;
-  const [sec, k] = SLOTS[i], done = items.map(it => ansOf(it.qid, it.ok, it.dk));
+  const [sec, k] = SLOTS[i], done = items.filter(it => it.dk || it.ok != null).map(it => ansOf(it.qid, it.ok, it.dk));
   const same = done.filter(a => a.s === sec), other = done.filter(a => a.s !== sec);
   // math starts from where Reading and Writing ended up (people's sections are usually close)
   const est = posterior(same, same.length || !other.length ? (other.length ? .6 * posterior(other).mu + 210 : 530) : .6 * posterior(other).mu + 210).mu;
@@ -46,13 +47,18 @@ const checkCfg = () => ({ next: nextCheck, total: SLOTS.length, section: 'Both',
 Ss.resumers.check = () => checkCfg();
 /* forget the unfinished sets that belong to the check, or to one test */
 function dropSets(f){ St.live.all().forEach(o => { if (o.resume && f(o.resume)) St.live.drop(o.id); }); window.Saved.forget(); }
-function startCheck(){ dropSets(o => o.type === 'check'); Ss.start(Object.assign(checkCfg(), { title: '15-minute check', kind: 'diag', mode: 'test', items: [{ qid: nextCheck([]) }] })); }
+const CHECK_MIN = 15, checkMin = () => St.withTime('Both', CHECK_MIN);
+function startCheck(){ dropSets(o => o.type === 'check'); Ss.start(Object.assign(checkCfg(), { title: '15-minute check', kind: 'diag', mode: 'timed', limitSec: CHECK_MIN * 60, items: [{ qid: nextCheck([]) }] })); }
 const a0 = (ans, k) => ans.some(a => a.k === k);
 const { levelOf, REAL_B } = Ad;
 function checkDone(att, info){
   const ans = info.items.map(it => ansOf(it.qid, it.ok, it.dk)), out = { v: 1, at: new Date().toISOString(), a: att.id, skills: {} };
   const res = {};
   for (const sec of ['RW', 'Math']) res[sec] = posterior(ans.filter(a => a.s === sec));
+  // time ran out before one of the sections: start it from the other one (people's sections are usually close), with a wide range
+  const got = s => ans.some(a => a.s === s);
+  if (!got('Math') && got('RW')) res.Math = posterior([], .6 * res.RW.mu + 210, 110); else if (!got('RW') && got('Math')) res.RW = posterior([], .6 * res.Math.mu + 210, 110);
+  out.n = ans.length;
   for (const k of St.RW_ORDER.concat(St.MATH_DOMAINS)){
     const sec = St.MATH_DOMAINS.includes(k) ? 'Math' : 'RW', kk = k === 'Command of Evidence (Quantitative)' || k === 'Central Ideas and Details' ? 'Command of Evidence' : k === 'Cross-Text Connections' ? 'Text Structure and Purpose' : k;
     const mine = ans.filter(a => a.k === kk), t = posterior(mine, res[sec].mu, 120).mu;
@@ -86,8 +92,8 @@ R.check = () => {
   const st = St.state, d = st.diag, p = st.plan;
   const lv0 = window.Saved.list().find(x => x.kind === 'check');
   const going = lv0 ? `<section class="card"><h2>You're partway through</h2><p>${lv0.done} of ${lv0.total} answered. Your answers are saved.</p><div class="row"><button class="btn pri big" data-act="svgo" data-id="${esc(lv0.id)}">Continue the check</button><button class="btn ghost big" data-act="svover" data-id="${esc(lv0.id)}">Start over</button></div></section>` : '';
-  if (!d) return `<section class="page narrow"><h1>The 15-minute check</h1>${going}<p class="lede">14 questions, one of each main type. They get harder or easier as you go, so everyone meets questions at their level.</p>
-    <ul class="plain-list"><li><b>You'll get:</b> a rough score range, the three skills costing you the most points, and a study plan built from them.</li><li><b>Don't know one?</b> Press <b>I don't know</b> instead of guessing. It makes your result more accurate.</li><li><b>You can't go back</b> to an earlier question, because each one depends on the last.</li><li>Have scratch paper ready. A calculator is built in for the math.</li></ul>
+  if (!d) return `<section class="page narrow"><h1>The 15-minute check</h1>${going}<p class="lede">14 questions, one of each main type, with one ${checkMin()}-minute clock for all of them. They get harder or easier as you go, so everyone meets questions at their level.</p>
+    <ul class="plain-list"><li><b>You'll get:</b> a rough score range, the three skills costing you the most points, and a study plan built from them.</li><li><b>Don't know one?</b> Press <b>I don't know</b> instead of guessing. It makes your result more accurate.</li><li><b>Move around like on the real test:</b> skip, go back, change an answer, mark a question for review, or tap the question number at the bottom to jump anywhere. A page at the end shows what's still blank.</li><li>Have scratch paper ready. Desmos, the test's calculator, is built in for the math.</li></ul>
     ${lv0 ? '' : '<div class="row"><button class="btn pri big" data-act="checkgo">Start</button><a class="btn ghost big" href="#/start">Skip it: I know my score</a></div>'}
     <p class="muted small">It's a quick estimate, not a real score. A full Bluebook practice test is far more accurate, and your plan includes them.</p></section>`;
   const top = costliest(d), ups = C.upcomingDates(), lv = (P.LEVELS.find(l => l[0] === d.level) || [])[1];
@@ -95,7 +101,7 @@ R.check = () => {
   return `<section class="page narrow"><h1>Your starting point</h1>${going}
   <div class="scorecard"><div class="sc-main"><span>Estimated score</span><b>${d.total}</b><small>likely between ${d.lo} and ${d.hi}</small>${rangeBar(d.lo, d.hi, d.total, 400, 1600)}</div>
     <div class="sc-sec"><div><span>Reading and Writing</span><b>${d.rw}</b><small>${d.rwR[0]}–${d.rwR[1]}</small></div><div><span>Math</span><b>${d.math}</b><small>${d.mR[0]}–${d.mR[1]}</small></div></div></div>
-  <p class="muted small">14 questions can only give a rough range${old > 0 ? ` (taken ${old === 1 ? 'yesterday' : old + ' days ago'})` : ''}. Your practice and your first Bluebook test sharpen it.</p>
+  <p class="muted small">${d.n && d.n < 14 ? `You got to ${d.n} of the 14 questions, so this range is extra rough` : '14 questions can only give a rough range'}${old > 0 ? ` (taken ${old === 1 ? 'yesterday' : old + ' days ago'})` : ''}. Your practice and your first Bluebook test sharpen it.</p>
   <h2>Where your points are</h2><ol class="costly">${top.map(skillCard).join('')}</ol>
   ${p ? `<div class="callout"><b>Your plan is already using this.</b> Today's list and the days after it now lean toward these skills.${p.level !== d.level ? ` Your plan is set to <b>${esc((P.LEVELS.find(l => l[0] === p.level) || [])[1] || p.level)}</b>, but this check points to <b>${esc(lv)}</b>. <button class="btn sm" data-act="checklevel">Change my plan's level</button>` : ''}</div><p><a class="btn pri big" href="#/today">Go to Today</a></p>`
     : `<h2>Now make your plan</h2><form id="planForm" class="form quickplan" onsubmit="return false"><input type="hidden" name="level" value="${d.level}">${P.DAYNAMES.map((_, i) => i === 5 ? '' : `<input type="hidden" name="days" value="${i}">`).join('')}<input type="hidden" name="testDay" value="6"><input type="hidden" name="pace" value="build"><input type="hidden" name="dressSave" value="on"><input type="hidden" name="extras" value="on">
@@ -103,7 +109,7 @@ R.check = () => {
       <label>Time each study day<select name="minutes">${P.MIN_OPTS.map(m => `<option value="${m}" ${m === 60 ? 'selected' : ''}>${A.fmtMin(m)}</option>`).join('')}</select></label>
       <label>Target score (optional)<input type="number" name="target" min="400" max="1600" step="10" placeholder="e.g. ${Math.min(1600, Math.ceil((d.total + 120) / 50) * 50)}"></label>
       <button class="btn pri big" data-act="saveplan" data-mode="new">Make my plan</button></form><p class="muted small">Friday is your day off and full tests go on Saturdays unless you change it: <a href="#/start">more options</a>.</p>`}
-  <p class="muted">${att ? `<a href="#/results?id=${att.id}">Review the 14 questions</a>` : ''}${lv0 ? '' : `${att ? ' · ' : ''}<button class="lnk" data-act="checkagain">Take the check again</button> (new questions)`}</p></section>`;
+  <p class="muted">${att ? `<a href="#/results?id=${att.id}">Review ${d.n && d.n < 14 ? 'your' : 'the 14'} questions</a>` : ''}${lv0 ? '' : `${att ? ' · ' : ''}<button class="lnk" data-act="checkagain">Take the check again</button> (new questions)`}</p></section>`;
 };
 H.check = () => { const d = $('#pfDate'); if (d) d.onchange = () => { $('#pfCustom').hidden = d.value !== 'custom'; }; };
 

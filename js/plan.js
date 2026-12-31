@@ -165,7 +165,7 @@ const WHY = {
   log: 'Writing why you missed a question is the step that changes your score.',
   learn2: 'Each Learn page covers one part of the test in plain English.',
   weakrw: 'Your weakest skills are where the next points are. The site picks them from your history.',
-  weakm: 'Your weakest math areas, picked from your history.', chk: 'Checking catches the careless misses that cost the most at high scores.',
+  weakm: 'Your weakest math areas, picked from your history.', chk: 'Checking catches the careless misses that cost the most at high scores.', dsm: 'Desmos is on every math question of the real test, and it\'s the fastest way through most of them. Two tricks a week is enough to know them all by test day.',
   sec: 'Grammar and punctuation follow fixed rules, so practice turns them into fast, sure points.', trn: 'Transitions and notes questions are short and very learnable.',
   wic: 'Words in context is the most common question type in Reading and Writing.',
   modrw: 'A timed module trains pacing: 27 questions in 32 minutes is about 71 seconds each.', modm: 'A timed math module trains pacing: 22 questions in 35 minutes is about 95 seconds each.',
@@ -244,7 +244,7 @@ const DAYS = {
     { lead: 'R', R: ['gl', 'sec', 'qbg', 'read', 'trn'], M: ['qbm', 'weakm'] },
     { lead: 'M', M: ['lesson', 'weakm', 'qbm', 'khan'], R: ['weakrw', 'vocab', 'read'] },
     { lead: 'R', R: ['khan2', 'weakrw', 'read', 'qb'], M: ['weakm', 'qbm'] },
-    { lead: 'M', M: ['qbm', 'weakm', 'khan'], R: ['trn', 'vocab', 'read'] }],
+    { lead: 'M', M: ['chk', 'qbm', 'weakm', 'khan'], R: ['trn', 'vocab', 'read'] }],
   build: [
     { lead: 'R', R: ['lesson', 'weakrw', 'qb', 'read'], M: ['weakm', 'qbm'] },
     { lead: 'M', M: ['chk', 'weakm', 'qbm', 'khan'], R: ['wic', 'vocab', 'qb'] },
@@ -359,7 +359,9 @@ function buildDay(p, ds, ph, studyIndex, live, budget, turnNo = 0, lessonNo = nu
     basicr: Q('basicr', 1.3, 6, 20, 12, n => ({ hp: { ty: 'basicm', n }, lab: 'Reading basics', text: `Basics practice: ${n} questions on ${br[1].toLowerCase()}`, launch: `${br[2]}:${n}:check`, why: 'Short, easy questions build accuracy and confidence before the SAT-level ones.' })),
     read: Q('read', 1, 10, 20, 10, n => ({ hp: { ty: 'read', site: rd[0], what: rd[2], n }, lab: 'Reading habit', text: `Reading habit: read one ${rd[0] === 'Project Gutenberg' ? 'short story' : 'article'} on ${rd[0]} for ${n} minutes, then write its main idea in 8 words or fewer`, ext: rd[1], why: 'Reading real articles every day is the slow, sure way to raise Reading and Writing: SAT passages come from the same kinds of writing.' })),
     gl: rule ? F('gl', 10, () => ({ lab: 'Grammar Lab', text: `Grammar Lab: ${S_plain(rule.title)} + its drill`, launch: `grammar:${rule.id}`, why: WHY.gl })) : null,
-    chk: budget >= 40 ? F('chk', 3, () => ({ lab: 'Math checklist', text: 'Reread the math checking routine before you start', launch: 'learn:math', why: WHY.chk })) : null,
+    // two Desmos tricks a week until they've all come up once (there are 18), then the checking routine
+    chk: budget < 40 ? null : round < 9 ? F('chk', 5, () => ({ hp: { ty: 'chk', n: 2 * round + 1 }, lab: 'Desmos tricks', text: `Desmos: learn tricks ${2 * round + 1} and ${2 * round + 2}, and try both in the calculator`, launch: `learn:desmos#ds-${2 * round + 1}`, why: WHY.dsm }))
+      : F('chk', 3, () => ({ lab: 'Math checklist', text: 'Reread the math checking routine before you start', launch: 'learn:math', why: WHY.chk })),
     modrw: budget >= 10 + St.modMin('RW') ? F('modrw', 13 + St.modMin('RW'), () => ({ lab: 'Timed Reading and Writing module', text: `Timed Reading and Writing module (27 questions, ${St.modMin('RW')} minutes), then review`, launch: 'module:RW', why: WHY.modrw }))
       : Q('modrw', 1.25, 8, 20, 18, n => ({ lab: 'Mini Reading and Writing module', text: `Mini timed module: ${n} Reading and Writing questions at test pace (about ${St.withTime('RW', 71)} seconds each), then review`, launch: `gym:RW:all:${n}:timed`, why: WHY.modrw })),
     modm: budget >= 12 + St.modMin('Math') ? F('modm', 15 + St.modMin('Math'), () => ({ lab: 'Timed math module', text: `Timed math module (22 questions, ${St.modMin('Math')} minutes), then review`, launch: 'module:Math', why: WHY.modm }))
