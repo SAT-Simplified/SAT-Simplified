@@ -1059,7 +1059,7 @@ kbd{font:600 13px var(--mono);background:#eef1f8;border:1px solid #cfd6e6;border
   .tts{left:8px;right:8px;bottom:calc(66px + env(safe-area-inset-bottom));transform:none;max-width:none}
   .tts-grip{display:none}.tts button,.tts select{padding:7px 9px;font-size:13.5px}
   .tts.small{right:auto}
-  .nt{left:8px!important;right:8px;top:auto!important;bottom:70px;width:auto}
+  .nt:not(.sel){left:8px!important;right:8px;top:auto!important;bottom:70px;width:auto}
   .lr-grip small{display:none}
   .ss.tts-on .ss-body > section:last-child{padding-bottom:150px}.ss.tts-on .ss-body.split > section:first-child{padding-bottom:10px}
   .top-in{gap:10px}
@@ -1122,3 +1122,43 @@ body.in-session .updbar{display:none}
 .decide .donebox ul{margin:6px 0 0;padding-left:20px}.decide input[type=range]{padding:0;border:0;accent-color:var(--blue);min-height:30px}
 @media (max-width:560px){.dc-q .radios,.dc-pick{grid-template-columns:1fr}.dc-crow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}.dc-crow label:first-child{grid-column:1/-1}.dc-chart{gap:2px}.dc-b small{font-size:10.5px}.dc-b{font-size:11px}}
 .md:focus,.ss:focus,#main:focus{outline:none}
+
+/* ===== v1.11: Desmos-first explanations, the Desmos page, the highlight bar, the free-moving check ===== */
+.xp-ds{border:1.5px solid #b9c6f4;background:#f4f6ff;border-radius:12px;padding:10px 14px}
+.xp-ds h4{margin:0 0 6px;font-size:15.5px;color:var(--navy,#18225a);display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center}
+.ds-tag{font-size:12px;font-weight:600;border-radius:99px;padding:2px 9px;background:#dfe6ff;color:#26389b}
+.xp-ds.k-no .ds-tag,.xp-ds.k-head .ds-tag{background:#e8ebf1;color:#4a5366}
+.xp-ds p{margin:4px 0}
+.xp-ds ol,.ds-ol{margin:4px 0 6px;padding-left:22px}.xp-ds ol>li,.ds-ol>li{margin:6px 0;min-width:0}
+.ds-in{display:flex;gap:8px;align-items:flex-start;margin:6px 0 4px;max-width:100%}
+.ds-ls{flex:0 1 auto;min-width:min(240px,60%);max-width:calc(100% - 64px);border:1px solid #cfd6e6;border-radius:8px;background:#fff;color:#1c2433;overflow:hidden}
+.ds-l{padding:7px 12px;border-top:1px solid #e3e8f2;font-size:17px;overflow-x:auto;overflow-y:hidden;line-height:1.5}
+.ds-l:first-child{border-top:0}
+.xp .ds-l .math,.ds-l .math{white-space:nowrap;display:inline-block;max-width:none;overflow:visible}
+.ds-cp{border:1px solid #cfd6e6;background:#fff;color:#2f46c1;border-radius:8px;font:inherit;font-size:13px;font-weight:600;padding:6px 9px;cursor:pointer;min-height:36px;flex:none}
+.ds-cp:hover{border-color:#2f46c1}
+.ds-tb{border-collapse:collapse;margin:6px 0 4px;background:#fff;color:#1c2433;width:auto!important;display:table!important}
+.ds-tb th,.ds-tb td{border:1px solid #cfd6e6;padding:4px 16px;text-align:center;font-family:var(--serif);font-size:16px}
+.ds-tip{font-size:14px;color:#3a4357;border-top:1px dashed #c6cfe9;padding-top:6px;margin-top:6px!important}
+.ds-type{font-size:14px;margin-top:6px}.ds-type ul{margin:4px 0 6px;padding-left:20px}.ds-type li{margin:3px 0}
+.xp .ds-type{border:0;background:none;padding:0}.xp .ds-type summary{font-size:13.5px}
+.prose>.ds-type{border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:10px 14px}.prose>.ds-type summary{cursor:pointer;font-weight:700}
+.xp-hand summary{font-size:15.5px}
+.trick .tr-q{border-left:3px solid var(--blue);padding:4px 12px;margin:8px 0;overflow-x:auto}
+.xp-ds.rw{background:#f3f8f5;border-color:#bfe0cd}
+@media (max-width:600px){.ds-ls{min-width:0;flex:1 1 auto}.xp-ds{padding:10px 11px}.xp-ds ol,.ds-ol{padding-left:20px}}
+.ss:is([data-theme=dark],[data-theme=yellow]) :is(.xp-ds,.ds-ls,.ds-tb,.ds-cp){background:var(--shell);border-color:var(--line);color:var(--ink)}
+.ss:is([data-theme=dark],[data-theme=yellow]) :is(.ds-l,.ds-tb th,.ds-tb td,.ds-tip){border-color:var(--line);color:var(--ink)}
+.ss:is([data-theme=dark],[data-theme=yellow]) .xp-ds h4{color:var(--ink)}
+.ss:is([data-theme=dark],[data-theme=yellow]) .ds-tag{background:var(--line);color:var(--ink)}
+.ss.zoomed .ds-l{font-size:1em}
+/* the bar that pops up beside selected words */
+.nt.sel{display:flex;gap:7px;align-items:center;width:auto;padding:7px 9px;border-radius:99px;z-index:9;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.sel-n{border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-size:14px;font-weight:600;border-radius:99px;padding:6px 12px;cursor:pointer;white-space:nowrap;min-height:32px}
+.sel-n:hover{border-color:var(--blue)}
+@media (max-width:820px){.nt.sel .nt-c{width:36px;height:36px}.sel-n{min-height:36px}}
+/* I don't know, in the starting check */
+#ssDk.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.rgrid .rg.dk{background:var(--paper);color:var(--ink);border:1.5px solid var(--ink)}
+.rgrid .rg.dk::before{content:"?";position:absolute;left:4px;top:1px;font-size:11px;font-weight:700}
+.lg-dk{border:1.5px solid var(--ink);font-size:11px;line-height:12px;text-align:center;font-style:normal;font-weight:700}

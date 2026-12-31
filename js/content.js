@@ -168,7 +168,8 @@ const PAGES = [
   ['basics', 'Basics', 'Start here if the SAT feels hard: fractions, negatives, percents, equations, sentences and main ideas, slowly.', 'seed'],
   ['rw', 'Reading and Writing', 'Eight rules and a playbook for every question type, in test order.', 'book'],
   ['grammar', 'Grammar Lab', '18 rules with examples you can tap and quick drills.', 'pen'],
-  ['math', 'Math', 'The checking routine, module strategy, topics to know cold, Desmos.', 'sigma'],
+  ['math', 'Math', 'The checking routine, module strategy, and the topics to know cold.', 'sigma'],
+  ['desmos', 'Desmos and shortcuts', 'The calculator solves most of the math section for you. What to type for each kind of question, plus the fast way through every reading question.', 'spark'],
   ['timing', 'Timing and pacing', 'The bail rule and where you should be at each point in a module.', 'timer'],
   ['vocab', 'Vocabulary', 'How to beat hard words without memorizing a dictionary.', 'abc'],
   ['testday', 'Test day', 'A checklist for the week before, the night before, the morning and during.', 'check'],
@@ -317,7 +318,7 @@ ${r.trap ? `<p class="gl-trap"><b>The trap:</b> ${S.rich(r.trap)}</p>` : ''}
 function math(){
   const pb = window.Store.DATA.content.playbook.filter(c => c.section === 'Math');
   return wrap('math', 'Math', `
-<p class="lede">Two modules of 22 questions, 35 minutes each, with Desmos and a reference sheet built in. For most students past the basics, the lost points aren't about not knowing the math. They come from answering a different question than the one asked, or trusting an answer without checking it.</p>
+<p class="lede">Two modules of 22 questions, 35 minutes each, with Desmos and a reference sheet built in. <b>Your first two questions, every time: what are they asking for, and can Desmos do it?</b> The <a href="#/learn/desmos">Desmos page</a> has what to type for each kind of question. For most students past the basics, the lost points aren't about not knowing the math. They come from answering a different question than the one asked, or trusting an answer without checking it.</p>
 <h2>The checking routine</h2>
 <ol class="rules">
 <li><b>Reread the last sentence.</b> Say what the answer <i>is</i>: "the value of k", "the percent remaining", "the mass of the silicon in the second piece".</li>
@@ -325,7 +326,7 @@ function math(){
 <li><b>Check with a number other than 0 or 1.</b> Zero and one hide sign and exponent mistakes.</li>
 <li><b>Test the boundary.</b> If the answer is "greater than 49", check 49 and 50.</li>
 <li><b>Count unit conversions.</b> Squared units convert twice (seconds² → minutes² is ×3,600, not ×60).</li>
-<li><b>A messy Desmos decimal on a typed answer</b> usually means the exact answer is clean. Do the algebra.</li>
+<li><b>A long Desmos decimal on a typed answer?</b> It's often a fraction, or a sign you read a slider instead of clicking a point. <a href="#/learn/desmos">When Desmos bites</a> shows what to do.</li>
 <li><b>Clear Desmos between questions.</b> Old graphs cause wrong answers.</li></ol>
 <h2>Module strategy</h2>
 <ul><li><b>Module 1:</b> finish the first pass early, then re-solve every question from scratch. Extra time in module 1 doesn't carry over, so use all of it.</li>
@@ -335,20 +336,81 @@ function math(){
 <ul>
 <li><b>Discriminant:</b> b² − 4ac decides no, one or two real solutions. A line tangent to a parabola means it equals 0.</li>
 <li><b>Systems:</b> no solution or infinitely many? Compare the ratios of the coefficients and constants.</li>
-<li><b>Sum and product of roots:</b> for ax² + bx + c, the sum is −b/a and the product is c/a. Faster and safer than Desmos guessing.</li>
+<li><b>Sum and product of roots:</b> for ax² + bx + c, the sum is −b/a and the product is c/a. No solving needed.</li>
 <li><b>Exponential models:</b> know what the exponent's period means (t/2 means "every 2 years"), and that percent changes don't simply add (up 20% then down 20% isn't zero).</li>
 <li><b>Statistics:</b> an extreme value moves the mean more than the median. Adding a constant doesn't change the standard deviation; multiplying does.</li>
 <li><b>Probability:</b> "of those who…" sets the denominator.</li>
 <li><b>Circles:</b> complete the square to find the center and radius. A tangent line is perpendicular to the radius.</li>
 <li><b>Trig:</b> sin x° = cos(90 − x)°. Arc length is rθ and sector area is ½r²θ, with θ in radians.</li>
 <li><b>Similar figures:</b> lengths scale by k, areas by k², volumes by k³.</li></ul>
-<h2>Desmos, used well</h2>
-<p>Desmos is great for regressions, intersections, checking answers and seeing a graph's shape. It's dangerous when it gives a decimal close to the right answer and you type that in. Use it to confirm your work, not to replace it. Practice with ${ext(LINKS.desmos, 'the free Desmos calculator')} so you're fast with it.</p>
+<h2>Use Desmos on almost everything</h2>
+<p>Learn how a question works first. Then learn to do it in Desmos, and do it that way on test day: it's faster, and it doesn't drop minus signs. Every math explanation on this site starts with the Desmos way and has the by-hand math under it. All the tricks are on <a href="#/learn/desmos">Desmos and shortcuts</a>.</p>
 <h2>The math playbook</h2>
 ${pb.map(playbookCard).join('')}
 <h2>Starting from the basics?</h2>
 <p>If algebra still feels shaky, spend a few weeks on ${ext(LINKS.khanAlg, 'Khan Academy Algebra 1')} and the Easy and Medium questions in the ${ext(LINKS.qb, 'Question Bank')} alongside the practice here. If fractions, negatives or percents slow you down, start with <a href="#/learn/basics">Basics</a>. This site's math starts at your level and gets harder as you improve.</p>
 <div class="callout"><button class="btn sm" data-launch="gym:Math:all:10:check">10 mixed math questions</button> <button class="btn sm" data-launch="module:Math">A timed math module (22 questions)</button></div>`);
+}
+/* ---- Desmos and shortcuts ----
+   Every example is a real question from the generator, worked by js/desmos.js, so this page and the explanations can never disagree.
+   [name, when to use it, generator id, seed, practice families] */
+const TRICKS = [
+  ['Type the equation as it is', 'One letter, one equals sign, "what is the solution".', 'factroots', 1, 'lin1,factroots,absval', 'Works for quadratics, exponents, fractions and absolute values too. Fake solutions never show up.'],
+  ['Nothing on the screen? Let ~ solve it', 'You typed the equation and no line showed up, because the answer is a big number.', 'meanchange', 1, 'meanchange,ratio1,ineqbound,catchup', 'Desmos hands you <b>one</b> answer this way. If there could be two (anything squared), graph it instead.'],
+  ['Two equations: click where they cross', 'A system, or a word problem with two facts ("36 items, 334 dollars").', 'askq', 3, 'sys1,askq,mixture', 'You never have to solve for y first. Type the equations as they are.'],
+  ['One equation, two graphs', 'A square root, or anything messy on both sides.', 'extraneous', 1, 'extraneous,solcount', 'Graph the left side and the right side as two lines and click the crossing.'],
+  ['Points or a table: the regression button', '"A line passes through…", a table of x and y, or a graph you can read points from.', 'slope2', 1, 'slope2,tablelin,linegraph2,parabgraph', 'Two points for a line, three for a parabola. The menu under the table has exponential too.'],
+  ['Same graph = same expression', '"Which expression is equivalent to…" with one letter.', 'paramexp', 1, 'paramexp,expo1', 'No expanding, no factoring. Guess and check beats algebra here.'],
+  ['Letters in the choices: make up numbers', '"Which equation gives p in terms of q and s?"', 'recip', 1, 'recip,paramline', 'Use small numbers, but not 0 or 1, and not the same number twice.'],
+  ['Let Desmos be f(x)', 'f(−3), f(g(4)), g(x) = f(x + 5) − 9.', 'compfn', 1, 'evalfn,compfn,quadeval,vertexshift', 'Type the functions once, then ask for whatever the question asks for.'],
+  ['Gray dots: highest, lowest, zeros', 'Vertex, minimum, maximum, x-intercepts, "which is a factor".', 'vertexshift', 4, 'vertexshift,factorcheck,parabgraph', 'Click the curve first. Then the dots show up, and clicking one gives its exact point.'],
+  ['"For what value of k…": get k alone and graph it', 'No solution, exactly one solution, a line that touches a curve once.', 'nosolk', 1, 'nosolk,tangent,radparam', 'This turns some of the hardest questions in module 2 into one click. Every height on the graph is a value of k.'],
+  ['"True for all x": give Desmos a list', '(ax + 3)(2x² − bx + 7) = …, find a and b.', 'polycoef', 5, 'polycoef', 'Typing three dots inside the brackets makes the list.'],
+  ['Find a missing number with ~', 'f(3) = 19, find a. Or: the remainder is −41, find k.', 'remainder', 1, 'remainder,nosolparam', 'Write down what you know with ~ in place of =, and Desmos finds the letter.'],
+  ['Circles: type it, click the top and bottom', 'x² + y² − 8x + 6y = 11, find the radius or the center.', 'circlecs', 3, 'circlecs,gridcircle', 'No completing the square.'],
+  ['How many solutions?', '"How many solutions does the equation have?"', 'solcount', 1, 'solcount,nosolparam', 'One line on screen: infinitely many. Parallel: none. One crossing: one.'],
+  ['Percent change in one line', 'Growth, decay, "increased by 30%, then decreased by 40%".', 'pctchain', 1, 'expgrow,pctchain,conescale,pctof', '100(new ÷ old − 1) works for every percent change there is.'],
+  ['mean( ) and median( )', 'A list of numbers.', 'mean1', 3, 'mean1', 'Desmos puts the list in order for you.'],
+  ['sin, cos and tan, both ways', 'You know one side or one ratio of a right triangle.', 'trigcomp', 2, 'trigcomp,specialtri', 'Set it to degrees first. arcsin, arccos and arctan turn a ratio back into an angle.'],
+  ['The picture is given, the choices are equations', '"Which equation represents the graph?"', 'graphline', 1, 'graphline,expgraph,shiftgraph,scatterfit', 'Type the choices one at a time and look for the twin of the picture.']
+];
+function trickCard([name, when, tid, seed, fams, note], i){
+  const E = window.Explain, D = window.Desmos, g = S.GEN.make(tid, seed), qq = { id: g.id, s: 'Math', q: g.prompt, p: g.passage || '', c: g.choices || null, a: g.answer, gen: true }, m = D.method(qq);
+  return `<details class="pb trick" id="ds-${i + 1}"><summary><span class="gl-n">${i + 1}</span><span class="pb-t">${name}</span></summary><div class="pb-b"><p class="pb-tell"><b>Use it when:</b> ${S.rich(when)}</p>
+  <div class="tr-q"><b>Example.</b> ${S.rich((qq.p ? qq.p + '<br>' : '') + qq.q)}</div>${m ? `<ol class="ds-ol">${m.s.map(E.stepHTML).join('')}</ol>${m.tip ? `<p class="ds-tip">${S.rich(m.tip)}</p>` : ''}` : ''}
+  <p>${S.rich(note)}</p><button class="btn sm" data-launch="gen:${fams}:6:Desmos practice">Try 6 of these</button></div></details>`;
+}
+function desmos(){
+  const E = window.Explain;
+  return wrap('desmos', 'Desmos and shortcuts', `
+<p class="lede">You get a graphing calculator, Desmos, on every math question. It can solve most of the section for you, and it doesn't make careless mistakes. This page is what to type, for which question, and when to leave it closed.</p>
+<h2>What to ask yourself, every math question</h2>
+<ol class="rules"><li><b>What are they asking for?</b> x, or 3x? The point, or just its height? The percent left, or the percent lost?</li>
+<li><b>Can Desmos do it?</b> If yes, type it, read it, next question.</li>
+<li><b>If it can't</b> (most geometry, reading a table), do the math, and let Desmos do only the arithmetic.</li></ol>
+<div class="callout"><b>Learn the method first, then the shortcut.</b> Sooner or later a question won't fit any trick, and then you need the math. If algebra or fractions still feel shaky, start with <a href="#/learn/basics">Basics</a>, and use this page to go faster once a topic makes sense.</div>
+<h2>Set up once</h2>
+<ul><li><b>Practice on the right one:</b> ${ext(LINKS.desmos, 'Desmos, College Board version')}. It's also behind the <b>Calculator</b> button in every math set here.</li>
+<li><b>Degrees or radians:</b> tap the wrench at the top right. That version starts in radians, so check it before any sin, cos or tan.</li>
+<li><b>Click the curve, then the gray dots.</b> Dots mark crossings, zeros, and highest and lowest points, and clicking one gives the exact point.</li>
+<li><b>Can't see it?</b> Zoom out with the − button.</li>
+<li><b>Delete your lines</b> before the next question. Old graphs cause wrong answers.</li></ul>
+${E.TYPING.replace('<details', '<details open')}
+<h2>The ${TRICKS.length} tricks</h2>
+<p>Each one has a worked example and practice. New to Desmos? Start with the first five.</p>
+${TRICKS.map(trickCard).join('')}
+<h2>When Desmos bites</h2>
+<ul><li><b>A slider stops near the answer, not on it.</b> If you get 57.74 by sliding, don't type it. Click a gray dot instead (trick 10), or do the algebra.</li>
+<li><b>Never copy a rounded decimal back in.</b> Name it instead: type a = and the whole expression, then use a. Desmos keeps every digit.</li>
+<li><b>A decimal that goes on and on</b> is fine as an answer if you fill the box (.6667 or 0.667). If the choices have fractions or roots, type them in and see which one matches.</li>
+<li><b>It answers what you typed, not what they asked.</b> Desmos gives x. If they want 5x or x + y, you still have one step left. This is the most common way to lose a point with Desmos.</li>
+<li><b>Crossings off the screen.</b> A line and a curve often meet twice. Zoom out and look left before you decide.</li></ul>
+<h2>When to leave it closed</h2>
+<ul><li>You can see the answer in five seconds. Typing takes longer.</li><li>Reading a table, a graph or a "what does the 5 mean?" question. There's nothing to calculate.</li><li>Angles and figures. Set those up on paper, then use Desmos for the last step.</li></ul>
+<h2>Reading and Writing: one shortcut per question type</h2>
+<p>No calculator here, but every type has a fast way in.</p>
+<dl class="coverlist wide">${window.Store.RW_ORDER.map(k => `<div><dt>${esc(window.Store.SHORT[k] || k)}</dt><dd>${E.RW_FAST[k]}</dd></div>`).join('')}</dl>
+<div class="callout"><button class="btn sm" data-launch="gym:Math:all:10:check">10 mixed math questions</button> <button class="btn sm" data-launch="gym:RW:Rhetorical Synthesis:8:check">8 notes questions without reading the notes</button></div>`);
 }
 function timing(){
   return wrap('timing', 'Timing and pacing', `
@@ -564,7 +626,8 @@ const FAQ_GROUPS = [
   ['Can the site read the questions to me?', 'Yes. During practice, press <b>More</b>, then <b>Read aloud</b>. Play all reads the passage, the question and the choices. Click mode reads from any sentence you tap. You can change the speed, volume and voice. To have it open every time, turn it on under <a href="#/accommodations">Accommodations</a>.'],
   ['How do I use the line reader?', 'During practice, press <b>More</b>, then <b>Line reader</b>. It keeps a few lines clear and dims the rest. Drag it down as you read, and press + or − to show more or fewer lines. Every student gets this on the real test.'],
   ['How do I make the text bigger or change the colors?', 'During practice, press <b>More</b>, then <b>Text size and colors</b>. It stays that way until you change it back. On the rest of the site, use your browser\'s zoom, or pinch on a phone.'],
-  ['How do I highlight or write notes on a passage?', 'Press <b>Highlights &amp; Notes</b>, then select the words. Tap a highlight to change its color, add a note or remove it. In Math, it\'s in <b>More</b>. Highlights and notes stay until you finish the set.'],
+  ['How do I highlight or write notes on a passage?', 'Select the words with your mouse or finger. A small bar pops up: pick a color or the underline, or press <b>Add a note</b>. Click anywhere else and it goes away. Tap a highlight later to change or remove it. If you\'d rather have everything you select highlighted right away, turn on <b>Highlights &amp; Notes</b> at the top (in Math, it\'s in <b>More</b>). Highlights and notes stay until you finish the set.'],
+  ['Can I go back and change answers in the 15-minute check?', 'Yes. It works like a real module: one clock for all 14 questions, and you can skip, go back, change answers, mark questions for review, or jump to any number. Each new question is picked from your answers so far. If you change an earlier answer, the new one is what counts. Press <b>I don\'t know</b> instead of guessing, and your result is more accurate.'],
   ['Is the practice screen the same as Bluebook?', 'It works the same way: the same tools, keyboard shortcuts, review page, module times and breaks, and a second module that adapts to your first. The differences: you can pause, you can move on early, and the questions are this site\'s own. Take at least one official practice test in the Bluebook app before test day.'],
   ['What does the question menu at the bottom show?', 'Every question in the set. A dashed box is unanswered, a filled one is answered, and a red flag means you marked it for review. Tap any number to go there. It\'s the button that says "Question 3 of 27".'],
   ['What happens when time runs out?', 'The module ends and everything you answered counts, like on the real test. Blank questions count as wrong, so guess before the clock runs out: there\'s no penalty.']
@@ -575,6 +638,8 @@ const FAQ_GROUPS = [
   ['Do I need a prep book (like a math prep book)?', 'Not to start. Bluebook, the Question Bank, Khan Academy and this site are free and cover everything. A book helps most if your misses are mostly <b>"I didn\'t know how to do it"</b> (often math scores below about 600): its lessons teach the topics step by step. If your misses are mostly careless mistakes or running out of time, a book won\'t fix that; reviewing your mistakes and timed practice will. If you do get one, add it under "Anything else you\'re using?" when you make your plan: the plan gives it its own time, points you to the chapter for your weakest area, and fills the rest of your time with what the book doesn\'t cover. Save the book\'s full-length tests for after your free Bluebook tests, which match the real test best.'],
   ['Do I need to pay for SAT prep?', 'No. Bluebook, the Question Bank and Khan Academy are free and official, and so is this site.'],
   ['How much should I study each day?', 'About an hour, consistently. Short, focused sessions beat long ones you can\'t keep up.'],
+  ['Should I use Desmos on the math section?', 'On almost every question it can do, yes. It\'s faster than algebra and doesn\'t make careless mistakes. Learn how the question works first, because some questions don\'t fit any trick. <a href="#/learn/desmos">Desmos and shortcuts</a> shows what to type for each kind, and every math explanation here starts with the Desmos way.'],
+  ['The explanation only shows Desmos. Where\'s the algebra?', 'Under it. Press <b>The math behind it</b>. Open it once and it stays open on the next questions too, until you close it.'],
   ['I\'m stuck at the same score. What now?', 'Stop taking full tests for a week. Go through your last two or three tests, tag every mistake by cause, and practice only the top cause. Most plateaus break when you change how you study, not how much.'],
   ['Should I keep my score or take the SAT again?', 'Open <a href="#/decide">Decide</a>. Put in your score, tap the score that would make another try worth it, and it shows your realistic odds, your colleges, the dates that still fit, and what it all adds up to. You make the final call, and it saves your reason.'],
   ['Should I jump around in a module?', 'You can move freely inside a module. Some people do better going in order and using the bail rule (1:30 in reading, 2:30 in math) so one question can\'t eat their time.'],
@@ -610,9 +675,9 @@ const PAGE_FAQ = {
   today: ['Why do some tasks tick themselves and others don\'t?', 'Can I stop halfway and finish later?', 'Can I move a task to another day?', 'What\'s the difference between skipping a task and leaving it unticked?', 'I can\'t study today (or I\'m going away). What do I do?', 'I missed a few days. Am I behind?'],
   calendar: ['Can I move a task to another day?', 'I can\'t take a full practice test on the day my plan picked.', 'Will my questions get harder?', 'How do I change my test date, study days or daily time?'],
   start: ['How do I change my test date, study days or daily time?', 'How many practice tests should I take?', 'How much should I study each day?', 'Do I need a prep book (like a math prep book)?', 'I get extra time on the real SAT. Can I practice with it?'],
-  practice: ['Can I stop halfway and finish later?', 'What\'s the difference between Continue and Start over?', 'How do I pause a practice test?', 'I get extra time on the real SAT. Can I practice with it?', 'Are this site\'s questions like the real test?', 'What are twins and comebacks?'],
+  practice: ['Should I use Desmos on the math section?', 'Can I stop halfway and finish later?', 'What\'s the difference between Continue and Start over?', 'How do I pause a practice test?', 'I get extra time on the real SAT. Can I practice with it?', 'Are this site\'s questions like the real test?', 'What are twins and comebacks?'],
   mock: ['How do I pause a practice test?', 'Can I stop halfway and finish later?', 'I get extra time on the real SAT. Can I practice with it?', 'What happens when time runs out?', 'Is the practice screen the same as Bluebook?'],
-  check: ['Where do I start?', 'How do I pause a practice test?', 'Will my questions get harder?'],
+  check: ['Can I go back and change answers in the 15-minute check?', 'How do I pause a practice test?', 'Will my questions get harder?'],
   accommodations: ['How do I get accommodations on the real SAT?', 'Can the site read the questions to me?', 'How do I use the line reader?', 'How do I make the text bigger or change the colors?', 'How do I pause a practice test?', 'Is the practice screen the same as Bluebook?'],
   log: ['How do I log the questions I missed on a Bluebook test?', 'Which math topic is my question?', 'I took a practice test on a different day than planned.'],
   mistakes: ['What are twins and comebacks?', 'Which math topic is my question?', 'I think a question or an answer is wrong.'],
@@ -655,5 +720,5 @@ function directions(section, mode){
   return `<p>Each question has one passage (or two, or a table or graph) and one best answer. Read the passage, then pick the choice that the passage supports best.</p><p>Tools: Mark for Review, the answer eliminator (the ABC button with a line through it), and Highlights &amp; Notes (turn it on, then select words). <b>More</b> has the line reader, read aloud, text size and colors, and Help. ${mode === 'check' ? 'Tap Check to see if you\'re right; the clock stops while you read.' : 'Your answers are checked when you submit.'}</p>`;
 }
 
-window.Content = { pageFaq, PAGE_FAQ, FAQ_TOP, faqFilter, FAQ_GROUPS, DATES, etDeadline, fmtLocal, localTZ, inET, BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { lessons: () => window.Lessons ? window.Lessons.page() : '', plan: planPage, basics, test, method, rw, grammar, math, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
+window.Content = { pageFaq, PAGE_FAQ, FAQ_TOP, faqFilter, FAQ_GROUPS, DATES, etDeadline, fmtLocal, localTZ, inET, BLUEBOOK_TESTS, BLUEBOOK_CHECKED, OFFICIAL, officialPage, FAQ, PAGES, hub, pages: { lessons: () => window.Lessons ? window.Lessons.page() : '', plan: planPage, basics, test, method, rw, grammar, math, desmos, timing, vocab, testday, psat, retake, ai, resources, dates, faq }, PROMPTS, KIT, upcomingDates, referenceSheet, directions, LINKS };
 })();

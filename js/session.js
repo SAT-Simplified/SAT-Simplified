@@ -266,7 +266,7 @@ function restore(o){
   if (!extraCfg) { St.live.drop(o.id); return false; }
   const cfg = Object.assign({ title: o.title, section: o.section, kind: o.kind, mode: o.mode, limitSec: o.limit, extra: o.extra, resume: o.resume, total: o.total, spec: o.spec }, extraCfg);
   cur = { id: o.id === 'old' ? newId() : o.id, planned: o.planned || o.items.length, cfg, title: o.title, section: o.section, kind: o.kind, mode: o.mode, i: Math.min(o.i || 0, o.items.length - 1), paused: false, reading: false, hideClock: false, elim: false, hlOn: false, wide: '',
-    items: o.items, limit: o.limit, used: o.used || 0, last: Date.now(), away: 0, hash: location.hash, review: !!o.review && !cfg.next };
+    items: o.items, limit: o.limit, used: o.used || 0, last: Date.now(), away: 0, hash: location.hash, review: !!o.review };
   if (o.id === 'old') St.live.drop('old');                                               // from the single slot older versions used to its own key
   if (window.App && App.setTask) App.setTask(o.task ? Object.assign({}, o.task, { at: Date.now() }) : null);
   return true;
@@ -288,7 +288,7 @@ const plainSec = s => s === 'Math' ? 'Math' : 'Reading and Writing';
 const realTest = () => cur.kind === 'mock' || cur.kind === 'module';      // screens that should behave exactly like test day
 function tools(){
   const isM = cur.section === 'Math';
-  return `${isM ? '<button class="ss-tool" data-act="calc" aria-expanded="false"><span aria-hidden="true">▦</span> Calculator</button><button class="ss-tool" data-act="ref"><span aria-hidden="true">𝑥²</span> Reference</button>' : `<button class="ss-tool${cur.hlOn ? ' on' : ''}" data-act="hl" aria-pressed="${cur.hlOn}" title="Turn on, then select words"><span aria-hidden="true">✎</span> Highlights &amp; Notes</button>`}
+  return `${isM ? '<button class="ss-tool" data-act="calc" aria-expanded="false"><span aria-hidden="true">▦</span> Calculator</button><button class="ss-tool" data-act="ref"><span aria-hidden="true">𝑥²</span> Reference</button>' : `<button class="ss-tool${cur.hlOn ? ' on' : ''}" data-act="hl" aria-pressed="${cur.hlOn}" title="Highlight everything you select. Or just select words any time and pick a color."><span aria-hidden="true">✎</span> Highlights &amp; Notes</button>`}
       <button class="ss-tool" data-act="moretools" aria-expanded="false" aria-haspopup="true"><span aria-hidden="true">⋮</span> More</button>
       <button class="ss-tool ss-exit" data-act="exit">Exit</button>`;
 }
@@ -343,7 +343,7 @@ function drawQ(it, qq){
   const fb = it.checked ? `<div class="fb ${it.ok ? 'ok' : 'no'}"><div class="fb-h">${it.ok ? 'Correct.' : 'Not quite.'}${it.twinOf ? ' <span class="pill">twin of an earlier miss</span>' : ''}${it.rep ? ' <span class="pill">you\'ve seen this one before</span>' : ''}</div>${Explain.block(qq, {choice: it.choice, ok: it.ok, inSession: true})}</div>` : '';
   const tgt = St.timing(qq);
   box.innerHTML = `<div class="ss-qhead"><span class="qnum">${cur.i + 1}</span>
-      ${cur.cfg.next ? '' : `<button class="mark${it.marked ? ' on' : ''}" data-act="mark" aria-pressed="${it.marked}"><span class="bm" aria-hidden="true"></span>Mark for Review</button>`}
+      <button class="mark${it.marked ? ' on' : ''}" data-act="mark" aria-pressed="${it.marked}"><span class="bm" aria-hidden="true"></span>Mark for Review</button>
       ${qq.c ? `<button class="elim${cur.elim ? ' on' : ''}" data-act="elim" aria-pressed="${cur.elim}" title="Cross out answers you think are wrong" aria-label="Answer eliminator"><s>ABC</s></button>` : ''}
       ${realTest() || cur.cfg.next ? '' : `<span class="qtimer" id="qTimer" title="Time on this question (target ${mmss(tgt[0])})"></span>`}
     </div>
@@ -352,12 +352,12 @@ function drawQ(it, qq){
     ${fb}
     ${it.checked ? `<div class="after"><button class="lnk" data-act="save">${St.state.saved[it.qid] ? '★ Saved' : '☆ Save this question'}</button>${window.SITE.FEEDBACK_URL ? `<a class="lnk" target="_blank" rel="noopener" href="${esc(reportLink(it.qid))}">Report a problem with this question</a>` : ''}</div>` : ''}`;
   if (keep){ const f = $(keep, box); if (f && !f.disabled) f.focus({ preventScroll: true }); }
-  $('#ssNav').textContent = `Question ${cur.i + 1} of ${cur.cfg.total || cur.items.length}${cur.cfg.next ? '' : ' ▴'}`;
-  $('#ssNav').disabled = !!cur.cfg.next;
-  $('#ssBack').hidden = !!cur.cfg.next; $('#ssBack').disabled = cur.i === 0;
-  $('#ssDk').hidden = !cur.cfg.next;
+  $('#ssNav').textContent = `Question ${cur.i + 1} of ${total()} ▴`;
+  $('#ssNav').disabled = false;
+  $('#ssBack').hidden = false; $('#ssBack').disabled = cur.i === 0;
+  const dk = $('#ssDk'); dk.hidden = !cur.cfg.next; dk.classList.toggle('on', !!it.dk); dk.setAttribute('aria-pressed', String(!!it.dk));
   const inp = $('#sprIn');
-  if (inp && !it.checked) inp.addEventListener('input', () => { it.choice = inp.value.trim() || null; $('#sprPrev').textContent = it.choice ? 'Answer preview: ' + it.choice : ''; nextState(); saveLive(); });
+  if (inp && !it.checked) inp.addEventListener('input', () => { it.choice = inp.value.trim() || null; if (it.choice && it.dk){ it.dk = false; $('#ssDk').classList.remove('on'); $('#ssDk').setAttribute('aria-pressed', 'false'); } $('#sprPrev').textContent = it.choice ? 'Answer preview: ' + it.choice : ''; nextState(); saveLive(); });
   nextState();
   cur.reading = it.checked;
   updateClock();
@@ -365,25 +365,27 @@ function drawQ(it, qq){
 }
 function nextState(){
   const it = curItem(), next = $('#ssNext'), empty = it.choice == null || it.choice === '';
-  if (cur.cfg.next){ next.textContent = 'Next'; next.disabled = empty; return; }
   if (cur.mode === 'check' && !it.checked && !empty){ next.textContent = 'Check'; next.disabled = false; }
   else if (cur.mode === 'check' && !it.checked){ next.textContent = 'Skip'; next.disabled = false; }
   else { next.textContent = 'Next'; next.disabled = false; }
 }
 /* ---- the review page at the end of every set, like the one at the end of a real module ---- */
+/* the starting check picks each question when it's first opened, so some of its squares have no question behind them yet */
+const total = () => cur.cfg.total || cur.items.length;
+const hasAns = it => it.choice != null && it.choice !== '';
 function gridHTML(){
-  return `<div class="rgrid">${cur.items.map((it, k) => { const has = it.choice != null && it.choice !== '';
-    return `<button class="rg${has ? ' ans' : ''}${it.marked ? ' mkd' : ''}${!cur.review && k === cur.i ? ' cur' : ''}${it.checked ? (it.ok ? ' okc' : ' noc') : ''}" data-go="${k}" aria-label="Question ${k + 1}, ${has ? 'answered' : 'unanswered'}${it.marked ? ', marked for review' : ''}">${k + 1}</button>`; }).join('')}</div>`;
+  return `<div class="rgrid">${Array.from({ length: total() }, (_, k) => { const it = cur.items[k] || {}, has = hasAns(it);
+    return `<button class="rg${has || it.dk ? ' ans' : ''}${it.dk ? ' dk' : ''}${it.marked ? ' mkd' : ''}${!cur.review && k === cur.i ? ' cur' : ''}${it.checked ? (it.ok ? ' okc' : ' noc') : ''}" data-go="${k}" aria-label="Question ${k + 1}, ${has ? 'answered' : it.dk ? 'answered: I don\'t know' : 'unanswered'}${it.marked ? ', marked for review' : ''}">${k + 1}</button>`; }).join('')}</div>`;
 }
-const legend = () => `<p class="rlegend">${cur.review ? '' : '<span><i class="lg-cur" aria-hidden="true"></i>Current</span>'}<span><i class="lg-un" aria-hidden="true"></i>Unanswered</span><span><i class="lg-mk" aria-hidden="true"></i>For Review</span>${cur.mode === 'check' ? '<span><i class="lg-ok" aria-hidden="true"></i>Right</span><span><i class="lg-no" aria-hidden="true"></i>Missed</span>' : ''}</p>`;
+const legend = () => `<p class="rlegend">${cur.review ? '' : '<span><i class="lg-cur" aria-hidden="true"></i>Current</span>'}<span><i class="lg-un" aria-hidden="true"></i>Unanswered</span><span><i class="lg-mk" aria-hidden="true"></i>For Review</span>${cur.cfg.next ? '<span><i class="lg-dk" aria-hidden="true">?</i>I don\'t know</span>' : ''}${cur.mode === 'check' ? '<span><i class="lg-ok" aria-hidden="true"></i>Right</span><span><i class="lg-no" aria-hidden="true"></i>Missed</span>' : ''}</p>`;
 function drawReview(){
   const body = $('#ssBody'); body.className = 'ss-body single'; cur._drawn = null;
-  const left = cur.items.filter(it => it.choice == null || it.choice === '').length, mk = cur.items.filter(it => it.marked).length;
+  const left = total() - cur.items.filter(it => hasAns(it) || it.dk).length, mk = cur.items.filter(it => it.marked).length;
   const timed = cur.mode === 'timed';
   body.innerHTML = `<section class="ss-review"><h2 tabindex="-1" id="rvH">Check Your Work</h2>
     <p>${realTest() ? 'On test day, you can\'t move on until this module\'s time runs out, so use every minute to check.' : 'Tap any question number to go back to it.'}<br>${realTest() ? `Here, press <b>Next</b> when you're ready.` : `Press <b>${cur.mode === 'check' ? 'Finish' : 'Submit'}</b> when you're done.`}</p>
-    <div class="rcard"><div class="rcard-h"><b>${esc(cur.kind === 'mock' ? cur.title : plainSec(cur.section) + ' questions')}</b>${legend()}</div>${gridHTML()}</div>
-    <p class="rsum">${left ? `<b class="bad">${left} unanswered.</b> ${timed || cur.mode === 'test' ? 'There\'s no penalty for guessing, so never leave a blank.' : ''}` : 'Every question has an answer.'}${mk ? ` <b>${mk}</b> marked for review.` : ''}</p></section>`;
+    <div class="rcard"><div class="rcard-h"><b>${esc(cur.kind === 'mock' || cur.cfg.next ? cur.title : plainSec(cur.section) + ' questions')}</b>${legend()}</div>${gridHTML()}</div>
+    <p class="rsum">${left ? `<b class="bad">${left} unanswered.</b> ${cur.cfg.next ? 'Answer them, or press I don\'t know. Ones you never open are left out of your result, which makes it less exact.' : timed || cur.mode === 'test' ? 'There\'s no penalty for guessing, so never leave a blank.' : ''}` : 'Every question has an answer.'}${mk ? ` <b>${mk}</b> marked for review.` : ''}</p></section>`;
   $('#ssNav').textContent = 'Review page'; $('#ssNav').disabled = true;
   $('#ssBack').hidden = false; $('#ssBack').disabled = false; $('#ssDk').hidden = true;
   const n = $('#ssNext'); n.disabled = false; n.textContent = realTest() ? 'Next' : cur.mode === 'check' ? 'Finish' : 'Submit';
@@ -391,7 +393,7 @@ function drawReview(){
   updateClock(); X().hooks.drawn(!cur._rv, cur.section); cur._rv = true;
 }
 function drawGrid(){
-  $('#ssGrid').innerHTML = `<div class="gr-in"><div class="gr-h"><b>${esc(cur.kind === 'mock' ? cur.title : plainSec(cur.section) + ' questions')}</b><button class="x" data-act="grid" aria-label="Close">✕</button></div>${legend()}${gridHTML()}
+  $('#ssGrid').innerHTML = `<div class="gr-in"><div class="gr-h"><b>${esc(cur.kind === 'mock' || cur.cfg.next ? cur.title : plainSec(cur.section) + ' questions')}</b><button class="x" data-act="grid" aria-label="Close">✕</button></div>${legend()}${gridHTML()}
     <div class="center"><button class="btn" data-act="toreview">Go to Review Page</button></div></div>`;
 }
 function toggleGrid(show){ const g = $('#ssGrid'); if (show){ drawGrid(); g.hidden = false; } else g.hidden = true; $('#ssNav').setAttribute('aria-expanded', String(!!show)); }
@@ -410,7 +412,7 @@ function onTick(){
   if (!cur.review && !cur.reading && !cur.brk) curItem().sec += dt;
   if (!cur.reading || cur.mode !== 'check') cur.used += dt;
   if (cur.limit && cur.used >= cur.limit){ finish(true); return; }
-  if (cur.limit && !cur._five && cur.limit > 900 && cur.limit - cur.used <= 300){ cur._five = true; cur.hideClock = false; const b = $('.ss-hide'); if (b) b.textContent = 'Hide'; if (window.App) App.toast('5 minutes left in this module.'); }
+  if (cur.limit && !cur._five && cur.limit >= 900 && cur.limit - cur.used <= 300){ cur._five = true; cur.hideClock = false; const b = $('.ss-hide'); if (b) b.textContent = 'Hide'; if (window.App) App.toast(cur.cfg.next ? '5 minutes left.' : '5 minutes left in this module.'); }
   if (now - (cur._saved || 0) > 5000) saveLive();
   updateClock();
 }
@@ -428,7 +430,14 @@ function updateClock(){
     if (cur.section === 'RW' && s > bail && !it.checked && !it._nudged){ it._nudged = true; window.App && App.toast('That\'s 1:30+. Bail rule: best guess, Mark for Review, move on.'); }
   }
 }
-function go(k){ if (!cur) return; cur.review = false; cur._rv = false; cur.i = Math.max(0, Math.min(cur.items.length - 1, k)); toggleGrid(false); draw(); saveLive(); }
+/* the starting check: questions are picked one at a time from the answers so far, up to the one being opened. Going back and changing an answer is fine:
+   it counts in the result, and the questions already picked stay the same */
+function fill(k){
+  if (!cur.cfg.next) return;
+  for (const it of cur.items) it.ok = it.dk ? false : hasAns(it) ? isRight(St.q(it.qid), it.choice) : null;
+  while (cur.items.length <= k && cur.items.length < cur.cfg.total){ const nx = cur.cfg.next(cur.items); if (!nx) break; cur.items.push(newItem({ qid: nx })); }
+}
+function go(k){ if (!cur) return; fill(k); cur.review = false; cur._rv = false; cur.i = Math.max(0, Math.min(cur.items.length - 1, k)); toggleGrid(false); draw(); saveLive(); }
 const DESMOS = 'https://www.desmos.com/testing/cb-digital-sat/graphing';
 /* the calculator: Desmos's College Board version, in a panel you can move, so you never leave the question */
 function calc(){
@@ -442,7 +451,7 @@ function calc(){
     const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); el.classList.remove('drag'); };
     h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); }); }
 }
-function select(L){ const it = curItem(); if (it.checked) return; it.choice = L; it.struck[L] = false; draw(); saveLive(); }
+function select(L){ const it = curItem(); if (it.checked) return; it.choice = L; it.dk = false; it.struck[L] = false; draw(); saveLive(); }
 function bind(){
   const root = $('#session');
   root.onclick = e => {
@@ -457,8 +466,8 @@ function bind(){
     if (t.dataset.ch) return select(t.dataset.ch);
     const a = t.dataset.act;
     if (a === 'next') return next();
-    if (a === 'dk'){ const it = curItem(); it.choice = null; it.dk = true; return next(); }
-    if (a === 'back') return cur.review ? go(cur.items.length - 1) : go(cur.i - 1);
+    if (a === 'dk'){ const it = curItem(); if (it.dk){ it.dk = false; draw(); return saveLive(); } it.choice = null; it.dk = true; return next(); }
+    if (a === 'back') return cur.review ? go(total() - 1) : go(cur.i - 1);
     if (a === 'mark'){ const it = curItem(); it.marked = !it.marked; draw(); return saveLive(); }
     if (a === 'elim'){ cur.elim = !cur.elim; return draw(); }
     if (a === 'grid') return toggleGrid($('#ssGrid').hidden);
@@ -477,7 +486,9 @@ function bind(){
     if (a === 'save'){ const it = curItem(); if (St.state.saved[it.qid]) delete St.state.saved[it.qid]; else St.state.saved[it.qid] = new Date().toISOString(); St.save(); return draw(); }
     if (a === 'exit') return askExit();
   };
-  root.onpointerup = () => setTimeout(() => { if (cur && cur.hlOn) highlight(true); }, 10);
+  root.onpointerdown = e => { ptr = e.pointerType; down = true; if (!e.target.closest('#ssSel')) X().closeSel(); };
+  root.onpointercancel = () => { down = false; };
+  root.onpointerup = () => { down = false; setTimeout(() => { if (!cur) return; if (cur.hlOn) highlight(true); else onSelect(); }, 10); };
   document.onkeydown = e => {
     if (!cur || cur.review === 'done' || ($('#modal') && !$('#modal').hidden)) return;
     if (cur.paused || cur.brk){ if (e.code === 'KeyP' && e.altKey && (e.ctrlKey || e.metaKey) && cur.paused){ e.preventDefault(); pause(false); } return; }
@@ -491,12 +502,11 @@ function bind(){
       if (el) return;                                                                                                // any other focused button does its own job, and only that
       e.preventDefault(); return next();                                                                             // or the same keypress would also press the Next button that gets the focus, and skip the explanation
     }
-    if (e.key === 'Escape'){ const m = $('#ssMore'); if (m && !m.hidden){ m.hidden = true; const b = $('[data-act=moretools]'); if (b){ b.setAttribute('aria-expanded', 'false'); b.focus({ preventScroll: true }); } return; } X().closeNote(); return toggleGrid(false); }
-    if (cur.review){ if (e.key === 'ArrowLeft') go(cur.items.length - 1); return; }
+    if (e.key === 'Escape'){ X().closeSel(); const m = $('#ssMore'); if (m && !m.hidden){ m.hidden = true; const b = $('[data-act=moretools]'); if (b){ b.setAttribute('aria-expanded', 'false'); b.focus({ preventScroll: true }); } return; } X().closeNote(); return toggleGrid(false); }
+    if (cur.review){ if (e.key === 'ArrowLeft') go(total() - 1); return; }
     const it = curItem();
     if (/^[a-d]$/i.test(e.key) && St.q(it.qid).c && !it.checked) select(e.key.toUpperCase());
-    else if (cur.cfg.next) return;
-    else if (e.key === 'ArrowRight' && cur.i < cur.items.length - 1) go(cur.i + 1);
+    else if (e.key === 'ArrowRight' && cur.i < total() - 1) go(cur.i + 1);
     else if (e.key === 'ArrowLeft' && cur.i > 0) go(cur.i - 1);
   };
 }
@@ -511,7 +521,8 @@ const keyApi = {
   pick(L){ const it = curItem(); if (cur.review || it.checked || !St.q(it.qid).c) return; if (it.choice === L){ it.choice = null; draw(); saveLive(); } else select(L); },
   strike(L){ const it = curItem(); if (cur.review || it.checked || !St.q(it.qid).c) return; cur.elim = true; it.struck[L] = !it.struck[L]; if (it.struck[L] && it.choice === L) it.choice = null; draw(); saveLive(); }
 };
-/* ---- highlights and notes: turn it on, select words in the passage or the question, tap a highlight to change it, add a note or remove it.
+/* ---- highlights and notes: select words in the passage or the question and pick from the bar that pops up. Tap a highlight to change it, add a
+   note or remove it. With the Highlights & Notes button on, every selection is highlighted right away instead.
    Saved with the question until the set is finished. ---- */
 function saveHL(){ if (!cur || cur.review) return; const it = curItem(), p = $('#ssPass .psg'), q = $('#ssQ .prompt'); if (p) it.hl = p.querySelector('mark') ? p.innerHTML : undefined; if (q) it.hlq = q.querySelector('mark') ? q.innerHTML : undefined; saveLive(); }
 function toggleHL(){
@@ -519,12 +530,35 @@ function toggleHL(){
   else cur.hlOn = !cur.hlOn;
   const b = $('#ssTools [data-act=hl]'); if (b){ b.classList.toggle('on', cur.hlOn); b.setAttribute('aria-pressed', String(cur.hlOn)); }
   $('.ss').classList.toggle('hl-on', cur.hlOn);
-  App.toast(cur.hlOn ? 'Highlighter on. Select words, then tap the highlight to change its color or add a note.' : 'Highlighter off.');
+  App.toast(cur.hlOn ? 'Highlighter on: whatever you select is highlighted right away.' : 'Highlighter off. You can still select words and pick a color from the bar that pops up.');
 }
+/* words selected in the passage or the question: offer the highlight bar (js/access.js). A finger's selection ends without a pointer event on
+   iPhones and iPads, so the browser's own "selection changed" is watched too, once it has been still for a moment. */
+let ptr = 'mouse', down = false, selT = null;
+const selBox = r => ['#ssPass .psg', '#ssQ .prompt'].map(x => $(x)).find(x => x && x.contains(r.commonAncestorContainer));
+function onSelect(){
+  const sel = window.getSelection(); if (!cur || cur.review || cur.paused || cur.brk || !sel || sel.isCollapsed || !sel.rangeCount) return;
+  const r = sel.getRangeAt(0).cloneRange(); if (!r.toString().trim() || !selBox(r)) return;
+  const at = r.commonAncestorContainer, inEl = at.nodeType === 1 ? at : at.parentElement; if (inEl.closest('mark')) return;      // inside one highlight: the click already opened its own box
+  X().closeNote();
+  X().openSel(r, ptr !== 'mouse', kind => {
+    if (!cur || !selBox(r)) return;
+    const s2 = window.getSelection(); s2.removeAllRanges(); s2.addRange(r);
+    const g = highlight(true), marks = g ? [...document.querySelectorAll(`#ssBody mark[data-g="${g}"]`)] : [...document.querySelectorAll('#ssBody mark')].filter(m => r.intersectsNode(m));      // already highlighted: change that one
+    s2.removeAllRanges(); if (!marks.length) return;
+    if (kind !== 'note'){ marks.forEach(m => { m.classList.remove('c2', 'c3', 'ul'); if (kind) m.classList.add(kind); }); return saveHL(); }
+    X().openNote(marks[0], saveHL); const t = document.getElementById('ntTx'); if (t) t.focus();
+  });
+}
+document.addEventListener('selectionchange', () => {
+  if (!cur) return; clearTimeout(selT); const s = window.getSelection();
+  if (!s || s.isCollapsed){ if (!X().selHeld()) X().closeSel(); return; }
+  if (!down || ptr !== 'mouse') selT = setTimeout(() => { if (cur && (!down || ptr !== 'mouse') && !X().selHeld()) onSelect(); }, 350);
+});
 function highlight(quiet){
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || !sel.rangeCount || cur.review) return false;
-  const r = sel.getRangeAt(0), psg = ['#ssPass .psg', '#ssQ .prompt'].map(x => $(x)).find(x => x && x.contains(r.commonAncestorContainer)); if (!psg) return false;
+  const r = sel.getRangeAt(0), psg = selBox(r); if (!psg) return false;
   // wrap each piece of text in the selection, so it works across lines, italics and paragraphs
   const w = document.createTreeWalker(psg, NodeFilter.SHOW_TEXT), nodes = [], maths = new Set(); let n;
   while ((n = w.nextNode())) if (r.intersectsNode(n) && n.data.trim() && !n.parentElement.closest('mark,svg')){ const m = n.parentElement.closest('.math'); if (m) maths.add(m); else nodes.push(n); }      // a formula is highlighted whole, never cut in half
@@ -538,23 +572,17 @@ function highlight(quiet){
   maths.forEach(wrap);
   sel.removeAllRanges();
   if (did) saveHL();
-  return did;
+  return did ? g : false;
 }
 
 function next(){
   const it = curItem();
   if (cur.review) return finish(false);
-  if (cur.cfg.next){
-    if ((it.choice == null || it.choice === '') && !it.dk) return;
-    it.ok = !it.dk && isRight(St.q(it.qid), it.choice);
-    const nx = cur.items.length < cur.cfg.total ? cur.cfg.next(cur.items) : null;
-    if (!nx) return finish(false);
-    cur.items.push(newItem({ qid: nx })); return go(cur.items.length - 1);
-  }
   if (cur.mode === 'check' && !it.checked && it.choice != null && it.choice !== ''){
     it.checked = true; it.ok = isRight(St.q(it.qid), it.choice); cur.reading = true; cur._fb = false;
     draw(); saveLive(); const n = $('#ssNext'); if (n) n.focus({ preventScroll: true }); return;
   }
+  fill(cur.i + 1);
   if (cur.i < cur.items.length - 1) return go(cur.i + 1);
   cur.review = true; draw(); saveLive();
 }
@@ -586,6 +614,12 @@ function close(keep){
 }
 function finish(timeUp){
   if (!cur || cur.review === 'done') return;
+  if (cur.cfg.next){
+    // the starting check: what they never opened is left out; what they looked at and left blank counts as "I don't know"
+    cur.items = cur.items.filter(it => hasAns(it) || it.dk || it.sec >= 1);
+    for (const it of cur.items){ it.ok = null; if (!hasAns(it)) it.dk = true; }
+    if (!cur.items.some(it => hasAns(it) || it.dk)){ close(); App.route(); App.toast('Nothing was answered, so there\'s no result yet. Start again whenever you like.'); return; }
+  }
   for (const it of cur.items){ if (it.choice === '') it.choice = null; if (it.ok == null) it.ok = it.choice != null ? isRight(St.q(it.qid), it.choice) : false; delete it.hl; delete it.hlq; delete it._nudged; }
   const att = St.record({ kind: cur.kind, title: cur.title, section: cur.cfg.section === 'Both' ? 'Both' : cur.section, mode: cur.mode, items: cur.items, totalSec: cur.used, extra: cur.cfg.extra, timeUp: !!timeUp });
   cur.review = 'done';
